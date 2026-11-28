@@ -254,11 +254,6 @@ function Following({
             <span className="truncate">
               {state.relistening ? "Checking the song…" : "Listening along"}
             </span>
-            {state.match && (
-              <span className="hidden shrink-0 text-xs font-normal text-white/50 sm:inline">
-                via {MODE_LABELS[state.match.provider]}
-              </span>
-            )}
           </span>
         ) : (
           <motion.button
