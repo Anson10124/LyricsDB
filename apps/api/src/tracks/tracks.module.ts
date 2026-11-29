@@ -2,6 +2,7 @@ import { Module } from "@nestjs/common";
 import { ResolverModule } from "../resolver/resolver.module";
 import { ActivityModule } from "../activity/activity.module";
 import { TurnstileModule } from "../turnstile/turnstile.module";
+import { LyricsController } from "./lyrics.controller";
 import { TracksController } from "./tracks.controller";
 import { TracksService } from "./tracks.service";
 import { PreviewService } from "./preview.service";
@@ -15,7 +16,7 @@ import { PlatformSearchService } from "./platform-search.service";
 
 @Module({
   imports: [ResolverModule, ActivityModule, TurnstileModule],
-  controllers: [TracksController],
+  controllers: [LyricsController, TracksController],
   providers: [
     TracksService,
     TrackEditService,

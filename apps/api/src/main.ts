@@ -7,6 +7,7 @@ import type { NestExpressApplication } from "@nestjs/platform-express";
 import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
 import * as fs from "fs";
 import { AppModule } from "./app.module";
+import { operationIdFactory } from "./common/swagger";
 import { AllExceptionsFilter } from "./common/filters/http-exception.filter";
 
 // Load .env from root if not already loaded into process.env
@@ -146,7 +147,9 @@ async function bootstrap() {
 
   const config = docBuilder.build();
 
-  const document = SwaggerModule.createDocument(app, config);
+  const document = SwaggerModule.createDocument(app, config, {
+    operationIdFactory,
+  });
   SwaggerModule.setup("api/docs", app, document);
   SwaggerModule.setup("docs", app, document);
 
