@@ -5,6 +5,7 @@ import { TurnstileModule } from "../turnstile/turnstile.module";
 import { TracksController } from "./tracks.controller";
 import { TracksService } from "./tracks.service";
 import { PreviewService } from "./preview.service";
+import { PlatformIdService } from "./platform-id.service";
 import { TrackEditService } from "./track-edit.service";
 import { PlatformSearchService } from "./platform-search.service";
 
@@ -16,6 +17,7 @@ import { PlatformSearchService } from "./platform-search.service";
     TrackEditService,
     PlatformSearchService,
     PreviewService,
+    PlatformIdService,
   ],
   exports: [TracksService],
 })

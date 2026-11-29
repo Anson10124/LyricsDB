@@ -6,24 +6,18 @@ import {
   Injectable,
   Logger,
   NotFoundException,
-  type OnApplicationBootstrap,
 } from "@nestjs/common";
 import {
   and,
   asc,
-  backfillTrackPlatformIds,
   DatabaseClient,
   desc,
   eq,
   ilike,
   inArray,
-  isPlatformIdKey,
   or,
-  PLATFORM_ID_COLUMNS,
   sql,
   Track,
-  trackPlatformIds,
-  trackRejectedPlatformIds,
   tracks,
   type NewTrack,
 } from "@repo/database";
@@ -37,7 +31,6 @@ import {
   currentAbortSignal,
   rejectOnAbort,
   runWithAbortSignal,
-  type ResolvedLink,
   type ResolveResult,
 } from "@repo/music-resolver";
 import { LyricsEngine } from "@repo/lyrics";
@@ -61,19 +54,15 @@ import { StorageService } from "../storage/storage.service";
 import { IpRateLimiterService } from "../common/rate-limiter/ip-rate-limiter.service";
 import {
   collectPlatformIds,
-  isSameRecording,
   keepStoredDetails,
   mergeIntoStoredTrack,
-  pickTrackMatch,
-  PLATFORM_TRACK_FIELDS,
   platformIdKey,
-  type PlatformIdRef,
-  storedRecordingInfo,
   type VerifiedPlatformIds,
 } from "./platform-ids";
 import { refreshLockError } from "./refresh-lock";
 import type { TrackPreviewAudio } from "./preview.service";
 import { PreviewService } from "./preview.service";
+import { PlatformIdService } from "./platform-id.service";
 
 export type {
   GetOrSyncTrackOptions,
@@ -106,7 +95,7 @@ const SYNC_TIMEOUT_MESSAGE =
   "Timed out resolving this track upstream. Please try again shortly.";
 
 @Injectable()
-export class TracksService implements OnApplicationBootstrap {
+export class TracksService {
   private readonly logger = new Logger(TracksService.name);
   // In-flight request deduplication map to prevent thundering herd
   private inFlightRequests = new Map<string, Promise<Track>>();
@@ -122,21 +111,8 @@ export class TracksService implements OnApplicationBootstrap {
     private readonly ipRateLimiter: IpRateLimiterService,
     private readonly activityService: ActivityService,
     private readonly previewService: PreviewService,
+    private readonly platformIds: PlatformIdService,
   ) {}
-
-  // Copies primary IDs into track_platform_ids for rows saved before the table existed.
-  // Runs in the background: lookups also check the columns, so nothing waits on it.
-  onApplicationBootstrap(): void {
-    backfillTrackPlatformIds(this.db)
-      .then((inserted) => {
-        if (inserted > 0) {
-          this.logger.log(`Backfilled ${inserted} track platform IDs`);
-        }
-      })
-      .catch((err: unknown) => {
-        this.logger.warn(`Track platform ID backfill failed: ${err}`);
-      });
-  }
 
   // Universal Read-Through Endpoint:
   // 1. Checks PostgreSQL database first (Instant ~2ms response, limited to 60 RPM / IP).
@@ -168,7 +144,7 @@ export class TracksService implements OnApplicationBootstrap {
 
     // Step 1: Check Database (Cache Hit -> 60 RPM per IP)
     if (targetPlatform && targetId) {
-      const cached = await this.findByPlatformId(targetPlatform, targetId);
+      const cached = await this.platformIds.findByPlatformId(targetPlatform, targetId);
       if (cached) {
         this.ipRateLimiter.consume(clientIp, "cached");
         this.enrichInBackground(cached, clientIp);
@@ -339,25 +315,6 @@ export class TracksService implements OnApplicationBootstrap {
       });
   }
 
-  // A link's ID, if it is trusted to be this exact recording. Search matches must
-  // also agree on duration and version tags: a high title score alone is what
-  // let a song's remix, live or acoustic take be stored as the song itself.
-  private getHighConfidencePlatformId(
-    link: ResolvedLink | null | undefined,
-    meta: ResolverTrackMetadata,
-  ): string | undefined {
-    if (!link?.id) return undefined;
-    if (!link.isVerified && (link.score ?? 0) < 0.8) return undefined;
-    if (
-      link.matchReason === "fuzzy" &&
-      link.matched &&
-      !isSameRecording(link.matched, meta)
-    ) {
-      return undefined;
-    }
-    return link.id;
-  }
-
   // Find a track by internal database UUID (fast cache -> 60 RPM per IP)
   async findById(id: string, clientIp = "127.0.0.1"): Promise<Track> {
     this.ipRateLimiter.consume(clientIp, "cached");
@@ -434,118 +391,6 @@ export class TracksService implements OnApplicationBootstrap {
     }
 
     return result[0];
-  }
-
-  // Fast indexed lookup by streaming platform ID (Spotify, Apple, Deezer, NetEase, QQ, ISRC).
-  // Matches the track's primary column or any other ID recorded for it.
-  async findByPlatformId(platform: string, id: string): Promise<Track | null> {
-    const norm = normalizePlatform(platform);
-    if (!isPlatformIdKey(norm)) return null;
-
-    const aliasOwner = this.db
-      .select({ trackId: trackPlatformIds.trackId })
-      .from(trackPlatformIds)
-      .where(
-        and(
-          eq(trackPlatformIds.platform, norm),
-          eq(trackPlatformIds.platformId, id),
-        ),
-      );
-
-    const result = await this.db
-      .select()
-      .from(tracks)
-      .where(or(eq(PLATFORM_ID_COLUMNS[norm], id), inArray(tracks.id, aliasOwner)))
-      .limit(1);
-    return result[0] ?? null;
-  }
-
-  // Which stored tracks each ID belongs to, via the alias table or a primary column
-  private async findPlatformIdOwners(
-    ids: PlatformIdRef[],
-  ): Promise<Map<string, Set<string>>> {
-    const owners = new Map<string, Set<string>>();
-    if (ids.length === 0) return owners;
-
-    const addOwner = (ref: PlatformIdRef, trackId: string) => {
-      const key = platformIdKey(ref);
-      const set = owners.get(key) ?? new Set<string>();
-      set.add(trackId);
-      owners.set(key, set);
-    };
-
-    const [aliasRows, columnRows] = await Promise.all([
-      this.db
-        .select()
-        .from(trackPlatformIds)
-        .where(
-          or(
-            ...ids.map((ref) =>
-              and(
-                eq(trackPlatformIds.platform, ref.platform),
-                eq(trackPlatformIds.platformId, ref.platformId),
-              ),
-            ),
-          ),
-        ),
-      this.db
-        .select()
-        .from(tracks)
-        .where(
-          or(
-            ...ids.map((ref) =>
-              eq(PLATFORM_ID_COLUMNS[ref.platform], ref.platformId),
-            ),
-          ),
-        ),
-    ]);
-
-    for (const row of aliasRows) {
-      if (isPlatformIdKey(row.platform)) {
-        addOwner({ platform: row.platform, platformId: row.platformId }, row.trackId);
-      }
-    }
-    for (const track of columnRows) {
-      for (const ref of ids) {
-        if (track[PLATFORM_TRACK_FIELDS[ref.platform]] === ref.platformId) {
-          addOwner(ref, track.id);
-        }
-      }
-    }
-    return owners;
-  }
-
-  // Drops primary IDs that already belong to a different track, so saving never
-  // steals another row's ID (or trips its unique index).
-  private async dropIdsOwnedElsewhere(data: NewTrack): Promise<NewTrack> {
-    const ids = collectPlatformIds({}, null, data);
-    const owners = await this.findPlatformIdOwners(ids);
-    const cleaned: NewTrack = { ...data };
-
-    for (const ref of ids) {
-      const ownerIds = owners.get(platformIdKey(ref));
-      if (ownerIds && [...ownerIds].some((ownerId) => ownerId !== data.id)) {
-        cleaned[PLATFORM_TRACK_FIELDS[ref.platform]] = null;
-      }
-    }
-    return cleaned;
-  }
-
-  // Records every ID for a track. IDs already owned by another track are left alone.
-  // Best-effort: lookups still have the primary columns if this fails.
-  private async recordPlatformIds(
-    trackId: string,
-    ids: PlatformIdRef[],
-  ): Promise<void> {
-    if (ids.length === 0) return;
-    try {
-      await this.db
-        .insert(trackPlatformIds)
-        .values(ids.map((ref) => ({ ...ref, trackId })))
-        .onConflictDoNothing();
-    } catch (err) {
-      this.logger.warn(`Failed to record platform IDs for track ${trackId}: ${err}`);
-    }
   }
 
   // Strip raw lyrics from track object for API responses
@@ -691,7 +536,7 @@ export class TracksService implements OnApplicationBootstrap {
       );
     }
 
-    let track = await this.findByPlatformId("deezer", link.id);
+    let track = await this.platformIds.findByPlatformId("deezer", link.id);
     const cachedInDb = Boolean(track);
     if (track) {
       track = await this.retryMissingLyrics(track, clientIp);
@@ -757,13 +602,13 @@ export class TracksService implements OnApplicationBootstrap {
   private async executeSyncAndStore(url: string): Promise<Track> {
 
     const resolved: ResolveResult = await this.resolverService.resolveUrl(url);
-    const existingTrack = await this.findExistingTrackByPlatformLinks(
+    const existingTrack = await this.platformIds.findExistingTrackByPlatformLinks(
       resolved.links,
       resolved.metadata,
     );
-    const { meta, validIds } = await this.withoutRejectedIds(
+    const { meta, validIds } = await this.platformIds.withoutRejectedIds(
       resolved.metadata,
-      this.extractHighConfidencePlatformIds(resolved.links, resolved.metadata),
+      this.platformIds.extractHighConfidencePlatformIds(resolved.links, resolved.metadata),
       existingTrack,
     );
 
@@ -790,13 +635,13 @@ export class TracksService implements OnApplicationBootstrap {
     isrc?: string,
   ): Promise<Track> {
     const saved = await this.safeSaveTrack(
-      await this.dropIdsOwnedElsewhere(newTrackData),
+      await this.platformIds.dropIdsOwnedElsewhere(newTrackData),
     );
     // IDs another track already holds (in its columns or aliases) stay with it,
     // including ones a concurrent save took while this one was being written
     const ids = collectPlatformIds(validIds, isrc, saved);
-    const owners = await this.findPlatformIdOwners(ids);
-    await this.recordPlatformIds(
+    const owners = await this.platformIds.findPlatformIdOwners(ids);
+    await this.platformIds.recordPlatformIds(
       saved.id,
       ids.filter((ref) =>
         [...(owners.get(platformIdKey(ref)) ?? [])].every(
@@ -805,138 +650,6 @@ export class TracksService implements OnApplicationBootstrap {
       ),
     );
     return saved;
-  }
-
-  // IDs a person removed from each track because the match was wrong
-  private async loadRejectedIds(
-    trackIds: string[],
-  ): Promise<Map<string, Set<string>>> {
-    const rejected = new Map<string, Set<string>>();
-    if (trackIds.length === 0) return rejected;
-    const rows = await this.db
-      .select()
-      .from(trackRejectedPlatformIds)
-      .where(inArray(trackRejectedPlatformIds.trackId, trackIds));
-    for (const row of rows) {
-      const set = rejected.get(row.trackId) ?? new Set<string>();
-      set.add(`${row.platform}:${row.platformId}`);
-      rejected.set(row.trackId, set);
-    }
-    return rejected;
-  }
-
-  // Drops resolved IDs a person rejected for this track, so a refresh can't bring
-  // back a wrong match. On a platform someone corrected, the stored ID also wins
-  // over the resolver's pick when looking up lyrics.
-  private async withoutRejectedIds(
-    meta: ResolverTrackMetadata,
-    validIds: VerifiedPlatformIds,
-    existingTrack: Track | null | undefined,
-  ): Promise<{ meta: ResolverTrackMetadata; validIds: VerifiedPlatformIds }> {
-    if (!existingTrack) return { meta, validIds };
-    const rejected = (await this.loadRejectedIds([existingTrack.id])).get(
-      existingTrack.id,
-    );
-    if (!rejected || rejected.size === 0) return { meta, validIds };
-
-    const corrected = new Set(
-      [...rejected].map((key) => key.slice(0, key.indexOf(":"))),
-    );
-    const cleanIds: VerifiedPlatformIds = { ...validIds };
-    for (const [platform, field] of Object.entries(PLATFORM_TRACK_FIELDS)) {
-      if (field === "isrc") continue;
-      const id = cleanIds[field];
-      if (id && rejected.has(`${platform}:${id}`)) cleanIds[field] = undefined;
-      if (corrected.has(platform) && existingTrack[field]) {
-        cleanIds[field] = existingTrack[field] ?? undefined;
-      }
-    }
-
-    const isrcRejected = meta.isrc && rejected.has(`isrc:${meta.isrc}`);
-    return {
-      meta: isrcRejected ? { ...meta, isrc: undefined } : meta,
-      validIds: cleanIds,
-    };
-  }
-
-  private extractHighConfidencePlatformIds(
-    links: Record<string, ResolvedLink | null | undefined>,
-    meta: ResolverTrackMetadata,
-  ): VerifiedPlatformIds {
-    const spotifyLink = links["spotify"];
-    const deezerLink = links["deezer"];
-    const neteaseLink = links["netease"];
-    const appleLink =
-      links["appleMusic"] || links["applemusic"] || links["apple"];
-    const qqLink = links["qqMusic"] || links["qqmusic"] || links["qq"];
-
-    return {
-      spotifyId: this.getHighConfidencePlatformId(spotifyLink, meta),
-      deezerId: this.getHighConfidencePlatformId(deezerLink, meta),
-      neteaseId: this.getHighConfidencePlatformId(neteaseLink, meta),
-      appleMusicId: this.getHighConfidencePlatformId(appleLink, meta),
-      qqMusicId: this.getHighConfidencePlatformId(qqLink, meta),
-    };
-  }
-
-  // Finds the stored track a resolve belongs to, through any of its high-confidence
-  // IDs or its ISRC. A track that does not own the requested ID must also be the
-  // same recording (duration and version tags), so one wrong link never merges a
-  // remix, live or acoustic take into the original. pickTrackMatch breaks ties.
-  private async findExistingTrackByPlatformLinks(
-    links: Record<string, ResolvedLink | null | undefined>,
-    meta: ResolverTrackMetadata,
-  ): Promise<Track | null> {
-    const isrc = meta.isrc;
-    const sourceLink = Object.values(links).find(
-      (link) => link?.matchReason === "direct" && link.id,
-    );
-    const sourceKey = sourceLink?.id
-      ? `${normalizePlatform(sourceLink.platform)}:${sourceLink.id.trim()}`
-      : null;
-
-    const ids = collectPlatformIds(
-      this.extractHighConfidencePlatformIds(links, meta),
-      isrc,
-    );
-    const owners = await this.findPlatformIdOwners(ids);
-    const candidateIds = new Set(
-      [...owners.values()].flatMap((set) => [...set]),
-    );
-    if (candidateIds.size === 0) return null;
-
-    const candidates = await this.db
-      .select()
-      .from(tracks)
-      .where(inArray(tracks.id, [...candidateIds]));
-    const rejected = await this.loadRejectedIds([...candidateIds]);
-
-    const matches = candidates
-      .map((track) => {
-        const rejectedHere = rejected.get(track.id);
-        return {
-          track,
-          matchedIds: ids.filter(
-            (ref) =>
-              owners.get(platformIdKey(ref))?.has(track.id) &&
-              !rejectedHere?.has(platformIdKey(ref)),
-          ).length,
-          ownsSource: Boolean(
-            sourceKey && owners.get(sourceKey)?.has(track.id),
-          ),
-          // A person said this link is not this track
-          rejectsSource: Boolean(sourceKey && rejectedHere?.has(sourceKey)),
-        };
-      })
-      .filter(
-        (match) =>
-          !match.rejectsSource &&
-          (match.ownsSource ||
-            (match.matchedIds > 0 &&
-              isSameRecording(storedRecordingInfo(match.track), meta))),
-      );
-
-    return pickTrackMatch(matches);
   }
 
   private async resolveAndStoreLyrics(
@@ -1152,15 +865,15 @@ export class TracksService implements OnApplicationBootstrap {
   //   row keeps its own details. Otherwise it is saved as its own row without them.
   private async recoverFromIdConflict(data: NewTrack): Promise<Track> {
     if (data.id) {
-      return this.writeTrack(await this.dropIdsOwnedElsewhere(data));
+      return this.writeTrack(await this.platformIds.dropIdsOwnedElsewhere(data));
     }
 
-    const twin = await this.findSameRecordingOwner(data);
+    const twin = await this.platformIds.findSameRecordingOwner(data);
     if (!twin) {
-      return this.writeTrack(await this.dropIdsOwnedElsewhere(data));
+      return this.writeTrack(await this.platformIds.dropIdsOwnedElsewhere(data));
     }
 
-    const merged = await this.dropIdsOwnedElsewhere(
+    const merged = await this.platformIds.dropIdsOwnedElsewhere(
       mergeIntoStoredTrack(twin, data),
     );
     const updated = await this.db
@@ -1169,31 +882,6 @@ export class TracksService implements OnApplicationBootstrap {
       .where(eq(tracks.id, twin.id))
       .returning();
     return updated[0] ?? twin;
-  }
-
-  // The stored track that holds some of these IDs and is the same recording
-  private async findSameRecordingOwner(data: NewTrack): Promise<Track | null> {
-    const ids = collectPlatformIds({}, null, data);
-    const owners = await this.findPlatformIdOwners(ids);
-    const ownerIds = new Set([...owners.values()].flatMap((set) => [...set]));
-    if (ownerIds.size === 0) return null;
-
-    const rows: Track[] = await this.db
-      .select()
-      .from(tracks)
-      .where(inArray(tracks.id, [...ownerIds]));
-
-    return pickTrackMatch(
-      rows
-        .filter((row) => isSameRecording(storedRecordingInfo(row), data))
-        .map((row) => ({
-          track: row,
-          matchedIds: ids.filter((ref) =>
-            owners.get(platformIdKey(ref))?.has(row.id),
-          ).length,
-          ownsSource: false,
-        })),
-    );
   }
 
   // Real-time EventStream (SSE) live track and lyrics resolution
@@ -1255,13 +943,13 @@ export class TracksService implements OnApplicationBootstrap {
     // Step 2: Check Database Cache (unless forceRefresh)
     let cachedTrack: Track | null = null;
     if (!forceRefresh && targetPlatform && targetId) {
-      cachedTrack = await this.findByPlatformId(targetPlatform, targetId);
+      cachedTrack = await this.platformIds.findByPlatformId(targetPlatform, targetId);
     }
 
     // Verified and community-edited tracks are locked; reject before spending any upstream budget
     if (forceRefresh && targetPlatform && targetId) {
       this.ipRateLimiter.consume(clientIp, "cached");
-      const lockedTrack = await this.findByPlatformId(targetPlatform, targetId);
+      const lockedTrack = await this.platformIds.findByPlatformId(targetPlatform, targetId);
       const lockError = refreshLockError(lockedTrack);
       if (lockedTrack && lockError) {
         emitEvent({
@@ -1391,7 +1079,7 @@ export class TracksService implements OnApplicationBootstrap {
         },
       );
 
-      const existingTrack = await this.findExistingTrackByPlatformLinks(
+      const existingTrack = await this.platformIds.findExistingTrackByPlatformLinks(
         resolved.links,
         resolved.metadata,
       );
@@ -1407,9 +1095,9 @@ export class TracksService implements OnApplicationBootstrap {
         return;
       }
 
-      const { meta, validIds } = await this.withoutRejectedIds(
+      const { meta, validIds } = await this.platformIds.withoutRejectedIds(
         resolved.metadata,
-        this.extractHighConfidencePlatformIds(
+        this.platformIds.extractHighConfidencePlatformIds(
           resolved.links,
           resolved.metadata,
         ),
@@ -1521,5 +1209,9 @@ export class TracksService implements OnApplicationBootstrap {
 
   getPreviewAudio(id: string): Promise<TrackPreviewAudio | null> {
     return this.previewService.getPreviewAudio(id);
+  }
+
+  findByPlatformId(platform: string, id: string): Promise<Track | null> {
+    return this.platformIds.findByPlatformId(platform, id);
   }
 }
