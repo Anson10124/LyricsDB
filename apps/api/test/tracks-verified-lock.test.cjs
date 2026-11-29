@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
-const { TracksService } = require("../dist/tracks/tracks.service.js");
+const { createTracks } = require("./helpers/tracks.cjs");
 
 const limiter = { consume: () => {}, tryConsume: () => true };
 const verifiedTrack = {
@@ -16,11 +16,11 @@ const query = {
 };
 
 function service(resolverService = {}) {
-  const s = new TracksService({}, resolverService, {}, limiter, {});
-  s.resolveAndStoreLyrics = async () => {
+  const s = createTracks({}, resolverService, {}, limiter, {});
+  s.sync.resolveAndStoreLyrics = async () => {
     throw new Error("lyrics must not be re-resolved for a verified track");
   };
-  s.safeSaveTrack = async () => {
+  s.sync.safeSaveTrack = async () => {
     throw new Error("a verified track must not be overwritten");
   };
   return s;
@@ -28,7 +28,7 @@ function service(resolverService = {}) {
 
 async function run(s) {
   const events = [];
-  await s.runLyricsStream(query, (event) => events.push(event), "1.2.3.4");
+  await s.lyricsQuery.runLyricsStream(query, (event) => events.push(event), "1.2.3.4");
   return events;
 }
 
@@ -39,7 +39,7 @@ test("forceRefresh on a verified track is rejected before any upstream work", as
       resolved = true;
     },
   });
-  s.findByPlatformId = async () => verifiedTrack;
+  s.platformIds.findByPlatformId = async () => verifiedTrack;
 
   const events = await run(s);
   const last = events.at(-1);
@@ -53,8 +53,8 @@ test("forceRefresh that reaches a verified track via another link is rejected be
   const s = service({
     resolveUrl: async () => ({ metadata: { title: "Example" }, links: [] }),
   });
-  s.findByPlatformId = async () => null;
-  s.findExistingTrackByPlatformLinks = async () => verifiedTrack;
+  s.platformIds.findByPlatformId = async () => null;
+  s.platformIds.findExistingTrackByPlatformLinks = async () => verifiedTrack;
 
   const events = await run(s);
   const last = events.at(-1);

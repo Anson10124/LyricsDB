@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
-const { TracksService } = require("../dist/tracks/tracks.service.js");
+const { createTracks } = require("./helpers/tracks.cjs");
 
 const oldLyrics = [[[1, 1000, 1000, "Cached line "]]];
 const newLyrics = [
@@ -28,9 +28,9 @@ const existing = {
 };
 
 function serviceWith(result, storage = { isConfigured: () => false }) {
-  const service = new TracksService({}, {}, storage, {}, {});
+  const service = createTracks({}, {}, storage, {}, {});
   let calls = 0;
-  service.lyricsEngine = {
+  service.sync.lyricsEngine = {
     resolveLyrics: async (context) => {
       calls++;
       assert.equal(context.spotifyId, existing.spotifyId);
@@ -42,7 +42,7 @@ function serviceWith(result, storage = { isConfigured: () => false }) {
 
 test("existing lyrics remain cached without an explicit refresh", async () => {
   const { service, calls } = serviceWith(null);
-  const result = await service.resolveAndStoreLyrics(metadata, {}, existing);
+  const result = await service.sync.resolveAndStoreLyrics(metadata, {}, existing);
   assert.equal(calls(), 0);
   assert.equal(result.lyricsProvider, "amll-db");
   assert.deepEqual(result.resolvedRawLyrics, oldLyrics);
@@ -57,7 +57,7 @@ test("refresh resolves again and persists Lyricify with the compact payload", as
     hasTranslation: true,
     hasRomaji: false,
   });
-  const result = await service.resolveAndStoreLyrics(
+  const result = await service.sync.resolveAndStoreLyrics(
     metadata,
     {},
     existing,
@@ -68,7 +68,7 @@ test("refresh resolves again and persists Lyricify with the compact payload", as
   assert.equal(result.lyricsProvider, "Lyricify");
   assert.equal(result.hasTranslation, true);
   assert.deepEqual(result.resolvedRawLyrics, newLyrics);
-  const entity = service.assembleTrackEntity(metadata, {}, result, existing);
+  const entity = service.sync.assembleTrackEntity(metadata, {}, result, existing);
   let written;
   const builder = {
     values(value) {
@@ -82,8 +82,8 @@ test("refresh resolves again and persists Lyricify with the compact payload", as
       return [written];
     },
   };
-  service.db = { insert: () => builder };
-  await service.safeSaveTrack(entity);
+  service.sync.db = { insert: () => builder };
+  await service.sync.safeSaveTrack(entity);
   assert.equal(written.lyricsProvider, "Lyricify");
   assert.deepEqual(written.lyrics, newLyrics);
   assert.equal(written.hasTranslation, true);
@@ -92,7 +92,7 @@ test("refresh resolves again and persists Lyricify with the compact payload", as
 
 test("a refresh miss keeps the previous inline lyrics and provider", async () => {
   const { service, calls } = serviceWith(null);
-  const result = await service.resolveAndStoreLyrics(
+  const result = await service.sync.resolveAndStoreLyrics(
     metadata,
     {},
     existing,
@@ -121,7 +121,7 @@ test("a refresh miss retains offloaded lyrics and refresh success replaces their
     lyricsStoragePath: "lyrics/old.json",
   };
   const miss = serviceWith(null, storage);
-  const fallback = await miss.service.resolveAndStoreLyrics(
+  const fallback = await miss.service.sync.resolveAndStoreLyrics(
     metadata,
     {},
     offloaded,
@@ -139,7 +139,7 @@ test("a refresh miss retains offloaded lyrics and refresh success replaces their
     },
     storage,
   );
-  const result = await found.service.resolveAndStoreLyrics(
+  const result = await found.service.sync.resolveAndStoreLyrics(
     metadata,
     {},
     offloaded,

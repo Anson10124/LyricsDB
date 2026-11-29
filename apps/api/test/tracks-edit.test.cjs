@@ -8,7 +8,7 @@ const {
 } = require("@repo/database");
 const { TrackEditService } = require("../dist/tracks/track-edit.service.js");
 const { TracksController } = require("../dist/tracks/tracks.controller.js");
-const { TracksService } = require("../dist/tracks/tracks.service.js");
+const { createTracks } = require("./helpers/tracks.cjs");
 
 const TRACK_ID = "791f8b9b-9593-46ce-9852-b1801d88a5d1";
 const OTHER_ID = "11111111-2222-4333-8444-555555555555";
@@ -289,14 +289,14 @@ const refreshQuery = {
 
 async function runStream(s, query = refreshQuery) {
   const events = [];
-  await s.runLyricsStream(query, (event) => events.push(event), "1.2.3.4");
+  await s.lyricsQuery.runLyricsStream(query, (event) => events.push(event), "1.2.3.4");
   return events;
 }
 
 test("a refresh can't replace community-edited lyrics", async () => {
   let resolved = false;
-  const s = new TracksService({}, { resolveUrl: async () => (resolved = true) }, {}, limiter, {});
-  s.findByPlatformId = async () =>
+  const s = createTracks({}, { resolveUrl: async () => (resolved = true) }, {}, limiter, {});
+  s.platformIds.findByPlatformId = async () =>
     baseTrack({ isVerified: false, lyricsProvider: "community" });
 
   const last = (await runStream(s)).at(-1);
@@ -311,7 +311,7 @@ test("a refresh after an ID fix doesn't bring the wrong ID back", async () => {
     spotifyId: "7GhIk7Il098yCjg4BQjzvb",
     isrc: null,
   });
-  const s = new TracksService(
+  const s = createTracks(
     {},
     {
       // The resolver still believes the old, wrong match
@@ -335,9 +335,9 @@ test("a refresh after an ID fix doesn't bring the wrong ID back", async () => {
     limiter,
     {},
   );
-  s.findByPlatformId = async () => fixed;
-  s.findExistingTrackByPlatformLinks = async () => fixed;
-  s.loadRejectedIds = async () =>
+  s.platformIds.findByPlatformId = async () => fixed;
+  s.platformIds.findExistingTrackByPlatformLinks = async () => fixed;
+  s.platformIds.loadRejectedIds = async () =>
     new Map([
       [
         TRACK_ID,
@@ -345,16 +345,16 @@ test("a refresh after an ID fix doesn't bring the wrong ID back", async () => {
       ],
     ]);
   let lyricsLookup;
-  s.resolveAndStoreLyrics = async (meta, validIds) => {
+  s.sync.resolveAndStoreLyrics = async (meta, validIds) => {
     lyricsLookup = { isrc: meta.isrc, spotifyId: validIds.spotifyId };
     return { lyricsType: "word", lyrics, resolvedRawLyrics: lyrics };
   };
   let savedWith;
-  s.saveTrackWithPlatformIds = async (data, validIds, isrc) => {
+  s.sync.saveTrackWithPlatformIds = async (data, validIds, isrc) => {
     savedWith = { data, validIds, isrc };
     return fixed;
   };
-  s.lyricsEngine = { formatLyrics: () => ({ content: lyrics }) };
+  s.lyricsQuery.lyricsEngine = { formatLyrics: () => ({ content: lyrics }) };
 
   const events = await runStream(s, { ...refreshQuery, id: "7GhIk7Il098yCjg4BQjzvb" });
   assert.equal(events.at(-1).stage, "done");

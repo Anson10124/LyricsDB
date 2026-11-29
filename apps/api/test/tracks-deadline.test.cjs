@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const { after, test } = require("node:test");
 const { GatewayTimeoutException } = require("@nestjs/common");
 const { currentAbortSignal } = require("@repo/music-resolver");
-const { TracksService } = require("../dist/tracks/tracks.service.js");
+const { createTracks } = require("./helpers/tracks.cjs");
 
 const limiter = { consume: () => {}, tryConsume: () => true };
 
@@ -12,9 +12,9 @@ const keepAlive = setInterval(() => {}, 1000);
 after(() => clearInterval(keepAlive));
 
 function service() {
-  const s = new TracksService({}, {}, {}, limiter, {});
-  s.syncTimeoutMs = 30;
-  s.findByPlatformId = async () => null;
+  const s = createTracks({}, {}, {}, limiter, {});
+  s.sync.syncTimeoutMs = 30;
+  s.platformIds.findByPlatformId = async () => null;
   return s;
 }
 
@@ -23,24 +23,24 @@ const query = { platform: "spotify", id: "4cOdK2wGLETKBW3PvgPWqT" };
 test("a live sync that overruns its deadline fails with 504 and is cancelled", async () => {
   const s = service();
   let syncSignal;
-  s.executeSyncAndStore = () => {
+  s.sync.executeSyncAndStore = () => {
     syncSignal = currentAbortSignal();
     return new Promise(() => {}); // never settles, e.g. an upstream ignoring cancellation
   };
   await assert.rejects(
-    s.getOrSyncTrack(query, "203.0.113.7"),
+    s.tracks.getOrSyncTrack(query, "203.0.113.7"),
     (err) => err instanceof GatewayTimeoutException,
   );
   assert.equal(syncSignal.aborted, true);
   // The lock is released so the next request can try again
-  assert.equal(s.inFlightRequests.size, 0);
+  assert.equal(s.sync.inFlightRequests.size, 0);
 });
 
 test("SSE streams report a timeout when the deadline runs out", async () => {
   const s = service();
-  s.runLyricsStream = () => new Promise(() => {});
+  s.lyricsQuery.runLyricsStream = () => new Promise(() => {});
   const events = [];
-  await s.streamLyrics(query, (e) => events.push(e), "203.0.113.7");
+  await s.tracks.streamLyrics(query, (e) => events.push(e), "203.0.113.7");
   assert.equal(events.length, 1);
   assert.equal(events[0].stage, "error");
   assert.match(events[0].data.error, /Timed out/);
@@ -48,15 +48,15 @@ test("SSE streams report a timeout when the deadline runs out", async () => {
 
 test("SSE disconnect cancels the work without emitting an error", async () => {
   const s = service();
-  s.syncTimeoutMs = 10_000;
+  s.sync.syncTimeoutMs = 10_000;
   const disconnect = new AbortController();
   let workSignal;
-  s.runLyricsStream = () => {
+  s.lyricsQuery.runLyricsStream = () => {
     workSignal = currentAbortSignal();
     return new Promise(() => {});
   };
   const events = [];
-  const stream = s.streamLyrics(query, (e) => events.push(e), "203.0.113.7", disconnect.signal);
+  const stream = s.tracks.streamLyrics(query, (e) => events.push(e), "203.0.113.7", disconnect.signal);
   disconnect.abort();
   await stream;
   assert.equal(workSignal.aborted, true);

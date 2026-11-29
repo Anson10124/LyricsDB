@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
-const { TracksService } = require("../dist/tracks/tracks.service.js");
+const { createTracks } = require("./helpers/tracks.cjs");
 
 const HOUR = 60 * 60 * 1000;
 
@@ -31,10 +31,10 @@ function serviceWith(cached, { uncachedAllowed = true, sync } = {}) {
     consume: () => {},
     tryConsume: (_ip, type) => type !== "uncached" || uncachedAllowed,
   };
-  const service = new TracksService(db, {}, {}, limiter, {});
-  service.findByPlatformId = async () => cached;
+  const service = createTracks(db, {}, {}, limiter, {});
+  service.platformIds.findByPlatformId = async () => cached;
   let syncCalls = 0;
-  service.executeSyncAndStore = async (url) => {
+  service.sync.executeSyncAndStore = async (url) => {
     syncCalls++;
     return sync ? sync(url) : cached;
   };
@@ -46,14 +46,14 @@ const query = { platform: "spotify", id: "4cOdK2wGLETKBW3PvgPWqT" };
 test("cached tracks with lyrics are served without a live sync", async () => {
   const cached = track({ lyrics: [[[1, 0, 100, "Hi "]]] });
   const { service, syncCalls } = serviceWith(cached);
-  assert.equal(await service.getOrSyncTrack(query, "203.0.113.7"), cached);
+  assert.equal(await service.tracks.getOrSyncTrack(query, "203.0.113.7"), cached);
   assert.equal(syncCalls(), 0);
 });
 
 test("a recent lyrics miss is not retried yet", async () => {
   const cached = track({ updatedAt: new Date() });
   const { service, syncCalls } = serviceWith(cached);
-  assert.equal(await service.getOrSyncTrack(query, "203.0.113.7"), cached);
+  assert.equal(await service.tracks.getOrSyncTrack(query, "203.0.113.7"), cached);
   assert.equal(syncCalls(), 0);
 });
 
@@ -66,14 +66,14 @@ test("a stale lyrics miss is re-synced live", async () => {
       return refreshed;
     },
   });
-  assert.equal(await service.getOrSyncTrack(query, "203.0.113.7"), refreshed);
+  assert.equal(await service.tracks.getOrSyncTrack(query, "203.0.113.7"), refreshed);
   assert.equal(syncCalls(), 1);
 });
 
 test("a stale miss is served from cache when the uncached budget is spent", async () => {
   const cached = track();
   const { service, syncCalls } = serviceWith(cached, { uncachedAllowed: false });
-  assert.equal(await service.getOrSyncTrack(query, "203.0.113.7"), cached);
+  assert.equal(await service.tracks.getOrSyncTrack(query, "203.0.113.7"), cached);
   assert.equal(syncCalls(), 0);
 });
 
@@ -84,7 +84,7 @@ test("a failed retry falls back to the cached row and records the attempt", asyn
       throw new Error("upstream down");
     },
   });
-  assert.equal(await service.getOrSyncTrack(query, "203.0.113.7"), cached);
+  assert.equal(await service.tracks.getOrSyncTrack(query, "203.0.113.7"), cached);
   assert.equal(touched.length, 1);
 });
 
@@ -94,8 +94,8 @@ test("concurrent retries of the same track share one sync", async () => {
     sync: () => new Promise((resolve) => setTimeout(() => resolve(cached), 10)),
   });
   await Promise.all([
-    service.getOrSyncTrack(query, "203.0.113.7"),
-    service.getOrSyncTrack(query, "198.51.100.2"),
+    service.tracks.getOrSyncTrack(query, "203.0.113.7"),
+    service.tracks.getOrSyncTrack(query, "198.51.100.2"),
   ]);
   assert.equal(syncCalls(), 1);
 });

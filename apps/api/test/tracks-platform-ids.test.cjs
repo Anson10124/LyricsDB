@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
-const { TracksService } = require("../dist/tracks/tracks.service.js");
+const { createTracks } = require("./helpers/tracks.cjs");
 const {
   collectPlatformIds,
   isSameRecording,
@@ -32,7 +32,7 @@ const metadata = {
 };
 
 function service(db = {}) {
-  return new TracksService(db, {}, {}, {}, {});
+  return createTracks(db, {}, {}, {}, {});
 }
 
 test("collectPlatformIds dedupes, trims and skips IDs too long to store", () => {
@@ -86,7 +86,7 @@ test("pickTrackMatch prefers the source owner, then verified, then most IDs, the
 
 test("an existing row keeps its IDs when another version resolves to it", () => {
   const existing = track({ neteaseId: OLD_NETEASE, isrc: "JPU902300001" });
-  const entity = service().assembleTrackEntity(
+  const entity = service().sync.assembleTrackEntity(
     { ...metadata, isrc: "JPU902399999" },
     { neteaseId: NEW_NETEASE, spotifyId: "4cOdK2wGLETKBW3PvgPWqT" },
     {
@@ -104,7 +104,7 @@ test("an existing row keeps its IDs when another version resolves to it", () => 
 
 test("a sync records the requested ID, the new version's IDs, the ISRC and the old IDs", async () => {
   const existing = track({ neteaseId: OLD_NETEASE });
-  const s = new TracksService(
+  const s = createTracks(
     {},
     {
       resolveUrl: async () => ({
@@ -125,26 +125,26 @@ test("a sync records the requested ID, the new version's IDs, the ISRC and the o
     {},
     {},
   );
-  s.findExistingTrackByPlatformLinks = async (_links, meta) => {
+  s.platformIds.findExistingTrackByPlatformLinks = async (_links, meta) => {
     assert.equal(meta.isrc, metadata.isrc);
     return existing;
   };
-  s.resolveAndStoreLyrics = async () => ({
+  s.sync.resolveAndStoreLyrics = async () => ({
     lyricsType: "word",
     lyrics: [[[1, 0, 100, "Hi "]]],
     lyricsStoragePath: null,
     lyricsProvider: "amll-db",
   });
-  s.dropIdsOwnedElsewhere = async (data) => data;
-  s.safeSaveTrack = async (data) => ({ ...existing, ...data });
-  s.findPlatformIdOwners = async () => new Map();
-  s.loadRejectedIds = async () => new Map();
+  s.platformIds.dropIdsOwnedElsewhere = async (data) => data;
+  s.sync.safeSaveTrack = async (data) => ({ ...existing, ...data });
+  s.platformIds.findPlatformIdOwners = async () => new Map();
+  s.platformIds.loadRejectedIds = async () => new Map();
   let recorded;
-  s.recordPlatformIds = async (trackId, ids) => {
+  s.platformIds.recordPlatformIds = async (trackId, ids) => {
     recorded = { trackId, ids };
   };
 
-  const saved = await s.executeSyncAndStore(
+  const saved = await s.sync.executeSyncAndStore(
     "https://music.163.com/#/song?id=1",
   );
   assert.equal(saved.neteaseId, OLD_NETEASE);
@@ -162,12 +162,12 @@ test("a sync records the requested ID, the new version's IDs, the ISRC and the o
 
 test("primary IDs owned by a different track are dropped before saving", async () => {
   const s = service();
-  s.findPlatformIdOwners = async () =>
+  s.platformIds.findPlatformIdOwners = async () =>
     new Map([
       [`netease:${NEW_NETEASE}`, new Set(["other-track"])],
       ["qq:003iHc0e2UIgMC", new Set(["self"])],
     ]);
-  const cleaned = await s.dropIdsOwnedElsewhere({
+  const cleaned = await s.platformIds.dropIdsOwnedElsewhere({
     id: "self",
     title: "Example",
     artists: ["Artist"],
@@ -187,13 +187,13 @@ test("matching picks the track that owns the requested ID over a verified duplic
       from: () => ({ where: async () => [verified, owner] }),
     }),
   });
-  s.findPlatformIdOwners = async () =>
+  s.platformIds.findPlatformIdOwners = async () =>
     new Map([
       [`netease:${NEW_NETEASE}`, new Set(["owner"])],
       [`isrc:${metadata.isrc}`, new Set(["verified"])],
     ]);
 
-  const match = await s.findExistingTrackByPlatformLinks(
+  const match = await s.platformIds.findExistingTrackByPlatformLinks(
     {
       netease: {
         platform: "netease",
@@ -209,9 +209,9 @@ test("matching picks the track that owns the requested ID over a verified duplic
 
 test("matching returns null when no ID is known", async () => {
   const s = service();
-  s.findPlatformIdOwners = async () => new Map();
+  s.platformIds.findPlatformIdOwners = async () => new Map();
   assert.equal(
-    await s.findExistingTrackByPlatformLinks(
+    await s.platformIds.findExistingTrackByPlatformLinks(
       { netease: { platform: "netease", id: NEW_NETEASE, isVerified: true } },
       metadata,
     ),
@@ -229,7 +229,7 @@ test("a failed alias write does not fail the request", async () => {
       }),
     }),
   });
-  await s.recordPlatformIds("791f8b9b-9593-46ce-9852-b1801d88a5d1", [
+  await s.platformIds.recordPlatformIds("791f8b9b-9593-46ce-9852-b1801d88a5d1", [
     { platform: "netease", platformId: NEW_NETEASE },
   ]);
 });
@@ -258,7 +258,7 @@ function matchingService(rows, owners) {
   const s = service({
     select: () => ({ from: () => ({ where: async () => rows }) }),
   });
-  s.findPlatformIdOwners = async () => owners;
+  s.platformIds.findPlatformIdOwners = async () => owners;
   return s;
 }
 
@@ -304,7 +304,7 @@ test("isSameRecording needs matching duration and version tags", () => {
 });
 
 test("search matches of another version are not trusted as this track's IDs", () => {
-  const ids = service().extractHighConfidencePlatformIds(
+  const ids = service().platformIds.extractHighConfidencePlatformIds(
     {
       ...directLink,
       qqMusic: fuzzyLink("qqMusic", "qq-live", {
@@ -343,7 +343,7 @@ test("matching does not merge a different version found through a shared ID", as
     new Map([[`isrc:${metadata.isrc}`, new Set(["live"])]]),
   );
   assert.equal(
-    await s.findExistingTrackByPlatformLinks(directLink, metadata),
+    await s.platformIds.findExistingTrackByPlatformLinks(directLink, metadata),
     null,
   );
 });
@@ -355,7 +355,7 @@ test("matching does not merge a recording with a different length", async () => 
     new Map([[`isrc:${metadata.isrc}`, new Set(["edit"])]]),
   );
   assert.equal(
-    await s.findExistingTrackByPlatformLinks(directLink, metadata),
+    await s.platformIds.findExistingTrackByPlatformLinks(directLink, metadata),
     null,
   );
 });
@@ -371,7 +371,7 @@ test("matching merges into an imported row despite its placeholder duration", as
     [imported],
     new Map([[`isrc:${metadata.isrc}`, new Set(["imported"])]]),
   );
-  const match = await s.findExistingTrackByPlatformLinks(directLink, metadata);
+  const match = await s.platformIds.findExistingTrackByPlatformLinks(directLink, metadata);
   assert.equal(match.id, "imported");
 });
 
@@ -387,7 +387,7 @@ test("matching still keeps another version apart from an imported row", async ()
     new Map([[`isrc:${metadata.isrc}`, new Set(["imported-live"])]]),
   );
   assert.equal(
-    await s.findExistingTrackByPlatformLinks(directLink, metadata),
+    await s.platformIds.findExistingTrackByPlatformLinks(directLink, metadata),
     null,
   );
 });
@@ -402,7 +402,7 @@ test("matching still returns the track that owns the requested ID", async () => 
     [owner],
     new Map([[`netease:${NEW_NETEASE}`, new Set(["owner"])]]),
   );
-  const match = await s.findExistingTrackByPlatformLinks(directLink, metadata);
+  const match = await s.platformIds.findExistingTrackByPlatformLinks(directLink, metadata);
   assert.equal(match.id, "owner");
 });
 
@@ -412,7 +412,7 @@ test("an existing row keeps its title, album, duration and artwork", () => {
     artwork: { url: "https://example.com/album.jpg" },
     needsEnrichment: false,
   });
-  const entity = service().assembleTrackEntity(
+  const entity = service().sync.assembleTrackEntity(
     {
       ...metadata,
       title: "Example - Single Version",
@@ -437,7 +437,7 @@ test("an imported row takes the platform's metadata", () => {
     durationMs: 0,
     needsEnrichment: true,
   });
-  const entity = service().assembleTrackEntity(
+  const entity = service().sync.assembleTrackEntity(
     {
       ...metadata,
       album: "Album",
@@ -543,8 +543,8 @@ function conflictService({ rows = [], owners = new Map() } = {}) {
     }),
     select: () => ({ from: () => ({ where: async () => rows }) }),
   });
-  s.activityService = { recordTrackAdded: () => {} };
-  s.findPlatformIdOwners = async () => owners;
+  s.sync.activityService = { recordTrackAdded: () => {} };
+  s.platformIds.findPlatformIdOwners = async () => owners;
   return { s, writes };
 }
 
@@ -564,7 +564,7 @@ test("a racing insert merges into its same-recording twin without overwriting it
     owners: new Map([[`netease:${NEW_NETEASE}`, new Set(["twin"])]]),
   });
 
-  const saved = await s.safeSaveTrack(raceSave);
+  const saved = await s.sync.safeSaveTrack(raceSave);
   assert.equal(writes.length, 1);
   assert.equal(writes[0].kind, "update");
   assert.equal(saved.id, "twin");
@@ -584,7 +584,7 @@ test("a racing insert merges into an imported twin despite its placeholder durat
     owners: new Map([[`netease:${NEW_NETEASE}`, new Set(["twin"])]]),
   });
 
-  const saved = await s.safeSaveTrack(raceSave);
+  const saved = await s.sync.safeSaveTrack(raceSave);
   assert.equal(writes.length, 1);
   assert.equal(writes[0].kind, "update");
   assert.equal(saved.id, "twin");
@@ -597,7 +597,7 @@ test("a racing insert never merges into a different version that holds its ID", 
     owners: new Map([[`netease:${NEW_NETEASE}`, new Set(["live"])]]),
   });
 
-  const saved = await s.safeSaveTrack(raceSave);
+  const saved = await s.sync.safeSaveTrack(raceSave);
   assert.equal(writes.length, 1);
   assert.equal(writes[0].kind, "insert");
   assert.equal(writes[0].data.neteaseId, null);
@@ -606,16 +606,16 @@ test("a racing insert never merges into a different version that holds its ID", 
 
 test("a save does not record IDs another track holds as its own aliases", async () => {
   const s = service();
-  s.dropIdsOwnedElsewhere = async (data) => ({ ...data, neteaseId: null });
-  s.safeSaveTrack = async (data) => ({ ...data, id: "mine" });
-  s.findPlatformIdOwners = async () =>
+  s.platformIds.dropIdsOwnedElsewhere = async (data) => ({ ...data, neteaseId: null });
+  s.sync.safeSaveTrack = async (data) => ({ ...data, id: "mine" });
+  s.platformIds.findPlatformIdOwners = async () =>
     new Map([[`netease:${NEW_NETEASE}`, new Set(["live"])]]);
   let recorded;
-  s.recordPlatformIds = async (_trackId, ids) => {
+  s.platformIds.recordPlatformIds = async (_trackId, ids) => {
     recorded = ids;
   };
 
-  await s.saveTrackWithPlatformIds(
+  await s.sync.saveTrackWithPlatformIds(
     { ...raceSave, spotifyId: "spotify1" },
     { neteaseId: NEW_NETEASE, spotifyId: "spotify1" },
   );
@@ -627,7 +627,7 @@ test("a conflicting update stays on its own row and drops the taken ID", async (
     owners: new Map([[`netease:${NEW_NETEASE}`, new Set(["other"])]]),
   });
 
-  const saved = await s.safeSaveTrack({ ...raceSave, id: "mine" });
+  const saved = await s.sync.safeSaveTrack({ ...raceSave, id: "mine" });
   assert.equal(writes.length, 1);
   assert.equal(writes[0].kind, "insert");
   assert.equal(writes[0].data.id, "mine");
@@ -636,7 +636,7 @@ test("a conflicting update stays on its own row and drops the taken ID", async (
 });
 
 test("a Musixmatch link that is another recording is not trusted", () => {
-  const ids = service().extractHighConfidencePlatformIds(
+  const ids = service().platformIds.extractHighConfidencePlatformIds(
     {
       spotify: fuzzyLink("spotify", "spotify1", {
         title: "Example (Live)",
