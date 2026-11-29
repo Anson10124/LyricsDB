@@ -384,6 +384,16 @@ test("incomplete word lyrics lose to complete line lyrics", async (t) => {
   assert.equal(result?.source, "lrclib");
 });
 
+test("incomplete line lyrics lose to plain text", async (t) => {
+  const { result } = await runEngine(t, {
+    answers: {
+      netease: [{ code: 200, lrc: { lyric: lrc(LINES.slice(0, 2)) } }],
+      deezer: [{ text: LINES.join("\n") }],
+    },
+  });
+  assert.equal(result?.source, "deezer-plain");
+});
+
 test("lrc.red without word timing is ignored", async (t) => {
   const oneWordPerLine = ttml().replace(/<span[^>]*>/g, "").replace(/<\/span>/g, "");
   const { result } = await runEngine(t, { answers: { lrcred: [oneWordPerLine] } });
