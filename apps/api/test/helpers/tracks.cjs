@@ -1,4 +1,6 @@
 const { PlatformIdService } = require("../../dist/tracks/platform-id.service.js");
+const { TrackLyricsService } = require("../../dist/tracks/track-lyrics.service.js");
+const { TrackSyncService } = require("../../dist/tracks/track-sync.service.js");
 const { TracksService } = require("../../dist/tracks/tracks.service.js");
 
 // Lets a test replace only members the service really has, so a stub left behind
@@ -27,18 +29,30 @@ function createTracks(
   activityService = {},
 ) {
   const platformIds = guarded(new PlatformIdService(db));
+  const trackLyrics = new TrackLyricsService(storageService);
+  const sync = guarded(
+    new TrackSyncService(
+      db,
+      resolverService,
+      storageService,
+      ipRateLimiter,
+      activityService,
+      platformIds,
+      trackLyrics,
+    ),
+  );
   const tracks = new TracksService(
     db,
     resolverService,
-    storageService,
     ipRateLimiter,
-    activityService,
     {},
     platformIds,
+    trackLyrics,
+    sync,
   );
   return {
     platformIds,
-    sync: guarded(tracks),
+    sync,
     lyricsQuery: guarded(tracks),
     tracks: new Proxy(tracks, {
       set: (_target, name) => {

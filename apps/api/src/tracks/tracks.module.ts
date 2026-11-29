@@ -6,6 +6,8 @@ import { TracksController } from "./tracks.controller";
 import { TracksService } from "./tracks.service";
 import { PreviewService } from "./preview.service";
 import { PlatformIdService } from "./platform-id.service";
+import { TrackLyricsService } from "./track-lyrics.service";
+import { TrackSyncService } from "./track-sync.service";
 import { TrackEditService } from "./track-edit.service";
 import { PlatformSearchService } from "./platform-search.service";
 
@@ -18,6 +20,8 @@ import { PlatformSearchService } from "./platform-search.service";
     PlatformSearchService,
     PreviewService,
     PlatformIdService,
+    TrackLyricsService,
+    TrackSyncService,
   ],
   exports: [TracksService],
 })

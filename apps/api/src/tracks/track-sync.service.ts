@@ -1,0 +1,560 @@
+import { randomUUID } from "node:crypto";
+import {
+  BadRequestException,
+  GatewayTimeoutException,
+  Inject,
+  Injectable,
+  Logger,
+} from "@nestjs/common";
+import {
+  DatabaseClient,
+  eq,
+  Track,
+  tracks,
+  type NewTrack,
+} from "@repo/database";
+import {
+  buildPlatformUrl,
+  derivePlatformAndIdFromUrl,
+  normalizePlatform,
+  rejectOnAbort,
+  runWithAbortSignal,
+  type ResolveResult,
+} from "@repo/music-resolver";
+import { LyricsEngine } from "@repo/lyrics";
+import type {
+  GetOrSyncTrackOptions,
+  LyricsType,
+  ResolverTrackMetadata,
+  SyncedLyricsPayload,
+} from "@repo/types";
+
+import { ActivityService } from "../activity/activity.service";
+import { DATABASE_CONNECTION } from "../database/database.constants";
+import { ResolverService } from "../resolver/resolver.service";
+import { StorageService } from "../storage/storage.service";
+import { IpRateLimiterService } from "../common/rate-limiter/ip-rate-limiter.service";
+import {
+  collectPlatformIds,
+  keepStoredDetails,
+  mergeIntoStoredTrack,
+  platformIdKey,
+  type VerifiedPlatformIds,
+} from "./platform-ids";
+import { PlatformIdService } from "./platform-id.service";
+import { TrackLyricsService } from "./track-lyrics.service";
+
+// Postgres unique_violation, or a driver message saying the same
+function isUniqueViolation(err: unknown): boolean {
+  if (err && typeof err === "object" && (err as { code?: string }).code === "23505") {
+    return true;
+  }
+  return (
+    err instanceof Error &&
+    /unique|duplicate key|violates unique constraint/.test(err.message)
+  );
+}
+
+// A track saved without lyrics (no provider had them, or providers were failing)
+// gets a fresh live attempt on the next request once this long has passed.
+const LYRICS_RETRY_INTERVAL_MS = 60 * 60 * 1000;
+
+// End-to-end budget for one live sync (metadata resolution + lyrics search + save).
+// Upstream calls inside it are cancelled once it runs out.
+const SYNC_TIMEOUT_MS = 45_000;
+export const SYNC_TIMEOUT_MESSAGE =
+  "Timed out resolving this track upstream. Please try again shortly.";
+
+// Resolves tracks live from the platforms and saves them with their lyrics
+@Injectable()
+export class TrackSyncService {
+  private readonly logger = new Logger(TrackSyncService.name);
+  // In-flight request deduplication map to prevent thundering herd
+  private inFlightRequests = new Map<string, Promise<Track>>();
+  // Last background enrichment attempt per imported track
+  private enrichAttempts = new Map<string, number>();
+  private lyricsEngine = new LyricsEngine();
+  private readonly syncTimeoutMs = SYNC_TIMEOUT_MS;
+
+  constructor(
+    @Inject(DATABASE_CONNECTION) private readonly db: DatabaseClient,
+    private readonly resolverService: ResolverService,
+    private readonly storageService: StorageService,
+    private readonly ipRateLimiter: IpRateLimiterService,
+    private readonly activityService: ActivityService,
+    private readonly platformIds: PlatformIdService,
+    private readonly trackLyrics: TrackLyricsService,
+  ) {}
+
+  // Universal Read-Through Endpoint:
+  // 1. Checks PostgreSQL database first (Instant ~2ms response, limited to 60 RPM / IP).
+  // 2. If not found, enforces uncached rate limit (6 RPM / IP), resolves across platforms, and caches.
+  async getOrSyncTrack(
+    options: GetOrSyncTrackOptions,
+    clientIp = "127.0.0.1",
+  ): Promise<Track> {
+    const { platform, id, url } = options;
+
+    let targetPlatform = platform ? normalizePlatform(platform) : undefined;
+    let targetId = id?.trim();
+    let targetUrl = url?.trim();
+
+    if (!targetUrl && (!targetPlatform || !targetId)) {
+      throw new BadRequestException(
+        'Please provide either "url" or both "platform" and "id".',
+      );
+    }
+
+    // If URL is provided without platform/id, derive them
+    if (targetUrl && (!targetPlatform || !targetId)) {
+      const derived = derivePlatformAndIdFromUrl(targetUrl);
+      if (derived) {
+        targetPlatform = derived.platform;
+        targetId = derived.id;
+      }
+    }
+
+    // Step 1: Check Database (Cache Hit -> 60 RPM per IP)
+    if (targetPlatform && targetId) {
+      const cached = await this.platformIds.findByPlatformId(targetPlatform, targetId);
+      if (cached) {
+        this.ipRateLimiter.consume(clientIp, "cached");
+        this.enrichInBackground(cached, clientIp);
+        return this.retryMissingLyrics(cached, clientIp);
+      }
+    }
+
+    // Step 2: Cache Miss -> Live upstream resolution (6 RPM per IP)
+    this.ipRateLimiter.consume(clientIp, "uncached");
+
+    // Build target URL if not provided
+    if (!targetUrl && targetPlatform && targetId) {
+      try {
+        targetUrl = buildPlatformUrl(targetPlatform, targetId);
+      } catch (err) {
+        const message =
+          err instanceof Error ? err.message : "Invalid platform/id";
+        throw new BadRequestException(message);
+      }
+    }
+
+    if (!targetUrl) {
+      throw new BadRequestException(
+        "Could not determine streaming URL to resolve.",
+      );
+    }
+
+    // Step 3: Deduplicate concurrent requests (Thundering Herd protection)
+    // Canonicalize key so requests with URL and platform+id coalesce to the exact same promise
+    const lockKey =
+      targetPlatform && targetId
+        ? `${targetPlatform}:${targetId}`
+        : targetUrl;
+
+    // Step 4: Resolve and ingest into PostgreSQL
+    return this.syncDeduped(lockKey, targetUrl);
+  }
+
+  // Deadline for a live sync, optionally also cancelled by the caller (e.g. SSE disconnect)
+  syncDeadline(signal?: AbortSignal): AbortSignal {
+    const timeout = AbortSignal.timeout(this.syncTimeoutMs);
+    return signal ? AbortSignal.any([signal, timeout]) : timeout;
+  }
+
+  // Coalesces concurrent syncs of the same track onto a single promise.
+  // The deadline belongs to the shared sync, not to whichever caller started it.
+  syncDeduped(lockKey: string, url: string): Promise<Track> {
+    const inFlight = this.inFlightRequests.get(lockKey);
+    if (inFlight) return inFlight;
+
+    const deadline = this.syncDeadline();
+    const syncPromise = Promise.race([
+      runWithAbortSignal(deadline, () => this.executeSyncAndStore(url)),
+      rejectOnAbort(deadline),
+    ])
+      .catch((err: unknown) => {
+        if (deadline.aborted) {
+          throw new GatewayTimeoutException(SYNC_TIMEOUT_MESSAGE);
+        }
+        throw err;
+      })
+      .finally(() => {
+        this.inFlightRequests.delete(lockKey);
+      });
+
+    this.inFlightRequests.set(lockKey, syncPromise);
+    return syncPromise;
+  }
+
+  shouldRetryLyrics(track: Track): boolean {
+    if (this.trackLyrics.hasLyrics(track)) return false;
+    const lastAttempt = new Date(track.updatedAt).getTime();
+    return Date.now() - lastAttempt >= LYRICS_RETRY_INTERVAL_MS;
+  }
+
+  private platformRefFor(
+    track: Track,
+  ): { platform: string; id: string } | null {
+    const candidates: Array<[string, string | null]> = [
+      ["spotify", track.spotifyId],
+      ["apple", track.appleMusicId],
+      ["deezer", track.deezerId],
+      ["netease", track.neteaseId],
+      ["qq", track.qqMusicId],
+    ];
+    for (const [platform, id] of candidates) {
+      if (id) return { platform, id };
+    }
+    return null;
+  }
+
+  // Records a lyrics attempt on a track so retries back off even when the attempt failed
+  async touchTrack(id: string): Promise<void> {
+    try {
+      await this.db
+        .update(tracks)
+        .set({ updatedAt: new Date() })
+        .where(eq(tracks.id, id));
+    } catch (err) {
+      this.logger.warn(`Failed to record lyrics attempt for track ${id}: ${err}`);
+    }
+  }
+
+  // Cached tracks without lyrics may come from a transient provider outage, so they
+  // get a live re-sync once their last attempt is stale. Any failure (including an
+  // exhausted uncached budget) falls back to the cached row.
+  async retryMissingLyrics(
+    track: Track,
+    clientIp: string,
+  ): Promise<Track> {
+    if (!this.shouldRetryLyrics(track)) return track;
+
+    const ref = this.platformRefFor(track);
+    if (!ref || !this.ipRateLimiter.tryConsume(clientIp, "uncached")) {
+      return track;
+    }
+
+    try {
+      return await this.syncDeduped(
+        `${ref.platform}:${ref.id}`,
+        buildPlatformUrl(ref.platform, ref.id),
+      );
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      this.logger.warn(`Lyrics retry failed for track ${track.id}: ${message}`);
+      await this.touchTrack(track.id);
+      return track;
+    }
+  }
+
+  // Imported tracks are served right away; a live resolve in the background fills
+  // in their artwork, duration and other platforms' IDs, keeping their lyrics.
+  // Spends the client's uncached budget, and backs off per track on failure.
+  enrichInBackground(track: Track, clientIp: string): void {
+    if (!track.needsEnrichment) return;
+
+    const lastAttempt = this.enrichAttempts.get(track.id);
+    if (lastAttempt && Date.now() - lastAttempt < LYRICS_RETRY_INTERVAL_MS) {
+      return;
+    }
+    const ref = this.platformRefFor(track);
+    if (!ref || !this.ipRateLimiter.tryConsume(clientIp, "uncached")) return;
+
+    this.enrichAttempts.set(track.id, Date.now());
+    this.syncDeduped(
+      `${ref.platform}:${ref.id}`,
+      buildPlatformUrl(ref.platform, ref.id),
+    )
+      .then(() => this.enrichAttempts.delete(track.id))
+      .catch((err: unknown) => {
+        const message = err instanceof Error ? err.message : String(err);
+        this.logger.warn(`Enriching track ${track.id} failed: ${message}`);
+      });
+  }
+
+  // Internal method: Resolves link and persists to PostgreSQL
+  private async executeSyncAndStore(url: string): Promise<Track> {
+
+    const resolved: ResolveResult = await this.resolverService.resolveUrl(url);
+    const existingTrack = await this.platformIds.findExistingTrackByPlatformLinks(
+      resolved.links,
+      resolved.metadata,
+    );
+    const { meta, validIds } = await this.platformIds.withoutRejectedIds(
+      resolved.metadata,
+      this.platformIds.extractHighConfidencePlatformIds(resolved.links, resolved.metadata),
+      existingTrack,
+    );
+
+    const lyricsData = await this.resolveAndStoreLyrics(
+      meta,
+      validIds,
+      existingTrack,
+    );
+
+    const newTrackData = this.assembleTrackEntity(
+      meta,
+      validIds,
+      lyricsData,
+      existingTrack,
+    );
+
+    return this.saveTrackWithPlatformIds(newTrackData, validIds, meta.isrc);
+  }
+
+  // Saves a resolved track, then records every ID it was reached by
+  async saveTrackWithPlatformIds(
+    newTrackData: NewTrack,
+    validIds: VerifiedPlatformIds,
+    isrc?: string,
+  ): Promise<Track> {
+    const saved = await this.safeSaveTrack(
+      await this.platformIds.dropIdsOwnedElsewhere(newTrackData),
+    );
+    // IDs another track already holds (in its columns or aliases) stay with it,
+    // including ones a concurrent save took while this one was being written
+    const ids = collectPlatformIds(validIds, isrc, saved);
+    const owners = await this.platformIds.findPlatformIdOwners(ids);
+    await this.platformIds.recordPlatformIds(
+      saved.id,
+      ids.filter((ref) =>
+        [...(owners.get(platformIdKey(ref)) ?? [])].every(
+          (ownerId) => ownerId === saved.id,
+        ),
+      ),
+    );
+    return saved;
+  }
+
+  async resolveAndStoreLyrics(
+    meta: ResolverTrackMetadata,
+    validIds: VerifiedPlatformIds,
+    existingTrack?: Track | null,
+    onProgress?: (event: {
+      stage: "lyrics_searching" | "lyrics_found";
+      provider: string;
+      lyricsType?: LyricsType;
+      status?: "searching" | "found" | "miss" | "fallback";
+    }) => void,
+    forceRefresh = false,
+  ): Promise<{
+    lyricsType: LyricsType | null;
+    lyrics: SyncedLyricsPayload | string | Record<string, unknown> | null;
+    lyricsStoragePath: string | null;
+    lyricsProvider: string | null;
+    hasTranslation: boolean;
+    hasRomaji: boolean;
+    resolvedRawLyrics:
+      | SyncedLyricsPayload
+      | string
+      | Record<string, unknown>
+      | null;
+  }> {
+    let lyricsType = existingTrack?.lyricsType ?? null;
+    let lyrics = existingTrack?.lyrics ?? null;
+    let lyricsStoragePath = existingTrack?.lyricsStoragePath ?? null;
+    let lyricsProvider = existingTrack?.lyricsProvider ?? null;
+    let hasTranslation = existingTrack?.hasTranslation ?? false;
+    let hasRomaji = existingTrack?.hasRomaji ?? false;
+    let resolvedRawLyrics:
+      | SyncedLyricsPayload
+      | string
+      | Record<string, unknown>
+      | null = null;
+
+    const hasExistingLyrics = Boolean(
+      (lyrics &&
+        (Array.isArray(lyrics)
+          ? lyrics.length > 0
+          : typeof lyrics === "string"
+            ? lyrics.trim().length > 0
+            : true)) ||
+      (lyricsStoragePath && lyricsStoragePath.trim().length > 0),
+    );
+
+    if (!hasExistingLyrics || forceRefresh) {
+      const resolvedLyrics = await this.lyricsEngine.resolveLyrics({
+        title: meta.title,
+        artist: meta.artist,
+        artists: meta.artists,
+        album: meta.album,
+        durationMs: meta.durationMs,
+        isrc: meta.isrc || existingTrack?.isrc || undefined,
+        deezerId: validIds.deezerId || existingTrack?.deezerId || undefined,
+        neteaseId: validIds.neteaseId || existingTrack?.neteaseId || undefined,
+        qqMusicId: validIds.qqMusicId || existingTrack?.qqMusicId || undefined,
+        appleMusicId:
+          validIds.appleMusicId || existingTrack?.appleMusicId || undefined,
+        spotifyId:
+          validIds.spotifyId || existingTrack?.spotifyId || undefined,
+        onProgress,
+      });
+
+      if (resolvedLyrics) {
+        lyricsType = resolvedLyrics.lyricsType;
+        lyricsProvider = resolvedLyrics.provider;
+        resolvedRawLyrics = resolvedLyrics.lyrics;
+        hasTranslation = Boolean(resolvedLyrics.hasTranslation);
+        hasRomaji = Boolean(resolvedLyrics.hasRomaji);
+
+        if (this.storageService.isConfigured()) {
+          const trackKey = existingTrack?.id || randomUUID();
+          lyricsStoragePath = await this.storageService.saveLyrics(
+            trackKey,
+            resolvedLyrics.lyrics,
+          );
+          lyrics = null;
+        } else {
+          lyrics = resolvedLyrics.lyrics;
+          lyricsStoragePath = null;
+        }
+      }
+    }
+    if (!resolvedRawLyrics && existingTrack) {
+      resolvedRawLyrics = await this.trackLyrics.resolveTrackLyrics(existingTrack);
+    }
+
+    return {
+      lyricsType,
+      lyrics,
+      lyricsStoragePath,
+      lyricsProvider,
+      hasTranslation,
+      hasRomaji,
+      resolvedRawLyrics,
+    };
+  }
+
+  assembleTrackEntity(
+    meta: ResolverTrackMetadata,
+    validIds: VerifiedPlatformIds,
+    lyricsData: {
+      lyricsType: LyricsType | null;
+      lyrics: SyncedLyricsPayload | string | Record<string, unknown> | null;
+      lyricsStoragePath: string | null;
+      lyricsProvider: string | null;
+      hasTranslation?: boolean;
+      hasRomaji?: boolean;
+    },
+    existingTrack?: Track | null,
+  ): NewTrack {
+    const freshArtists = meta.artists?.length
+      ? meta.artists
+      : meta.artist
+        ? [meta.artist]
+        : [];
+    const freshArtwork =
+      meta.artwork || (meta.image ? { url: meta.image } : null);
+
+    return {
+      ...(existingTrack?.id ? { id: existingTrack.id } : {}),
+      ...keepStoredDetails(existingTrack, {
+        title: meta.title,
+        artists: freshArtists,
+        album: meta.album,
+        durationMs: meta.durationMs ?? 0,
+        artwork: freshArtwork,
+      }),
+      // An existing row keeps its first-seen IDs; other versions' IDs go to track_platform_ids
+      isrc: existingTrack?.isrc || meta.isrc,
+      spotifyId: existingTrack?.spotifyId || validIds.spotifyId,
+      deezerId: existingTrack?.deezerId || validIds.deezerId,
+      neteaseId: existingTrack?.neteaseId || validIds.neteaseId,
+      appleMusicId: existingTrack?.appleMusicId || validIds.appleMusicId,
+      qqMusicId: existingTrack?.qqMusicId || validIds.qqMusicId,
+      lyricsType: lyricsData.lyricsType,
+      lyrics: lyricsData.lyrics,
+      lyricsStoragePath: lyricsData.lyricsStoragePath,
+      lyricsProvider: lyricsData.lyricsProvider,
+      hasTranslation:
+        lyricsData.hasTranslation ?? existingTrack?.hasTranslation ?? false,
+      hasRomaji:
+        lyricsData.hasRomaji ?? existingTrack?.hasRomaji ?? false,
+      isVerified: existingTrack?.isVerified ?? false,
+      needsEnrichment: false,
+    };
+  }
+
+  // Validates a track and writes it. A unique-index error means a concurrent save
+  // took one of its IDs after dropIdsOwnedElsewhere ran; see recoverFromIdConflict.
+  private async safeSaveTrack(newTrackData: NewTrack): Promise<Track> {
+    const cleanTitle = newTrackData.title?.trim();
+    if (!cleanTitle) {
+      throw new BadRequestException("Invalid track: title cannot be empty.");
+    }
+    const cleanArtists = (
+      Array.isArray(newTrackData.artists) ? newTrackData.artists : []
+    )
+      .map((a) => (typeof a === "string" ? a.trim() : ""))
+      .filter(Boolean);
+    if (cleanArtists.length === 0) {
+      throw new BadRequestException(
+        "Invalid track: artists list cannot be empty.",
+      );
+    }
+
+    const sanitizedData: NewTrack = {
+      ...newTrackData,
+      title: cleanTitle.slice(0, 500),
+      artists: cleanArtists.map((a) => a.slice(0, 500)),
+      album: newTrackData.album?.trim()?.slice(0, 500) || null,
+      durationMs: Math.max(0, Number(newTrackData.durationMs) || 0),
+    };
+
+    try {
+      return await this.writeTrack(sanitizedData);
+    } catch (err: unknown) {
+      if (!isUniqueViolation(err)) throw err;
+      return this.recoverFromIdConflict(sanitizedData);
+    }
+  }
+
+  // Inserts a new track, or updates the stored row it carries the id of
+  private async writeTrack(data: NewTrack): Promise<Track> {
+    if (data.id) {
+      const saved = await this.db
+        .insert(tracks)
+        .values(data)
+        .onConflictDoUpdate({
+          target: tracks.id,
+          set: { ...data, updatedAt: new Date() },
+        })
+        .returning();
+      if (saved[0]) return saved[0];
+    } else {
+      const saved = await this.db.insert(tracks).values(data).returning();
+      if (saved[0]) {
+        this.activityService.recordTrackAdded(saved[0]);
+        return saved[0];
+      }
+    }
+    throw new BadRequestException("Failed to persist track metadata.");
+  }
+
+  // Retries a save once after a concurrent save took one of its IDs. It never
+  // writes this track's details onto a row that is a different recording:
+  // - Updating a stored row: that row stays the target, saved without the taken IDs.
+  // - A new track: if a row holding its IDs is the same recording (most likely
+  //   the twin request saving it a moment earlier), the two are merged and that
+  //   row keeps its own details. Otherwise it is saved as its own row without them.
+  private async recoverFromIdConflict(data: NewTrack): Promise<Track> {
+    if (data.id) {
+      return this.writeTrack(await this.platformIds.dropIdsOwnedElsewhere(data));
+    }
+
+    const twin = await this.platformIds.findSameRecordingOwner(data);
+    if (!twin) {
+      return this.writeTrack(await this.platformIds.dropIdsOwnedElsewhere(data));
+    }
+
+    const merged = await this.platformIds.dropIdsOwnedElsewhere(
+      mergeIntoStoredTrack(twin, data),
+    );
+    const updated = await this.db
+      .update(tracks)
+      .set({ ...merged, updatedAt: new Date() })
+      .where(eq(tracks.id, twin.id))
+      .returning();
+    return updated[0] ?? twin;
+  }
+}
