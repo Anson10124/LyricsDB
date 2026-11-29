@@ -41,6 +41,7 @@ import { IdRow } from "@/components/track/lyrics-editor/id-row";
 import { LineRow } from "@/components/track/lyrics-editor/line-row";
 import { rowStripes } from "@/components/track/lyrics-editor/row-layout";
 import { SongReference } from "@/components/track/lyrics-editor/song-reference";
+import { useEditorHistory } from "@/components/track/lyrics-editor/use-editor-history";
 import { LyricsPreview } from "@/components/track/lyrics-preview";
 import {
   PlatformMatchPanel,
@@ -62,62 +63,7 @@ interface LyricsEditorProps {
   getTurnstileToken: (action: string) => Promise<string | undefined>;
 }
 
-interface Row {
-  key: number;
-  line: EditableLine;
-}
-
 type EditorTab = "lyrics" | "preview" | "ids";
-
-// ---------- Undo / redo ----------
-
-interface Snapshot {
-  rows: Row[];
-  offset: number;
-}
-
-interface History {
-  past: Snapshot[];
-  present: Snapshot;
-  future: Snapshot[];
-  // Edits sharing this key fold into one step (typing in the same box)
-  mergeKey: string | null;
-}
-
-const HISTORY_LIMIT = 200;
-
-function freshHistory(rows: Row[]): History {
-  return { past: [], present: { rows, offset: 0 }, future: [], mergeKey: null };
-}
-
-function record(h: History, next: Snapshot, mergeKey: string | null = null): History {
-  if (mergeKey && mergeKey === h.mergeKey) {
-    return { ...h, present: next, future: [] };
-  }
-  return {
-    past: [...h.past, h.present].slice(-HISTORY_LIMIT),
-    present: next,
-    future: [],
-    mergeKey,
-  };
-}
-
-function undoStep(h: History): History {
-  const previous = h.past[h.past.length - 1];
-  if (!previous) return h;
-  return {
-    past: h.past.slice(0, -1),
-    present: previous,
-    future: [h.present, ...h.future],
-    mergeKey: null,
-  };
-}
-
-function redoStep(h: History): History {
-  const [next, ...future] = h.future;
-  if (!next) return h;
-  return { past: [...h.past, h.present], present: next, future, mergeKey: null };
-}
 
 // Text fields keep the browser's own undo for the text being typed
 function isTextField(target: EventTarget | null): boolean {
@@ -138,24 +84,19 @@ export function LyricsEditor({
   onSaved,
   getTurnstileToken,
 }: LyricsEditorProps) {
-  const keyRef = useRef(0);
-  const toRows = useCallback(
-    (payload: SyncedLyricsPayload | null): Row[] =>
-      payload
-        ? toEditableLines(payload).map((line) => ({
-            key: keyRef.current++,
-            line,
-          }))
-        : [],
-    [],
-  );
-
   const [tab, setTab] = useState<EditorTab>("lyrics");
-  // Lines and offset live in one undo history
-  const [history, setHistory] = useState<History>(() => freshHistory(toRows(lyrics)));
-  const { rows, offset } = history.present;
-  const canUndo = history.past.length > 0;
-  const canRedo = history.future.length > 0;
+  const {
+    rows,
+    offset,
+    canUndo,
+    canRedo,
+    setRows,
+    setOffset,
+    undo,
+    redo,
+    breakMerge,
+    resetHistory,
+  } = useEditorHistory(lyrics);
   const [offsetDraft, setOffsetDraft] = useState("0");
   const [ids, setIds] = useState(() => initialIds(track));
   // Platform searches for empty IDs, kept while the editor is open so reopening
@@ -175,7 +116,7 @@ export function LyricsEditor({
   useEffect(() => {
     if (!open) return;
     setTab(lyrics ? "lyrics" : "ids");
-    setHistory(freshHistory(toRows(lyrics)));
+    resetHistory(lyrics);
     setOffsetDraft("0");
     setIds(initialIds(track));
     setError(null);
@@ -185,7 +126,7 @@ export function LyricsEditor({
     searchRequests.current.clear();
     setSearches({});
     setOpenSearch(null);
-  }, [open, lyrics, track, toRows]);
+  }, [open, lyrics, track, resetHistory]);
 
   useEffect(() => {
     const requests = searchRequests.current;
@@ -267,26 +208,6 @@ export function LyricsEditor({
     if (dirty && !window.confirm("Discard your changes?")) return;
     onClose();
   }, [dirty, onClose, saving]);
-
-  // ----- History -----
-
-  // Records a change to the lines as one undo step (no step when nothing changed)
-  const setRows = useCallback(
-    (update: (prev: Row[]) => Row[], mergeKey: string | null = null) =>
-      setHistory((h) => {
-        const next = update(h.present.rows);
-        if (next === h.present.rows) return h;
-        return record(h, { ...h.present, rows: next }, mergeKey);
-      }),
-    [],
-  );
-  const undo = useCallback(() => setHistory(undoStep), []);
-  const redo = useCallback(() => setHistory(redoStep), []);
-  // Focusing an annotation box starts a new step, so separate visits undo separately
-  const breakMerge = useCallback(
-    () => setHistory((h) => (h.mergeKey ? { ...h, mergeKey: null } : h)),
-    [],
-  );
 
   // Undo can change the offset, so the box follows it
   useEffect(() => setOffsetDraft(String(offset)), [offset]);
@@ -404,9 +325,7 @@ export function LyricsEditor({
     }
     const next = Math.round(parsed);
     setOffsetDraft(String(next));
-    if (next !== offset) {
-      setHistory((h) => record(h, { ...h.present, offset: next }));
-    }
+    if (next !== offset) setOffset(next);
   };
 
   const handleSave = async () => {
