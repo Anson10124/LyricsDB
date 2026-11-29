@@ -4,13 +4,19 @@ import { ActivityModule } from "../activity/activity.module";
 import { TurnstileModule } from "../turnstile/turnstile.module";
 import { TracksController } from "./tracks.controller";
 import { TracksService } from "./tracks.service";
+import { PreviewService } from "./preview.service";
 import { TrackEditService } from "./track-edit.service";
 import { PlatformSearchService } from "./platform-search.service";
 
 @Module({
   imports: [ResolverModule, ActivityModule, TurnstileModule],
   controllers: [TracksController],
-  providers: [TracksService, TrackEditService, PlatformSearchService],
+  providers: [
+    TracksService,
+    TrackEditService,
+    PlatformSearchService,
+    PreviewService,
+  ],
   exports: [TracksService],
 })
 export class TracksModule {}
