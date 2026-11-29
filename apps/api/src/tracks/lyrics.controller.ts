@@ -197,23 +197,7 @@ export class LyricsController {
     @ClientIp() clientIp: string,
     @Res() res?: Response,
   ) {
-    if (query.q && !query.url && !(query.platform && query.id)) {
-      const found = await this.lyricsQuery.getLyricsBySearch(
-        query.q,
-        query.format || "json",
-        clientIp,
-      );
-      return sendLyricsResponse(found, res);
-    }
-    const result = await this.lyricsQuery.getLyrics(
-      {
-        platform: query.platform,
-        id: query.id,
-        url: query.url,
-        format: query.format || "json",
-      },
-      clientIp,
-    );
+    const result = await this.lyricsQuery.findLyrics(query, clientIp);
     return sendLyricsResponse(result, res);
   }
 

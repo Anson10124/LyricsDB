@@ -46,6 +46,35 @@ export class LyricsQueryService {
     private readonly trackLookup: TrackLookupService,
   ) {}
 
+  // Get formatted lyrics by url or platform + id, or else for the best search match
+  async findLyrics(
+    query: {
+      platform?: string;
+      id?: string;
+      url?: string;
+      q?: string;
+      format?: string;
+    },
+    clientIp = "127.0.0.1",
+  ): Promise<FormattedLyricsResult> {
+    if (query.q && !query.url && !(query.platform && query.id)) {
+      return this.getLyricsBySearch(
+        query.q,
+        query.format || "json",
+        clientIp,
+      );
+    }
+    return this.getLyrics(
+      {
+        platform: query.platform,
+        id: query.id,
+        url: query.url,
+        format: query.format || "json",
+      },
+      clientIp,
+    );
+  }
+
   // Get formatted lyrics for a track
   async getLyrics(
     options: GetLyricsOptions,
