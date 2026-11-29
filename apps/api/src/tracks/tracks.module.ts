@@ -8,6 +8,8 @@ import { PreviewService } from "./preview.service";
 import { PlatformIdService } from "./platform-id.service";
 import { TrackLyricsService } from "./track-lyrics.service";
 import { TrackSyncService } from "./track-sync.service";
+import { TrackLookupService } from "./track-lookup.service";
+import { LyricsQueryService } from "./lyrics-query.service";
 import { TrackEditService } from "./track-edit.service";
 import { PlatformSearchService } from "./platform-search.service";
 
@@ -22,6 +24,8 @@ import { PlatformSearchService } from "./platform-search.service";
     PlatformIdService,
     TrackLyricsService,
     TrackSyncService,
+    TrackLookupService,
+    LyricsQueryService,
   ],
   exports: [TracksService],
 })

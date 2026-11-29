@@ -1,4 +1,6 @@
+const { LyricsQueryService } = require("../../dist/tracks/lyrics-query.service.js");
 const { PlatformIdService } = require("../../dist/tracks/platform-id.service.js");
+const { TrackLookupService } = require("../../dist/tracks/track-lookup.service.js");
 const { TrackLyricsService } = require("../../dist/tracks/track-lyrics.service.js");
 const { TrackSyncService } = require("../../dist/tracks/track-sync.service.js");
 const { TracksService } = require("../../dist/tracks/tracks.service.js");
@@ -41,19 +43,35 @@ function createTracks(
       trackLyrics,
     ),
   );
-  const tracks = new TracksService(
+  const trackLookup = new TrackLookupService(
     db,
-    resolverService,
     ipRateLimiter,
+    trackLyrics,
+    sync,
+  );
+  const lyricsQuery = guarded(
+    new LyricsQueryService(
+      db,
+      resolverService,
+      ipRateLimiter,
+      platformIds,
+      trackLyrics,
+      sync,
+      trackLookup,
+    ),
+  );
+  const tracks = new TracksService(
     {},
     platformIds,
     trackLyrics,
     sync,
+    trackLookup,
+    lyricsQuery,
   );
   return {
     platformIds,
     sync,
-    lyricsQuery: guarded(tracks),
+    lyricsQuery,
     tracks: new Proxy(tracks, {
       set: (_target, name) => {
         throw new Error(`Stub "${String(name)}" on the service that owns it`);
