@@ -7,6 +7,7 @@ export type {
   MusicAdapter,
   MusicParser,
   PlatformId,
+  PlatformIdKind,
   ResolveOptions,
   ResolverConfig,
   ResolveResult,
@@ -14,4 +15,5 @@ export type {
   ResolverTrackMetadata,
   ScoreBreakdown,
   TrackMetadata,
+  TrackSource,
 } from "@repo/types";

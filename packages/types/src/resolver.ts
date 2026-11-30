@@ -4,6 +4,7 @@ export const SUPPORTED_PLATFORMS = [
   "netease",
   "apple",
   "qq",
+  "youtube",
   "isrc",
 ] as const;
 
@@ -14,7 +15,8 @@ export type PlatformId =
   | "appleMusic"
   | "deezer"
   | "netease"
-  | "qqMusic";
+  | "qqMusic"
+  | "youtube";
 
 export const PLATFORM_DISPLAY_NAMES: Record<string, string> = {
   lyricify: "Lyricify",
@@ -27,6 +29,7 @@ export const PLATFORM_DISPLAY_NAMES: Record<string, string> = {
   netease: "NetEase",
   qq: "QQ Music",
   qqmusic: "QQ Music",
+  youtube: "YouTube Music",
   musixmatch: "Musixmatch",
   lrclib: "LRCLIB",
   "apple-music": "Apple Music",
@@ -46,7 +49,7 @@ export type MetadataType =
   | "podcast"
   | "show";
 
-import type { ArtworkMetadata } from "./track.js";
+import type { ArtworkMetadata, PlatformIdKind, TrackSource } from "./track.js";
 
 
 export interface ResolverTrackMetadata {
@@ -65,6 +68,8 @@ export interface ResolverTrackMetadata {
   durationMs?: number;
   isrc?: string;
   artwork?: ArtworkMetadata;
+  // "omv" when this describes an official music video rather than the song itself
+  kind?: PlatformIdKind;
 }
 
 // Alias for resolver-specific metadata
@@ -118,6 +123,9 @@ export interface ResolveResult {
   sourceUrl: string;
   sourcePlatform: string;
   sourceId: string;
+  // Set when the source is not the recording itself (a music video of it). Its ID is
+  // then in none of the links, which only hold the song.
+  source?: TrackSource;
   metadata: ResolverTrackMetadata;
   query: string;
   links: Record<string, ResolvedLink | null>;

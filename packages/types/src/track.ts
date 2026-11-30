@@ -28,6 +28,7 @@ export interface TrackRecord {
   deezerId?: string | null;
   neteaseId?: string | null;
   qqMusicId?: string | null;
+  youtubeId?: string | null;
   title: string;
   artists: string[];
   album?: string | null;
@@ -42,6 +43,18 @@ export interface TrackRecord {
   isVerified: boolean;
   createdAt: Date | string;
   updatedAt: Date | string;
+}
+
+// What a platform ID stands for: the recording itself, or an official music video of it
+export type PlatformIdKind = "song" | "omv";
+
+// The ID a request was made with, and how it relates to the track it led to
+export interface TrackSource {
+  platform: string;
+  id: string;
+  kind: PlatformIdKind;
+  // False when the lyric times may not fit what that ID plays (music videos)
+  timingReliable: boolean;
 }
 
 export interface GetOrSyncTrackOptions {
@@ -71,6 +84,7 @@ export const SEARCHABLE_PLATFORMS = [
   "deezer",
   "netease",
   "qq",
+  "youtube",
 ] as const;
 
 export type SearchablePlatform = (typeof SEARCHABLE_PLATFORMS)[number];
