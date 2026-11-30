@@ -11,6 +11,9 @@ export const COVER_IMAGE_HOSTS = [
   "**.spotifycdn.com", // Spotify
   "**.music.126.net", // NetEase Cloud Music
   "y.gtimg.cn", // QQ Music
+  "yt3.googleusercontent.com", // YouTube Music
+  "lh3.googleusercontent.com", // YouTube Music
+  "i.ytimg.com", // YouTube video thumbnails
 ];
 
 /**

@@ -237,7 +237,7 @@ export default function Home() {
                 className="mt-3 mb-8 max-w-lg px-4 text-center text-sm text-muted-foreground md:text-base"
               >
                 Search your favorite song or paste a link from Spotify, Apple
-                Music, or Deezer to get synchronized lyrics instantly
+                Music, Deezer, or YouTube to get synchronized lyrics instantly
               </motion.p>
 
               <motion.div

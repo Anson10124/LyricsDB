@@ -29,6 +29,7 @@ export const PLATFORM_LABELS: Record<LibraryPlatform, string> = {
   deezer: "Deezer",
   netease: "NetEase",
   qqMusic: "QQ Music",
+  youtube: "YouTube",
 };
 
 export function providerLabel(provider: string): string {

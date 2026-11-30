@@ -199,6 +199,7 @@ export type TrackIdField =
   | "deezerId"
   | "neteaseId"
   | "qqMusicId"
+  | "youtubeId"
   | "isrc";
 
 export interface TrackEdit {

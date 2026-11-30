@@ -53,6 +53,10 @@ function PlatformLinks({ track }: { track: SanitizedTrack<TrackRecord> }) {
       label: "Deezer",
       href: `https://www.deezer.com/track/${track.deezerId}`,
     },
+    track.youtubeId && {
+      label: "YouTube Music",
+      href: `https://music.youtube.com/watch?v=${track.youtubeId}`,
+    },
   ].filter(Boolean) as { label: string; href: string }[];
 
   if (links.length === 0) return null;

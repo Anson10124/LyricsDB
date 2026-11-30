@@ -47,6 +47,14 @@ export const ID_FIELDS: IdFieldConfig[] = [
     href: (id) => `https://y.qq.com/n/ryqq/songDetail/${encodeURIComponent(id)}`,
     platform: "qq",
   },
+  {
+    field: "youtubeId",
+    label: "YouTube",
+    placeholder: "lYBUbBu4W08",
+    href: (id) =>
+      `https://music.youtube.com/watch?v=${encodeURIComponent(id)}`,
+    platform: "youtube",
+  },
   { field: "isrc", label: "ISRC", placeholder: "GBARL9300135" },
 ];
 
