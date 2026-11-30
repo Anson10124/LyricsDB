@@ -142,6 +142,16 @@ const DEFAULT_PROVIDER_CONFIGS: Record<string, ProviderConfig> = {
     maxQueueSize: 50,
     consecutiveFailureThreshold: 5,
   },
+  // Searched on every resolve; YouTube starts asking for a sign-in when pushed
+  youtube: {
+    concurrency: 3,
+    rpm: 60,
+    baseCooldownMs: 60_000,
+    maxCooldownMs: 600_000,
+    queueTimeoutMs: 12_000,
+    maxQueueSize: 50,
+    consecutiveFailureThreshold: 5,
+  },
   musixmatch: {
     concurrency: 2,
     rpm: 30,

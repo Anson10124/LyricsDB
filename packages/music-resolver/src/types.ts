@@ -14,6 +14,7 @@ export type {
   ResolvedLink,
   ResolverTrackMetadata,
   ScoreBreakdown,
+  SongMatch,
   TrackMetadata,
   TrackSource,
 } from "@repo/types";

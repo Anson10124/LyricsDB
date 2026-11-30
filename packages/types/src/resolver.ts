@@ -151,6 +151,12 @@ export interface ResolveOptions {
   }) => void;
 }
 
+// A song found for a music video
+export interface SongMatch {
+  candidate: MatchCandidate;
+  link: ResolvedLink;
+}
+
 export interface MusicAdapter {
   readonly id: string;
   readonly name: string;
@@ -166,6 +172,11 @@ export interface MusicAdapter {
     metadata: ResolverTrackMetadata,
     options?: ResolveOptions,
   ): Promise<MatchCandidate[]>;
+  // The song a music video is of. Only for platforms that have both.
+  findSong?(
+    video: ResolverTrackMetadata,
+    options?: ResolveOptions,
+  ): Promise<SongMatch | null>;
 }
 
 export interface MusicParser {
