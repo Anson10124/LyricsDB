@@ -241,9 +241,30 @@ Pick a format with the `format=` query parameter.
 
 LyricsDB queries these sources in parallel and keeps the best match:
 
-**AMLL TTML DB** · **lrc.red** · **QQ Music** · **Deezer** · **NetEase Cloud Music** · **Musixmatch** · **LRCLIB** · **Lyricify** *(optional)*
+**AMLL TTML DB** · **Apple Music** *(optional)* · **QQ Music** · **Deezer** · **NetEase Cloud Music** · **Musixmatch** · **LRCLIB** · **Lyricify** *(optional)*
 
 Word-synced results always win over line-synced ones, and line-synced over plain text. If one source is down, the others fill in.
+
+<details>
+<summary><b>Turning on the Apple Music source (optional)</b></summary>
+
+<br>
+
+Apple Music only gives word-synced lyrics to subscribers, so this source needs the `media-user-token` of an account with an active subscription. Sign in at [music.apple.com](https://music.apple.com), copy the `media-user-token` cookie and add it to `.env`:
+
+```env
+APPLE_MUSIC_USER_TOKEN=your_media_user_token
+```
+
+How it behaves:
+
+- Songs are looked up by Apple Music ID, then by ISRC, in the account's own country.
+- All lookups are made as that account. Treat the token like a password and never commit it.
+- Apple Music's own Chinese translations are used with its lyrics. Songs without them get NetEase or QQ Music translations like any other source.
+- The token expires eventually. LyricsDB then logs a warning and uses the other sources until you set a new one.
+- If it isn't configured or fails, LyricsDB quietly falls back to the other sources.
+
+</details>
 
 <details>
 <summary><b>Turning on the Lyricify source (optional)</b></summary>
@@ -370,6 +391,7 @@ Every setting is **optional**. LyricsDB runs locally without editing `.env`. See
 | `PUBLIC_URL`                                       | Your public domain, used in the API docs                                      |
 | `TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY`      | Cloudflare Turnstile human check for **Mark as Correct** (off when empty)     |
 | `API_INTERNAL_URL` / `NEXT_PUBLIC_API_URL`         | Where the website sends API requests (auto-detected by default)               |
+| `APPLE_MUSIC_USER_TOKEN`                           | Enables the optional Apple Music source ([see above](#where-the-lyrics-come-from)) |
 | `LYRICIFY_*`                                       | Enables the optional Lyricify source ([see above](#where-the-lyrics-come-from)) |
 
 ---

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { runWithAbortSignal } from "@repo/music-resolver";
+import { formatLyricsPayload } from "../src/utils/converter.js";
 import {
   annotations,
   deezerLines,
@@ -24,7 +25,7 @@ const MASKED = ["Alpha z*p", ...LINES.slice(1)];
 
 const SOURCES: Array<{ source: string; provider: string; answers: Answers }> = [
   { source: "amll-ttml", provider: "amll-db", answers: { amlldb: [{ ttml: ttml() }] } },
-  { source: "lrc-red-ttml", provider: "lrc-red", answers: { lrcred: [ttml()] } },
+  { source: "apple-music-ttml", provider: "apple-music", answers: { applemusiclyrics: [ttml()] } },
   { source: "qq-qrc", provider: "qqmusic", answers: { qqmusic: [{ qrc: qrc() }] } },
   {
     source: "deezer-word",
@@ -93,7 +94,7 @@ for (const [i, { source, provider, answers }] of SOURCES.entries()) {
   });
 }
 
-const PROVIDERS = ["amlldb", "lrcred", "qqmusic", "deezer", "netease", "musixmatch", "lrclib"];
+const PROVIDERS = ["amlldb", "applemusiclyrics", "qqmusic", "deezer", "netease", "musixmatch", "lrclib"];
 
 test("searches every source in order, one shared response per provider", async (t) => {
   const { result, log } = await runEngine(t, {});
@@ -101,8 +102,8 @@ test("searches every source in order, one shared response per provider", async (
   assert.deepEqual(log, [
     "search amll-db word searching",
     "call amlldb",
-    "search lrc-red word searching",
-    "call lrcred",
+    "search apple-music word searching",
+    "call applemusiclyrics",
     "search qqmusic word searching",
     "call qqmusic",
     "search deezer word searching",
@@ -128,7 +129,7 @@ test("asks each provider with the track's own IDs and details", async (t) => {
   const { requests } = await runEngine(t, {
     context: { artist: undefined, artists: ["Artist", "Guest"] },
     answers: { musixmatch: [null] },
-    fetching: ["amlldb", "lrcred", "qqmusic", "lrclib"],
+    fetching: ["amlldb", "qqmusic", "lrclib"],
   });
   const amll =
     "https://raw.githubusercontent.com/amll-dev/amll-ttml-db/refs/heads/main";
@@ -139,7 +140,6 @@ test("asks each provider with the track's own IDs and details", async (t) => {
     `${amll}/am-lyrics/4.ttml`,
     `${amll}/qq-lyrics/3.ttml`,
     `${amll}/spotify-lyrics/4cOdK2wGLETKBW3PvgPWqT.ttml`,
-    "https://lrc.red/s/USRC17607839.ttml",
     "https://c.y.qq.com/qqmusic/fcgi-bin/lyric_download.fcg?version=15&miniversion=82&lrctype=4&musicid=3",
     lrclib,
     "https://c.y.qq.com/lyric/fcgi-bin/fcg_query_lyric_new.fcg?musicid=3&format=json&nobase64=1",
@@ -283,7 +283,7 @@ test("Lyricify needs an artist, and a failing or cooling Lyricify is skipped", a
 
 // ---------- Cooldowns and failures ----------
 
-test("providers cooling down are announced but not asked, except lrc.red and LRCLIB", async (t) => {
+test("providers cooling down are announced but not asked, except Apple Music and LRCLIB", async (t) => {
   const { result, log } = await runEngine(t, { unavailable: PROVIDERS });
   assert.equal(result, null);
   assert.deepEqual(log, [
@@ -323,7 +323,7 @@ test("a failing provider is skipped and the rest still count", async (t) => {
   assert.equal((await runEngine(t, { answers: allDown })).result, null);
 
   for (const { source, provider, answers } of SOURCES) {
-    const limiterName = { "amll-db": "amlldb", "lrc-red": "lrcred" }[provider] ?? provider;
+    const limiterName = { "amll-db": "amlldb", "apple-music": "applemusiclyrics" }[provider] ?? provider;
     const { result } = await runEngine(t, {
       answers: { ...allDown, [limiterName]: answers[limiterName] },
     });
@@ -337,16 +337,16 @@ test("a better-ranked word source wins, and a score tie goes to the first source
   const { result: amll } = await runEngine(t, {
     answers: {
       amlldb: [{ ttml: ttml() }],
-      lrcred: [ttml()],
+      applemusiclyrics: [ttml()],
       qqmusic: [{ qrc: qrc() }],
     },
   });
   assert.equal(amll?.source, "amll-ttml");
 
-  const { result: red } = await runEngine(t, {
-    answers: { lrcred: [ttml()], qqmusic: [{ qrc: qrc() }] },
+  const { result: apple } = await runEngine(t, {
+    answers: { applemusiclyrics: [ttml()], qqmusic: [{ qrc: qrc() }] },
   });
-  assert.equal(red?.source, "lrc-red-ttml");
+  assert.equal(apple?.source, "apple-music-ttml");
 
   const { result: tie } = await runEngine(t, {
     answers: {
@@ -394,9 +394,20 @@ test("incomplete line lyrics lose to plain text", async (t) => {
   assert.equal(result?.source, "deezer-plain");
 });
 
-test("lrc.red without word timing is ignored", async (t) => {
+test("Apple Music is not asked without a user token or an ID to look up by", async (t) => {
+  const noToken = await runEngine(t, { appleMusic: false });
+  assert.ok(!noToken.log.some((l) => /apple/i.test(l)));
+  const noIds = await runEngine(t, {
+    context: { appleMusicId: undefined, isrc: undefined },
+  });
+  assert.ok(!noIds.log.some((l) => /apple/i.test(l)));
+  const isrcOnly = await runEngine(t, { context: { appleMusicId: undefined } });
+  assert.ok(isrcOnly.calls.includes("call applemusiclyrics"));
+});
+
+test("Apple Music without word timing is ignored", async (t) => {
   const oneWordPerLine = ttml().replace(/<span[^>]*>/g, "").replace(/<\/span>/g, "");
-  const { result } = await runEngine(t, { answers: { lrcred: [oneWordPerLine] } });
+  const { result } = await runEngine(t, { answers: { applemusiclyrics: [oneWordPerLine] } });
   assert.equal(result, null);
 });
 
@@ -446,7 +457,7 @@ test("lyrics timed for a longer version are neither used nor a reference", async
   // consulted by name when unmasking, so it is the one provider that still can
   const { result } = await runEngine(t, {
     answers: {
-      lrcred: [ttml(["Alpha wrong", ...LINES.slice(1)], 60_000)],
+      applemusiclyrics: [ttml(["Alpha wrong", ...LINES.slice(1)], 60_000)],
       lrclib: [null, null, null],
       musixmatch: [{ richsync: richsync(["Alpha w***g", ...LINES.slice(1)]) }],
     },
@@ -615,6 +626,75 @@ test("QQ Music alone supplies a translation", async (t) => {
   });
   assert.equal(result?.hasTranslation, true);
   assert.equal(result?.hasRomaji, false);
+  assert.deepEqual(
+    annotations(result?.lyrics).map((a) => a[0]),
+    TRANSLATED,
+  );
+});
+
+// Apple Music lyrics with a translation on each line that has one here
+function appleTtml(translations: string[]): string {
+  return formatLyricsPayload(
+    payload().map((line, i) =>
+      translations[i] ? [...line, translations[i]!, ""] : line,
+    ),
+    "ttml",
+  ).content as string;
+}
+
+const OTHERS: Answers = {
+  netease: [
+    {
+      code: 200,
+      lrc: { lyric: lrc() },
+      tlyric: { lyric: lrc(TRANSLATED) },
+      romalrc: { lyric: lrc(ROMAJI) },
+    },
+  ],
+  qqmusic: [{ lrc: lrc(), tlyric: lrc(TRANSLATED) }],
+};
+
+test("Apple Music lyrics keep exactly their own translations, with romaji added", async (t) => {
+  // The line without one isn't filled, nor is a neighbour's split over it
+  for (const own of [
+    ["甲", "乙", "丙", "丁"],
+    ["甲 乙", "", "丙", "丁"],
+  ]) {
+    const { result } = await runEngine(t, {
+      answers: { ...OTHERS, applemusiclyrics: [appleTtml(own)] },
+    });
+    assert.equal(result?.provider, "apple-music");
+    assert.equal(result?.hasTranslation, true);
+    assert.equal(result?.hasRomaji, true);
+    assert.deepEqual(
+      annotations(result?.lyrics),
+      own.map((line, i) => [line, ROMAJI[i]!]),
+    );
+  }
+});
+
+test("Apple Music lyrics without translations get them from NetEase or QQ Music", async (t) => {
+  for (const answers of [OTHERS, { qqmusic: OTHERS.qqmusic }]) {
+    const { result } = await runEngine(t, {
+      answers: { ...answers, applemusiclyrics: [appleTtml([])] },
+    });
+    assert.equal(result?.provider, "apple-music");
+    assert.deepEqual(
+      annotations(result?.lyrics).map((a) => a[0]),
+      TRANSLATED,
+    );
+  }
+});
+
+test("other lyrics never get Apple Music's translations", async (t) => {
+  const { result } = await runEngine(t, {
+    answers: {
+      ...OTHERS,
+      amlldb: [{ ttml: ttml() }],
+      applemusiclyrics: [appleTtml(["甲", "乙", "丙", "丁"])],
+    },
+  });
+  assert.equal(result?.provider, "amll-db");
   assert.deepEqual(
     annotations(result?.lyrics).map((a) => a[0]),
     TRANSLATED,

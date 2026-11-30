@@ -11,6 +11,8 @@ export type SyncTypeKey = (typeof SYNC_TYPES)[number]["key"];
 
 const PROVIDER_LABELS: Record<string, string> = {
   "amll-db": "AMLL DB",
+  "apple-music": "Apple Music",
+  // No longer searched; still on lyrics stored from it
   "lrc-red": "LRC Red",
   deezer: "Deezer",
   lrclib: "LRCLIB",

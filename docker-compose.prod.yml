@@ -41,6 +41,7 @@ services:
       TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
       TURNSTILE_HOSTNAMES: ${TURNSTILE_HOSTNAMES:-}
       NETEASE_REAL_IP: ${NETEASE_REAL_IP:-}
+      APPLE_MUSIC_USER_TOKEN: ${APPLE_MUSIC_USER_TOKEN:-}
     depends_on:
       postgres:
         condition: service_healthy

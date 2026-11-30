@@ -1,5 +1,8 @@
 import { globalProviderLimiter } from "@repo/music-resolver";
-import { fetchLrcRedTtml } from "../fetchers/lrc-red.js";
+import {
+  canFetchAppleMusicLyrics,
+  fetchAppleMusicTtml,
+} from "../fetchers/apple-music.js";
 import { parseDeezerWordLyrics } from "../parsers/deezer.js";
 import { parseMusixmatchRichSync } from "../parsers/musixmatch.js";
 import { parseQrc } from "../parsers/qrc.js";
@@ -40,13 +43,16 @@ export function startWordSources(search: LyricsSearch): LyricsTask[] {
     );
   }
 
-  // 2. lrc.red TTML (ISRC lookup; word timing only)
-  if (context.isrc && globalProviderLimiter.isAvailable("lrcred")) {
-    announceSearch(search, "lrc-red", "word");
+  // 2. Apple Music TTML (needs a subscriber's token; word timing only)
+  if (
+    canFetchAppleMusicLyrics(context) &&
+    globalProviderLimiter.isAvailable("applemusiclyrics")
+  ) {
+    announceSearch(search, "apple-music", "word");
     tasks.push(
       attempt(async () => {
-        const ttml = await globalProviderLimiter.schedule("lrcred", () =>
-          fetchLrcRedTtml(context.isrc!),
+        const ttml = await globalProviderLimiter.schedule("applemusiclyrics", () =>
+          fetchAppleMusicTtml(context),
         );
         if (!ttml) return null;
         const parsed = parseTtml(ttml, metadata);
@@ -54,8 +60,8 @@ export function startWordSources(search: LyricsSearch): LyricsTask[] {
         return {
           lyricsType: "word",
           lyrics: parsed,
-          source: "lrc-red-ttml",
-          provider: "lrc-red",
+          source: "apple-music-ttml",
+          provider: "apple-music",
         };
       }),
     );

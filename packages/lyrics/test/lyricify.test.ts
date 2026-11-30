@@ -437,7 +437,7 @@ test("Lyricify wins within each tier, while completeness and existing word-sourc
             ? lyrics
             : lyrics.slice(0, 1),
     });
-    const candidates = [make("amll-db"), make("lrc-red"), make("Lyricify")]
+    const candidates = [make("amll-db"), make("apple-music"), make("Lyricify")]
       .map((candidate) => evaluateLyricsCandidate(candidate, 120000))
       .sort(compareLyricsCandidates);
     assert.equal(candidates[0]!.candidate.provider, "Lyricify");

@@ -160,9 +160,11 @@ const DEFAULT_PROVIDER_CONFIGS: Record<string, ProviderConfig> = {
     maxQueueSize: 40,
     consecutiveFailureThreshold: 4,
   },
-  lrcred: {
-    concurrency: 3,
-    rpm: 60,
+  // Apart from the search keys above, so neither can put the other in cooldown.
+  // A lookup can take a few requests, all made as one subscriber's account.
+  applemusiclyrics: {
+    concurrency: 2,
+    rpm: 30,
     baseCooldownMs: 60_000,
     maxCooldownMs: 600_000,
     queueTimeoutMs: 12_000,

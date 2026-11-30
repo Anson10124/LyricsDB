@@ -177,6 +177,8 @@ const LYRICS_SOURCE_PLATFORMS: Record<string, PlatformIdKey[]> = {
   deezer: ["deezer"],
   musixmatch: ["spotify", "isrc", "apple"],
   lyricify: ["spotify", "isrc"],
+  "apple-music": ["apple", "isrc"],
+  // No longer searched; still on lyrics stored from it
   "lrc-red": ["isrc"],
 };
 

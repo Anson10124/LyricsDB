@@ -120,16 +120,20 @@ export interface EngineRun {
   unavailable?: string[] | ((provider: string) => boolean);
   // Lyricify is off unless its account is configured
   lyricify?: boolean;
+  // Apple Music is only asked when a user token is configured
+  appleMusic?: boolean;
   // Providers whose real fetcher runs, every request answered 404 and listed in
-  // `requests`. Not for Deezer or Musixmatch, whose tokens come from the database
+  // `requests`. Not for Apple Music, Deezer or Musixmatch, whose tokens come from the database
   fetching?: string[];
   // Runs when a provider is called, before it answers
   onCall?: (provider: string) => void;
 }
 
+const LYRICIFY_ENV = ["LYRICIFY_SPOTIFY_USER_ID", "LYRICIFY_SPOTIFY_EMAIL"];
+const APPLE_MUSIC_ENV = ["APPLE_MUSIC_USER_TOKEN"];
+
 // The environment may hold a real account, so it is always set explicitly
-function setLyricifyEnv(enabled: boolean): () => void {
-  const keys = ["LYRICIFY_SPOTIFY_USER_ID", "LYRICIFY_SPOTIFY_EMAIL"] as const;
+function setAccountEnv(keys: string[], enabled: boolean): () => void {
   const previous = keys.map((key) => process.env[key]);
   for (const key of keys) {
     if (enabled) process.env[key] = "probe@example.invalid";
@@ -153,6 +157,7 @@ export async function runEngine(
     answers = {},
     unavailable = [],
     lyricify = false,
+    appleMusic = true,
     fetching = [],
     onCall,
   }: EngineRun,
@@ -165,7 +170,8 @@ export async function runEngine(
       ? unavailable(provider)
       : unavailable.includes(provider);
 
-  const restoreEnv = setLyricifyEnv(lyricify);
+  const restoreLyricifyEnv = setAccountEnv(LYRICIFY_ENV, lyricify);
+  const restoreAppleMusicEnv = setAccountEnv(APPLE_MUSIC_ENV, appleMusic);
   const mocks = [
     t.mock.method(
       globalProviderLimiter,
@@ -212,7 +218,8 @@ export async function runEngine(
     return { result, log, requests, calls: log.filter((l) => l.startsWith("call ")) };
   } finally {
     for (const mock of mocks) mock.mock.restore();
-    restoreEnv();
+    restoreLyricifyEnv();
+    restoreAppleMusicEnv();
   }
 }
 

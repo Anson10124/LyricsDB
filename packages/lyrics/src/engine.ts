@@ -34,7 +34,7 @@ const TIERS = [
 
 export class LyricsEngine {
   // Resolves lyrics using a Tiered Concurrent Strategy to minimize latency and prevent rate limits:
-  // Tier 1: Word-by-Word Sources (AMLL TTML DB, lrc.red TTML, QQ Music QRC, Deezer Word-by-Word, NetEase YRC, Musixmatch RichSync)
+  // Tier 1: Word-by-Word Sources (AMLL TTML DB, Apple Music TTML, QQ Music QRC, Deezer Word-by-Word, NetEase YRC, Musixmatch RichSync)
   //         -> If valid complete result found, returns immediately (Tiers 2 & 3 skipped).
   // Tier 2: Line-by-Line / LRC Sources (QQ Music Full LRC, NetEase LRC, Deezer Synced, Musixmatch Subtitles, LRCLIB)
   //         -> If valid complete result found, returns immediately (Tier 3 skipped).

@@ -19,7 +19,7 @@ export function compareLyricsCandidates(
     if (candidate.provider === "Lyricify") return 3;
     if (candidate.lyricsType !== "word") return 0;
     if (candidate.provider === "amll-db" || candidate.provider === "amll") return 2;
-    return candidate.provider === "lrc-red" ? 1 : 0;
+    return candidate.provider === "apple-music" ? 1 : 0;
   };
   return (
     Number(b.isComplete) - Number(a.isComplete) ||
