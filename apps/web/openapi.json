@@ -637,6 +637,662 @@
         ]
       }
     },
+    "/api/lyrics": {
+      "get": {
+        "description": "Fetches or synchronizes lyrics on-the-fly (60 RPM for cached hits, 6 RPM for live uncached resolutions).",
+        "operationId": "TracksController_getLyrics[0]",
+        "parameters": [
+          {
+            "name": "platform",
+            "required": false,
+            "in": "query",
+            "description": "Platform identifier (spotify, apple, deezer, netease, qq, youtube, isrc)",
+            "schema": {
+              "example": "spotify",
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": false,
+            "in": "query",
+            "description": "Platform-specific track ID",
+            "schema": {
+              "example": "4cOdK2wGLETKBW3PvgPWqT",
+              "type": "string"
+            }
+          },
+          {
+            "name": "url",
+            "required": false,
+            "in": "query",
+            "description": "Direct song/track URL",
+            "schema": {
+              "example": "https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT",
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search keyword (title, artist, or album); returns lyrics of the best indexed match that has lyrics. Used when no url or platform + id is given.",
+            "schema": {
+              "example": "Rick Astley Never Gonna Give You Up",
+              "type": "string"
+            }
+          },
+          {
+            "name": "format",
+            "required": false,
+            "in": "query",
+            "description": "Output lyric format (default: json)",
+            "schema": {
+              "enum": [
+                "ttml",
+                "lrc",
+                "lrca2",
+                "yrc",
+                "qrc",
+                "eslrc",
+                "ass",
+                "lyl",
+                "lys",
+                "lqe",
+                "json"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Formatted synchronized lyrics payload. The X-Lyrics-Timing-Reliable header is \"false\" when the request named an official music video: the lyrics are timed to the song, which the video may not line up with.",
+            "headers": {
+              "X-Lyrics-Timing-Reliable": {
+                "description": "Only sent, as false, when the times may not fit the requested music video",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "false"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "description": "Array of lines, each containing syllable/word token tuples [vocalType, startMs, lengthMs, text]",
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "array"
+                    }
+                  },
+                  "example": [
+                    [
+                      [
+                        1,
+                        18500,
+                        380,
+                        "Never "
+                      ],
+                      [
+                        1,
+                        18900,
+                        390,
+                        "gonna "
+                      ],
+                      [
+                        1,
+                        19300,
+                        480,
+                        "give "
+                      ],
+                      [
+                        1,
+                        19800,
+                        580,
+                        "you "
+                      ],
+                      [
+                        1,
+                        20400,
+                        1100,
+                        "up "
+                      ]
+                    ],
+                    [
+                      [
+                        1,
+                        22400,
+                        370,
+                        "Never "
+                      ],
+                      [
+                        1,
+                        22800,
+                        380,
+                        "gonna "
+                      ],
+                      [
+                        1,
+                        23200,
+                        490,
+                        "let "
+                      ],
+                      [
+                        1,
+                        23700,
+                        570,
+                        "you "
+                      ],
+                      [
+                        1,
+                        24300,
+                        980,
+                        "down "
+                      ]
+                    ]
+                  ]
+                }
+              },
+              "application/xml": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "<tt xmlns=\"http://www.w3.org/ns/ttml\"><body><div><p begin=\"00:00:18.500\" end=\"00:00:21.500\"><span begin=\"00:00:18.500\" end=\"00:00:18.880\">Never </span><span begin=\"00:00:18.900\" end=\"00:00:19.290\">gonna </span><span begin=\"00:00:19.300\" end=\"00:00:19.780\">give </span><span begin=\"00:00:19.800\" end=\"00:00:20.380\">you </span><span begin=\"00:00:20.400\" end=\"00:00:21.500\">up</span></p></div></body></tt>"
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "[00:18.50]Never gonna give you up\n[00:22.40]Never gonna let you down\n[00:26.10]Never gonna run around and desert you"
+              }
+            }
+          },
+          "400": {
+            "description": "Missing url or platform + id or invalid ID format",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Lyrics not available for this track",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get synchronized lyrics by platform ID or URL",
+        "tags": [
+          "Tracks",
+          "Lyrics"
+        ]
+      }
+    },
+    "/lyrics": {
+      "get": {
+        "description": "Fetches or synchronizes lyrics on-the-fly (60 RPM for cached hits, 6 RPM for live uncached resolutions).",
+        "operationId": "TracksController_getLyrics[1]",
+        "parameters": [
+          {
+            "name": "platform",
+            "required": false,
+            "in": "query",
+            "description": "Platform identifier (spotify, apple, deezer, netease, qq, youtube, isrc)",
+            "schema": {
+              "example": "spotify",
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": false,
+            "in": "query",
+            "description": "Platform-specific track ID",
+            "schema": {
+              "example": "4cOdK2wGLETKBW3PvgPWqT",
+              "type": "string"
+            }
+          },
+          {
+            "name": "url",
+            "required": false,
+            "in": "query",
+            "description": "Direct song/track URL",
+            "schema": {
+              "example": "https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT",
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search keyword (title, artist, or album); returns lyrics of the best indexed match that has lyrics. Used when no url or platform + id is given.",
+            "schema": {
+              "example": "Rick Astley Never Gonna Give You Up",
+              "type": "string"
+            }
+          },
+          {
+            "name": "format",
+            "required": false,
+            "in": "query",
+            "description": "Output lyric format (default: json)",
+            "schema": {
+              "enum": [
+                "ttml",
+                "lrc",
+                "lrca2",
+                "yrc",
+                "qrc",
+                "eslrc",
+                "ass",
+                "lyl",
+                "lys",
+                "lqe",
+                "json"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Formatted synchronized lyrics payload. The X-Lyrics-Timing-Reliable header is \"false\" when the request named an official music video: the lyrics are timed to the song, which the video may not line up with.",
+            "headers": {
+              "X-Lyrics-Timing-Reliable": {
+                "description": "Only sent, as false, when the times may not fit the requested music video",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "false"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "description": "Array of lines, each containing syllable/word token tuples [vocalType, startMs, lengthMs, text]",
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "array"
+                    }
+                  },
+                  "example": [
+                    [
+                      [
+                        1,
+                        18500,
+                        380,
+                        "Never "
+                      ],
+                      [
+                        1,
+                        18900,
+                        390,
+                        "gonna "
+                      ],
+                      [
+                        1,
+                        19300,
+                        480,
+                        "give "
+                      ],
+                      [
+                        1,
+                        19800,
+                        580,
+                        "you "
+                      ],
+                      [
+                        1,
+                        20400,
+                        1100,
+                        "up "
+                      ]
+                    ],
+                    [
+                      [
+                        1,
+                        22400,
+                        370,
+                        "Never "
+                      ],
+                      [
+                        1,
+                        22800,
+                        380,
+                        "gonna "
+                      ],
+                      [
+                        1,
+                        23200,
+                        490,
+                        "let "
+                      ],
+                      [
+                        1,
+                        23700,
+                        570,
+                        "you "
+                      ],
+                      [
+                        1,
+                        24300,
+                        980,
+                        "down "
+                      ]
+                    ]
+                  ]
+                }
+              },
+              "application/xml": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "<tt xmlns=\"http://www.w3.org/ns/ttml\"><body><div><p begin=\"00:00:18.500\" end=\"00:00:21.500\"><span begin=\"00:00:18.500\" end=\"00:00:18.880\">Never </span><span begin=\"00:00:18.900\" end=\"00:00:19.290\">gonna </span><span begin=\"00:00:19.300\" end=\"00:00:19.780\">give </span><span begin=\"00:00:19.800\" end=\"00:00:20.380\">you </span><span begin=\"00:00:20.400\" end=\"00:00:21.500\">up</span></p></div></body></tt>"
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "[00:18.50]Never gonna give you up\n[00:22.40]Never gonna let you down\n[00:26.10]Never gonna run around and desert you"
+              }
+            }
+          },
+          "400": {
+            "description": "Missing url or platform + id or invalid ID format",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Lyrics not available for this track",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get synchronized lyrics by platform ID or URL",
+        "tags": [
+          "Tracks",
+          "Lyrics"
+        ]
+      }
+    },
+    "/api/lyrics/fuzzy": {
+      "get": {
+        "description": "Returns lyrics for the best indexed match. When none is good enough, finds the best Deezer match, saves the track and its lyrics to the database like a normal sync, and returns them (60 RPM for cached hits, 6 RPM for live resolutions).",
+        "operationId": "TracksController_getLyricsFuzzy[0]",
+        "parameters": [
+          {
+            "name": "title",
+            "required": true,
+            "in": "query",
+            "description": "Song title",
+            "schema": {
+              "example": "Never Gonna Give You Up",
+              "type": "string"
+            }
+          },
+          {
+            "name": "artist",
+            "required": false,
+            "in": "query",
+            "description": "Artist name",
+            "schema": {
+              "example": "Rick Astley",
+              "type": "string"
+            }
+          },
+          {
+            "name": "album",
+            "required": false,
+            "in": "query",
+            "description": "Album title",
+            "schema": {
+              "example": "Whenever You Need Somebody",
+              "type": "string"
+            }
+          },
+          {
+            "name": "duration",
+            "required": false,
+            "in": "query",
+            "description": "Track length in seconds (10000 or more is read as milliseconds)",
+            "schema": {
+              "example": 213,
+              "type": "number"
+            }
+          },
+          {
+            "name": "format",
+            "required": false,
+            "in": "query",
+            "description": "Output lyric format (default: json)",
+            "schema": {
+              "enum": [
+                "ttml",
+                "lrc",
+                "lrca2",
+                "yrc",
+                "qrc",
+                "eslrc",
+                "ass",
+                "lyl",
+                "lys",
+                "lqe",
+                "json"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Formatted synchronized lyrics payload. Headers: X-Match-Score (0-1), X-Match-Track-Id (internal track UUID), X-Cached-In-DB (true if the track was already in the database, false if this request fetched and saved it).",
+            "headers": {
+              "X-Match-Score": {
+                "description": "Match score from 0 to 1",
+                "schema": {
+                  "type": "number",
+                  "example": 0.97
+                }
+              },
+              "X-Match-Track-Id": {
+                "description": "Internal track UUID",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Cached-In-DB": {
+                "description": "Whether the track was already in the database",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true",
+                    "false"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing title or invalid parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No sufficiently close match, or the match has no lyrics",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Fuzzy lyrics lookup by title, artist, album, and duration",
+        "tags": [
+          "Tracks",
+          "Lyrics"
+        ]
+      }
+    },
+    "/lyrics/fuzzy": {
+      "get": {
+        "description": "Returns lyrics for the best indexed match. When none is good enough, finds the best Deezer match, saves the track and its lyrics to the database like a normal sync, and returns them (60 RPM for cached hits, 6 RPM for live resolutions).",
+        "operationId": "TracksController_getLyricsFuzzy[1]",
+        "parameters": [
+          {
+            "name": "title",
+            "required": true,
+            "in": "query",
+            "description": "Song title",
+            "schema": {
+              "example": "Never Gonna Give You Up",
+              "type": "string"
+            }
+          },
+          {
+            "name": "artist",
+            "required": false,
+            "in": "query",
+            "description": "Artist name",
+            "schema": {
+              "example": "Rick Astley",
+              "type": "string"
+            }
+          },
+          {
+            "name": "album",
+            "required": false,
+            "in": "query",
+            "description": "Album title",
+            "schema": {
+              "example": "Whenever You Need Somebody",
+              "type": "string"
+            }
+          },
+          {
+            "name": "duration",
+            "required": false,
+            "in": "query",
+            "description": "Track length in seconds (10000 or more is read as milliseconds)",
+            "schema": {
+              "example": 213,
+              "type": "number"
+            }
+          },
+          {
+            "name": "format",
+            "required": false,
+            "in": "query",
+            "description": "Output lyric format (default: json)",
+            "schema": {
+              "enum": [
+                "ttml",
+                "lrc",
+                "lrca2",
+                "yrc",
+                "qrc",
+                "eslrc",
+                "ass",
+                "lyl",
+                "lys",
+                "lqe",
+                "json"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Formatted synchronized lyrics payload. Headers: X-Match-Score (0-1), X-Match-Track-Id (internal track UUID), X-Cached-In-DB (true if the track was already in the database, false if this request fetched and saved it).",
+            "headers": {
+              "X-Match-Score": {
+                "description": "Match score from 0 to 1",
+                "schema": {
+                  "type": "number",
+                  "example": 0.97
+                }
+              },
+              "X-Match-Track-Id": {
+                "description": "Internal track UUID",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Cached-In-DB": {
+                "description": "Whether the track was already in the database",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true",
+                    "false"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing title or invalid parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No sufficiently close match, or the match has no lyrics",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Fuzzy lyrics lookup by title, artist, album, and duration",
+        "tags": [
+          "Tracks",
+          "Lyrics"
+        ]
+      }
+    },
     "/api/tracks/stream": {
       "get": {
         "description": "Alias for /api/lyrics/stream",
@@ -2329,662 +2985,6 @@
         ]
       }
     },
-    "/api/lyrics": {
-      "get": {
-        "description": "Fetches or synchronizes lyrics on-the-fly (60 RPM for cached hits, 6 RPM for live uncached resolutions).",
-        "operationId": "TracksController_getLyrics[0]",
-        "parameters": [
-          {
-            "name": "platform",
-            "required": false,
-            "in": "query",
-            "description": "Platform identifier (spotify, apple, deezer, netease, qq, youtube, isrc)",
-            "schema": {
-              "example": "spotify",
-              "type": "string"
-            }
-          },
-          {
-            "name": "id",
-            "required": false,
-            "in": "query",
-            "description": "Platform-specific track ID",
-            "schema": {
-              "example": "4cOdK2wGLETKBW3PvgPWqT",
-              "type": "string"
-            }
-          },
-          {
-            "name": "url",
-            "required": false,
-            "in": "query",
-            "description": "Direct song/track URL",
-            "schema": {
-              "example": "https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT",
-              "type": "string"
-            }
-          },
-          {
-            "name": "q",
-            "required": false,
-            "in": "query",
-            "description": "Search keyword (title, artist, or album); returns lyrics of the best indexed match that has lyrics. Used when no url or platform + id is given.",
-            "schema": {
-              "example": "Rick Astley Never Gonna Give You Up",
-              "type": "string"
-            }
-          },
-          {
-            "name": "format",
-            "required": false,
-            "in": "query",
-            "description": "Output lyric format (default: json)",
-            "schema": {
-              "enum": [
-                "ttml",
-                "lrc",
-                "lrca2",
-                "yrc",
-                "qrc",
-                "eslrc",
-                "ass",
-                "lyl",
-                "lys",
-                "lqe",
-                "json"
-              ],
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Formatted synchronized lyrics payload. The X-Lyrics-Timing-Reliable header is \"false\" when the request named an official music video: the lyrics are timed to the song, which the video may not line up with.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "description": "Array of lines, each containing syllable/word token tuples [vocalType, startMs, lengthMs, text]",
-                  "items": {
-                    "type": "array",
-                    "items": {
-                      "type": "array"
-                    }
-                  },
-                  "example": [
-                    [
-                      [
-                        1,
-                        18500,
-                        380,
-                        "Never "
-                      ],
-                      [
-                        1,
-                        18900,
-                        390,
-                        "gonna "
-                      ],
-                      [
-                        1,
-                        19300,
-                        480,
-                        "give "
-                      ],
-                      [
-                        1,
-                        19800,
-                        580,
-                        "you "
-                      ],
-                      [
-                        1,
-                        20400,
-                        1100,
-                        "up "
-                      ]
-                    ],
-                    [
-                      [
-                        1,
-                        22400,
-                        370,
-                        "Never "
-                      ],
-                      [
-                        1,
-                        22800,
-                        380,
-                        "gonna "
-                      ],
-                      [
-                        1,
-                        23200,
-                        490,
-                        "let "
-                      ],
-                      [
-                        1,
-                        23700,
-                        570,
-                        "you "
-                      ],
-                      [
-                        1,
-                        24300,
-                        980,
-                        "down "
-                      ]
-                    ]
-                  ]
-                }
-              },
-              "application/xml": {
-                "schema": {
-                  "type": "string"
-                },
-                "example": "<tt xmlns=\"http://www.w3.org/ns/ttml\"><body><div><p begin=\"00:00:18.500\" end=\"00:00:21.500\"><span begin=\"00:00:18.500\" end=\"00:00:18.880\">Never </span><span begin=\"00:00:18.900\" end=\"00:00:19.290\">gonna </span><span begin=\"00:00:19.300\" end=\"00:00:19.780\">give </span><span begin=\"00:00:19.800\" end=\"00:00:20.380\">you </span><span begin=\"00:00:20.400\" end=\"00:00:21.500\">up</span></p></div></body></tt>"
-              },
-              "text/plain": {
-                "schema": {
-                  "type": "string"
-                },
-                "example": "[00:18.50]Never gonna give you up\n[00:22.40]Never gonna let you down\n[00:26.10]Never gonna run around and desert you"
-              }
-            },
-            "headers": {
-              "X-Lyrics-Timing-Reliable": {
-                "description": "Only sent, as false, when the times may not fit the requested music video",
-                "schema": {
-                  "type": "string",
-                  "enum": [
-                    "false"
-                  ]
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Missing url or platform + id or invalid ID format",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponseDto"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Lyrics not available for this track",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "summary": "Get synchronized lyrics by platform ID or URL",
-        "tags": [
-          "Tracks",
-          "Lyrics"
-        ]
-      }
-    },
-    "/lyrics": {
-      "get": {
-        "description": "Fetches or synchronizes lyrics on-the-fly (60 RPM for cached hits, 6 RPM for live uncached resolutions).",
-        "operationId": "TracksController_getLyrics[1]",
-        "parameters": [
-          {
-            "name": "platform",
-            "required": false,
-            "in": "query",
-            "description": "Platform identifier (spotify, apple, deezer, netease, qq, youtube, isrc)",
-            "schema": {
-              "example": "spotify",
-              "type": "string"
-            }
-          },
-          {
-            "name": "id",
-            "required": false,
-            "in": "query",
-            "description": "Platform-specific track ID",
-            "schema": {
-              "example": "4cOdK2wGLETKBW3PvgPWqT",
-              "type": "string"
-            }
-          },
-          {
-            "name": "url",
-            "required": false,
-            "in": "query",
-            "description": "Direct song/track URL",
-            "schema": {
-              "example": "https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT",
-              "type": "string"
-            }
-          },
-          {
-            "name": "q",
-            "required": false,
-            "in": "query",
-            "description": "Search keyword (title, artist, or album); returns lyrics of the best indexed match that has lyrics. Used when no url or platform + id is given.",
-            "schema": {
-              "example": "Rick Astley Never Gonna Give You Up",
-              "type": "string"
-            }
-          },
-          {
-            "name": "format",
-            "required": false,
-            "in": "query",
-            "description": "Output lyric format (default: json)",
-            "schema": {
-              "enum": [
-                "ttml",
-                "lrc",
-                "lrca2",
-                "yrc",
-                "qrc",
-                "eslrc",
-                "ass",
-                "lyl",
-                "lys",
-                "lqe",
-                "json"
-              ],
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Formatted synchronized lyrics payload. The X-Lyrics-Timing-Reliable header is \"false\" when the request named an official music video: the lyrics are timed to the song, which the video may not line up with.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "description": "Array of lines, each containing syllable/word token tuples [vocalType, startMs, lengthMs, text]",
-                  "items": {
-                    "type": "array",
-                    "items": {
-                      "type": "array"
-                    }
-                  },
-                  "example": [
-                    [
-                      [
-                        1,
-                        18500,
-                        380,
-                        "Never "
-                      ],
-                      [
-                        1,
-                        18900,
-                        390,
-                        "gonna "
-                      ],
-                      [
-                        1,
-                        19300,
-                        480,
-                        "give "
-                      ],
-                      [
-                        1,
-                        19800,
-                        580,
-                        "you "
-                      ],
-                      [
-                        1,
-                        20400,
-                        1100,
-                        "up "
-                      ]
-                    ],
-                    [
-                      [
-                        1,
-                        22400,
-                        370,
-                        "Never "
-                      ],
-                      [
-                        1,
-                        22800,
-                        380,
-                        "gonna "
-                      ],
-                      [
-                        1,
-                        23200,
-                        490,
-                        "let "
-                      ],
-                      [
-                        1,
-                        23700,
-                        570,
-                        "you "
-                      ],
-                      [
-                        1,
-                        24300,
-                        980,
-                        "down "
-                      ]
-                    ]
-                  ]
-                }
-              },
-              "application/xml": {
-                "schema": {
-                  "type": "string"
-                },
-                "example": "<tt xmlns=\"http://www.w3.org/ns/ttml\"><body><div><p begin=\"00:00:18.500\" end=\"00:00:21.500\"><span begin=\"00:00:18.500\" end=\"00:00:18.880\">Never </span><span begin=\"00:00:18.900\" end=\"00:00:19.290\">gonna </span><span begin=\"00:00:19.300\" end=\"00:00:19.780\">give </span><span begin=\"00:00:19.800\" end=\"00:00:20.380\">you </span><span begin=\"00:00:20.400\" end=\"00:00:21.500\">up</span></p></div></body></tt>"
-              },
-              "text/plain": {
-                "schema": {
-                  "type": "string"
-                },
-                "example": "[00:18.50]Never gonna give you up\n[00:22.40]Never gonna let you down\n[00:26.10]Never gonna run around and desert you"
-              }
-            },
-            "headers": {
-              "X-Lyrics-Timing-Reliable": {
-                "description": "Only sent, as false, when the times may not fit the requested music video",
-                "schema": {
-                  "type": "string",
-                  "enum": [
-                    "false"
-                  ]
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Missing url or platform + id or invalid ID format",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponseDto"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Lyrics not available for this track",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "summary": "Get synchronized lyrics by platform ID or URL",
-        "tags": [
-          "Tracks",
-          "Lyrics"
-        ]
-      }
-    },
-    "/api/lyrics/fuzzy": {
-      "get": {
-        "description": "Returns lyrics for the best indexed match. When none is good enough, finds the best Deezer match, saves the track and its lyrics to the database like a normal sync, and returns them (60 RPM for cached hits, 6 RPM for live resolutions).",
-        "operationId": "TracksController_getLyricsFuzzy[0]",
-        "parameters": [
-          {
-            "name": "title",
-            "required": true,
-            "in": "query",
-            "description": "Song title",
-            "schema": {
-              "example": "Never Gonna Give You Up",
-              "type": "string"
-            }
-          },
-          {
-            "name": "artist",
-            "required": false,
-            "in": "query",
-            "description": "Artist name",
-            "schema": {
-              "example": "Rick Astley",
-              "type": "string"
-            }
-          },
-          {
-            "name": "album",
-            "required": false,
-            "in": "query",
-            "description": "Album title",
-            "schema": {
-              "example": "Whenever You Need Somebody",
-              "type": "string"
-            }
-          },
-          {
-            "name": "duration",
-            "required": false,
-            "in": "query",
-            "description": "Track length in seconds (10000 or more is read as milliseconds)",
-            "schema": {
-              "example": 213,
-              "type": "number"
-            }
-          },
-          {
-            "name": "format",
-            "required": false,
-            "in": "query",
-            "description": "Output lyric format (default: json)",
-            "schema": {
-              "enum": [
-                "ttml",
-                "lrc",
-                "lrca2",
-                "yrc",
-                "qrc",
-                "eslrc",
-                "ass",
-                "lyl",
-                "lys",
-                "lqe",
-                "json"
-              ],
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Formatted synchronized lyrics payload. Headers: X-Match-Score (0-1), X-Match-Track-Id (internal track UUID), X-Cached-In-DB (true if the track was already in the database, false if this request fetched and saved it).",
-            "headers": {
-              "X-Match-Score": {
-                "description": "Match score from 0 to 1",
-                "schema": {
-                  "type": "number",
-                  "example": 0.97
-                }
-              },
-              "X-Match-Track-Id": {
-                "description": "Internal track UUID",
-                "schema": {
-                  "type": "string"
-                }
-              },
-              "X-Cached-In-DB": {
-                "description": "Whether the track was already in the database",
-                "schema": {
-                  "type": "string",
-                  "enum": [
-                    "true",
-                    "false"
-                  ]
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Missing title or invalid parameters",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponseDto"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "No sufficiently close match, or the match has no lyrics",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "summary": "Fuzzy lyrics lookup by title, artist, album, and duration",
-        "tags": [
-          "Tracks",
-          "Lyrics"
-        ]
-      }
-    },
-    "/lyrics/fuzzy": {
-      "get": {
-        "description": "Returns lyrics for the best indexed match. When none is good enough, finds the best Deezer match, saves the track and its lyrics to the database like a normal sync, and returns them (60 RPM for cached hits, 6 RPM for live resolutions).",
-        "operationId": "TracksController_getLyricsFuzzy[1]",
-        "parameters": [
-          {
-            "name": "title",
-            "required": true,
-            "in": "query",
-            "description": "Song title",
-            "schema": {
-              "example": "Never Gonna Give You Up",
-              "type": "string"
-            }
-          },
-          {
-            "name": "artist",
-            "required": false,
-            "in": "query",
-            "description": "Artist name",
-            "schema": {
-              "example": "Rick Astley",
-              "type": "string"
-            }
-          },
-          {
-            "name": "album",
-            "required": false,
-            "in": "query",
-            "description": "Album title",
-            "schema": {
-              "example": "Whenever You Need Somebody",
-              "type": "string"
-            }
-          },
-          {
-            "name": "duration",
-            "required": false,
-            "in": "query",
-            "description": "Track length in seconds (10000 or more is read as milliseconds)",
-            "schema": {
-              "example": 213,
-              "type": "number"
-            }
-          },
-          {
-            "name": "format",
-            "required": false,
-            "in": "query",
-            "description": "Output lyric format (default: json)",
-            "schema": {
-              "enum": [
-                "ttml",
-                "lrc",
-                "lrca2",
-                "yrc",
-                "qrc",
-                "eslrc",
-                "ass",
-                "lyl",
-                "lys",
-                "lqe",
-                "json"
-              ],
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Formatted synchronized lyrics payload. Headers: X-Match-Score (0-1), X-Match-Track-Id (internal track UUID), X-Cached-In-DB (true if the track was already in the database, false if this request fetched and saved it).",
-            "headers": {
-              "X-Match-Score": {
-                "description": "Match score from 0 to 1",
-                "schema": {
-                  "type": "number",
-                  "example": 0.97
-                }
-              },
-              "X-Match-Track-Id": {
-                "description": "Internal track UUID",
-                "schema": {
-                  "type": "string"
-                }
-              },
-              "X-Cached-In-DB": {
-                "description": "Whether the track was already in the database",
-                "schema": {
-                  "type": "string",
-                  "enum": [
-                    "true",
-                    "false"
-                  ]
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Missing title or invalid parameters",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponseDto"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "No sufficiently close match, or the match has no lyrics",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "summary": "Fuzzy lyrics lookup by title, artist, album, and duration",
-        "tags": [
-          "Tracks",
-          "Lyrics"
-        ]
-      }
-    },
     "/api/activity/stream": {
       "get": {
         "description": "Server-Sent Events endpoint streaming live events whenever tracks are added to the database. Emits total tracks count upon initialization followed by live added tracks and keep-alive heartbeats.",
@@ -3565,6 +3565,41 @@
           "providers"
         ]
       },
+      "TrackSourceDto": {
+        "type": "object",
+        "properties": {
+          "platform": {
+            "type": "string",
+            "example": "youtube",
+            "description": "Platform of the requested ID"
+          },
+          "id": {
+            "type": "string",
+            "example": "dQw4w9WgXcQ",
+            "description": "The requested ID"
+          },
+          "kind": {
+            "type": "string",
+            "example": "omv",
+            "enum": [
+              "song",
+              "omv"
+            ],
+            "description": "Whether the ID is the recording itself (song) or an official music video of it (omv)"
+          },
+          "timingReliable": {
+            "type": "boolean",
+            "example": false,
+            "description": "False when lyric times may not fit what the ID plays: music videos can add intros or pauses"
+          }
+        },
+        "required": [
+          "platform",
+          "id",
+          "kind",
+          "timingReliable"
+        ]
+      },
       "ResolverTrackMetadataDto": {
         "type": "object",
         "properties": {
@@ -3656,6 +3691,14 @@
             "example": "4cOdK2wGLETKBW3PvgPWqT",
             "description": "Resource ID extracted from the source URL"
           },
+          "source": {
+            "description": "Set when the source is an official music video. The metadata and links are then those of the song.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TrackSourceDto"
+              }
+            ]
+          },
           "metadata": {
             "description": "Canonical track metadata extracted from the source platform",
             "allOf": [
@@ -3722,14 +3765,6 @@
                 "matchReason": "fuzzy"
               }
             }
-          },
-          "source": {
-            "description": "Set when the source is an official music video. The metadata and links are then those of the song.",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/TrackSourceDto"
-              }
-            ]
           }
         },
         "required": [
@@ -3793,7 +3828,7 @@
           "url"
         ]
       },
-      "SanitizedTrackDto": {
+      "TrackWithSourceDto": {
         "type": "object",
         "properties": {
           "id": {
@@ -3835,6 +3870,12 @@
             "type": "object",
             "example": "000f1Vqw2ACkez",
             "description": "QQ Music song mid/identifier",
+            "nullable": true
+          },
+          "youtubeId": {
+            "type": "object",
+            "example": "lYBUbBu4W08",
+            "description": "YouTube Music song identifier (never a music video)",
             "nullable": true
           },
           "title": {
@@ -3916,11 +3957,15 @@
             "example": "2026-08-20T22:31:20.790Z",
             "description": "Timestamp when this track was last synchronized"
           },
-          "youtubeId": {
+          "source": {
+            "nullable": true,
+            "description": "The ID the request named and how it relates to the track (null for short links)",
             "type": "object",
-            "example": "lYBUbBu4W08",
-            "description": "YouTube Music song identifier (never a music video)",
-            "nullable": true
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TrackSourceDto"
+              }
+            ]
           }
         },
         "required": [
@@ -3931,7 +3976,8 @@
           "isVerified",
           "hasLyrics",
           "createdAt",
-          "updatedAt"
+          "updatedAt",
+          "source"
         ]
       },
       "TrackQueryDto": {
@@ -3953,6 +3999,147 @@
             "example": "https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT"
           }
         }
+      },
+      "SanitizedTrackDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "791f8b9b-9593-46ce-9852-b1801d88a5d1",
+            "description": "Unique database identifier (UUID v4)"
+          },
+          "isrc": {
+            "type": "object",
+            "example": "USQX92504224",
+            "description": "International Standard Recording Code (ISRC)",
+            "nullable": true
+          },
+          "spotifyId": {
+            "type": "object",
+            "example": "4cOdK2wGLETKBW3PvgPWqT",
+            "description": "Spotify track identifier",
+            "nullable": true
+          },
+          "appleMusicId": {
+            "type": "object",
+            "example": "1559523359",
+            "description": "Apple Music song identifier",
+            "nullable": true
+          },
+          "deezerId": {
+            "type": "object",
+            "example": "3537337561",
+            "description": "Deezer track identifier",
+            "nullable": true
+          },
+          "neteaseId": {
+            "type": "object",
+            "example": "2755500197",
+            "description": "NetEase Cloud Music song identifier",
+            "nullable": true
+          },
+          "qqMusicId": {
+            "type": "object",
+            "example": "000f1Vqw2ACkez",
+            "description": "QQ Music song mid/identifier",
+            "nullable": true
+          },
+          "youtubeId": {
+            "type": "object",
+            "example": "lYBUbBu4W08",
+            "description": "YouTube Music song identifier (never a music video)",
+            "nullable": true
+          },
+          "title": {
+            "type": "string",
+            "example": "Never Gonna Give You Up",
+            "description": "Track song title"
+          },
+          "artists": {
+            "example": [
+              "Rick Astley"
+            ],
+            "description": "List of primary and featured artist names",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "album": {
+            "type": "object",
+            "example": "Whenever You Need Somebody",
+            "description": "Album or release name",
+            "nullable": true
+          },
+          "durationMs": {
+            "type": "number",
+            "example": 213573,
+            "description": "Track duration in milliseconds"
+          },
+          "artwork": {
+            "type": "object",
+            "description": "Rich artwork metadata object including parametric templateUrl, width, height, color palettes, and motion video streams",
+            "nullable": true
+          },
+          "lyricsType": {
+            "type": "string",
+            "example": "word",
+            "enum": [
+              "word",
+              "line",
+              "plain",
+              null
+            ],
+            "description": "Precision level of available synchronized lyrics",
+            "nullable": true
+          },
+          "lyricsProvider": {
+            "type": "object",
+            "example": "amll-db",
+            "description": "Upstream lyrics provider source (amll-db, apple-music, qqmusic, deezer, netease, musixmatch, lrclib)",
+            "nullable": true
+          },
+          "isVerified": {
+            "type": "boolean",
+            "example": true,
+            "description": "Indicates whether track metadata and platform links have been manually verified"
+          },
+          "hasLyrics": {
+            "type": "boolean",
+            "example": true,
+            "description": "Whether synchronized or plain text lyrics exist in the database for this track"
+          },
+          "hasTranslation": {
+            "type": "boolean",
+            "example": true,
+            "description": "Whether translated lyrics (e.g. Chinese translation) are available for this track"
+          },
+          "hasRomaji": {
+            "type": "boolean",
+            "example": true,
+            "description": "Whether romanized lyrics (e.g. Romaji / Pinyin) are available for this track"
+          },
+          "createdAt": {
+            "type": "string",
+            "example": "2026-08-20T22:31:20.790Z",
+            "description": "Timestamp when this track was first indexed into PostgreSQL"
+          },
+          "updatedAt": {
+            "type": "string",
+            "example": "2026-08-20T22:31:20.790Z",
+            "description": "Timestamp when this track was last synchronized"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "artists",
+          "durationMs",
+          "isVerified",
+          "hasLyrics",
+          "createdAt",
+          "updatedAt"
+        ]
       },
       "TrackNeighborsDto": {
         "type": "object",
@@ -4108,16 +4295,16 @@
             "nullable": true,
             "example": "0039MnYb0qxYhV"
           },
-          "isrc": {
-            "type": "object",
-            "nullable": true,
-            "example": "GBARL9300135"
-          },
           "youtubeId": {
             "type": "object",
             "nullable": true,
             "example": "lYBUbBu4W08",
             "description": "Must be a song on YouTube Music, not a music video"
+          },
+          "isrc": {
+            "type": "object",
+            "nullable": true,
+            "example": "GBARL9300135"
           }
         }
       },
@@ -4615,193 +4802,6 @@
           "provider",
           "candidates",
           "shazam"
-        ]
-      },
-      "TrackSourceDto": {
-        "type": "object",
-        "properties": {
-          "platform": {
-            "type": "string",
-            "example": "youtube",
-            "description": "Platform of the requested ID"
-          },
-          "id": {
-            "type": "string",
-            "example": "dQw4w9WgXcQ",
-            "description": "The requested ID"
-          },
-          "kind": {
-            "type": "string",
-            "example": "omv",
-            "enum": [
-              "song",
-              "omv"
-            ],
-            "description": "Whether the ID is the recording itself (song) or an official music video of it (omv)"
-          },
-          "timingReliable": {
-            "type": "boolean",
-            "example": false,
-            "description": "False when lyric times may not fit what the ID plays: music videos can add intros or pauses"
-          }
-        },
-        "required": [
-          "platform",
-          "id",
-          "kind",
-          "timingReliable"
-        ]
-      },
-      "TrackWithSourceDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "example": "791f8b9b-9593-46ce-9852-b1801d88a5d1",
-            "description": "Unique database identifier (UUID v4)"
-          },
-          "isrc": {
-            "type": "object",
-            "example": "USQX92504224",
-            "description": "International Standard Recording Code (ISRC)",
-            "nullable": true
-          },
-          "spotifyId": {
-            "type": "object",
-            "example": "4cOdK2wGLETKBW3PvgPWqT",
-            "description": "Spotify track identifier",
-            "nullable": true
-          },
-          "appleMusicId": {
-            "type": "object",
-            "example": "1559523359",
-            "description": "Apple Music song identifier",
-            "nullable": true
-          },
-          "deezerId": {
-            "type": "object",
-            "example": "3537337561",
-            "description": "Deezer track identifier",
-            "nullable": true
-          },
-          "neteaseId": {
-            "type": "object",
-            "example": "2755500197",
-            "description": "NetEase Cloud Music song identifier",
-            "nullable": true
-          },
-          "qqMusicId": {
-            "type": "object",
-            "example": "000f1Vqw2ACkez",
-            "description": "QQ Music song mid/identifier",
-            "nullable": true
-          },
-          "youtubeId": {
-            "type": "object",
-            "example": "lYBUbBu4W08",
-            "description": "YouTube Music song identifier (never a music video)",
-            "nullable": true
-          },
-          "title": {
-            "type": "string",
-            "example": "Never Gonna Give You Up",
-            "description": "Track song title"
-          },
-          "artists": {
-            "example": [
-              "Rick Astley"
-            ],
-            "description": "List of primary and featured artist names",
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "album": {
-            "type": "object",
-            "example": "Whenever You Need Somebody",
-            "description": "Album or release name",
-            "nullable": true
-          },
-          "durationMs": {
-            "type": "number",
-            "example": 213573,
-            "description": "Track duration in milliseconds"
-          },
-          "artwork": {
-            "type": "object",
-            "description": "Rich artwork metadata object including parametric templateUrl, width, height, color palettes, and motion video streams",
-            "nullable": true
-          },
-          "lyricsType": {
-            "type": "string",
-            "example": "word",
-            "enum": [
-              "word",
-              "line",
-              "plain",
-              null
-            ],
-            "description": "Precision level of available synchronized lyrics",
-            "nullable": true
-          },
-          "lyricsProvider": {
-            "type": "object",
-            "example": "amll-db",
-            "description": "Upstream lyrics provider source (amll-db, apple-music, qqmusic, deezer, netease, musixmatch, lrclib)",
-            "nullable": true
-          },
-          "isVerified": {
-            "type": "boolean",
-            "example": true,
-            "description": "Indicates whether track metadata and platform links have been manually verified"
-          },
-          "hasLyrics": {
-            "type": "boolean",
-            "example": true,
-            "description": "Whether synchronized or plain text lyrics exist in the database for this track"
-          },
-          "hasTranslation": {
-            "type": "boolean",
-            "example": true,
-            "description": "Whether translated lyrics (e.g. Chinese translation) are available for this track"
-          },
-          "hasRomaji": {
-            "type": "boolean",
-            "example": true,
-            "description": "Whether romanized lyrics (e.g. Romaji / Pinyin) are available for this track"
-          },
-          "createdAt": {
-            "type": "string",
-            "example": "2026-08-20T22:31:20.790Z",
-            "description": "Timestamp when this track was first indexed into PostgreSQL"
-          },
-          "updatedAt": {
-            "type": "string",
-            "example": "2026-08-20T22:31:20.790Z",
-            "description": "Timestamp when this track was last synchronized"
-          },
-          "source": {
-            "nullable": true,
-            "description": "The ID the request named and how it relates to the track (null for short links)",
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/TrackSourceDto"
-              }
-            ]
-          }
-        },
-        "required": [
-          "id",
-          "title",
-          "artists",
-          "durationMs",
-          "isVerified",
-          "hasLyrics",
-          "createdAt",
-          "updatedAt",
-          "source"
         ]
       }
     }
