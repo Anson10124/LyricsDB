@@ -10,7 +10,7 @@ description: Learn how LyricsDB protects upstream providers, prevents database s
 </Callout>
 
 LyricsDB implements a multi-tier protection architecture designed to:
-1. **Prevent Upstream Provider Exhaustion**: Protect external music services (Spotify, Apple Music, Deezer, NetEase, QQ Music, Musixmatch, LRCLIB) from rate limits and captchas.
+1. **Prevent Upstream Provider Exhaustion**: Protect external music services (Spotify, Apple Music, Deezer, NetEase, QQ Music, YouTube, Musixmatch, LRCLIB) from rate limits and captchas.
 2. **Eliminate Database Pollution**: Reject malformed platform IDs, unverified URLs, and invalid metadata before touching PostgreSQL.
 3. **Ensure High Availability**: Provide generous limits for fast database reads while throttling expensive live upstream resolutions.
 
@@ -107,6 +107,7 @@ In addition to client IP throttling, LyricsDB manages outbound concurrency, rate
 | **NetEase** | 5 concurrent | 120 RPM | 60s exponential backoff |
 | **Shazam** | 2 concurrent | 10 RPM | 60s exponential backoff; queued requests give up after 3s |
 | **QQ Music** | 4 concurrent | 60 RPM | 60s exponential backoff |
+| **YouTube** | 3 concurrent | 60 RPM | 60s backoff with `Retry-After` header |
 | **Musixmatch** | 2 concurrent | 30 RPM | Immediate 120s cooldown on captcha/rate limit |
 | **LRCLIB** | 3 concurrent | 30 RPM | 60s backoff |
 
