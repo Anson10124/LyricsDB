@@ -359,6 +359,35 @@ export function rankMatches(
     .slice(0, limit);
 }
 
+// Close enough to be the same title without the length to back it up. The usual
+// threshold is looser and leans on duration to tell similar titles apart.
+export function isConfidentTitle(breakdown?: ScoreBreakdown): boolean {
+  return (breakdown?.titleScore ?? 0) >= 0.85;
+}
+
+export function toResolvedLink(
+  result: ScoredCandidateResult,
+  platform: string,
+): ResolvedLink {
+  const { candidate } = result;
+  return {
+    platform,
+    url: candidate.url,
+    id: candidate.id,
+    isVerified: result.isVerified,
+    notAvailable: result.notAvailable,
+    score: result.score,
+    matchReason: result.matchReason,
+    breakdown: result.breakdown,
+    matched: {
+      title: candidate.title,
+      album: candidate.album,
+      durationMs: candidate.durationMs,
+    },
+    raw: candidate.raw,
+  };
+}
+
 export function findBestMatch(
   candidates: MatchCandidate[],
   query: string | TrackMetadata,
@@ -385,22 +414,7 @@ export function findBestMatch(
     if (result.score > highestScore) {
       highestScore = result.score;
       matchedIndex = i;
-      bestMatch = {
-        platform,
-        url: candidate.url,
-        id: candidate.id,
-        isVerified: result.isVerified,
-        notAvailable: result.notAvailable,
-        score: result.score,
-        matchReason: result.matchReason,
-        breakdown: result.breakdown,
-        matched: {
-          title: candidate.title,
-          album: candidate.album,
-          durationMs: candidate.durationMs,
-        },
-        raw: candidate.raw,
-      };
+      bestMatch = toResolvedLink(result, platform);
     }
   }
 

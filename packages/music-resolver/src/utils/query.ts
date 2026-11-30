@@ -274,6 +274,15 @@ export interface RecordingInfo {
   durationMs?: number | null;
 }
 
+// Whether two entries carry the same version tags (live, acoustic, remix, ...),
+// whatever their lengths
+export function isSameVersion(a: RecordingInfo, b: RecordingInfo): boolean {
+  return sameVersionTags(
+    getVersionTags(a.title, a.album),
+    getVersionTags(b.title, b.album),
+  );
+}
+
 // Whether two entries are plausibly the same recording: durations agree (when both
 // are known) and both carry the same version tags (live, acoustic, remix, ...).
 // A similar title alone is not enough, since every version shares it.
@@ -287,8 +296,5 @@ export function isSameRecording(a: RecordingInfo, b: RecordingInfo): boolean {
   ) {
     return false;
   }
-  return sameVersionTags(
-    getVersionTags(a.title, a.album),
-    getVersionTags(b.title, b.album),
-  );
+  return isSameVersion(a, b);
 }
