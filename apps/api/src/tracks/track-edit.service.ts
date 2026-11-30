@@ -5,6 +5,7 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  ServiceUnavailableException,
 } from "@nestjs/common";
 import {
   and,
@@ -26,10 +27,12 @@ import {
   payloadEndMs,
   validateEditedLyrics,
 } from "@repo/lyrics";
+import { YOUTUBE_ID_REGEX, type YouTubeVideo } from "@repo/music-resolver";
 import type { SyncedLyricsPayload } from "@repo/types";
 
 import { DATABASE_CONNECTION } from "../database/database.constants";
 import { IpRateLimiterService } from "../common/rate-limiter/ip-rate-limiter.service";
+import { ResolverService } from "../resolver/resolver.service";
 import { StorageService } from "../storage/storage.service";
 import { PLATFORM_TRACK_FIELDS, type TrackIdField } from "./platform-ids";
 import { COMMUNITY_LYRICS_PROVIDER } from "./refresh-lock";
@@ -49,6 +52,7 @@ export const ID_FORMATS: Record<PlatformIdKey, RegExp> = {
   deezer: /^\d{1,20}$/,
   netease: /^\d{1,20}$/,
   qq: /^[A-Za-z0-9]{1,32}$/,
+  youtube: YOUTUBE_ID_REGEX,
   isrc: /^[A-Z]{2}[A-Z0-9]{3}\d{7}$/,
 };
 
@@ -58,6 +62,7 @@ const PLATFORM_LABELS: Record<PlatformIdKey, string> = {
   deezer: "Deezer ID",
   netease: "NetEase ID",
   qq: "QQ Music ID",
+  youtube: "YouTube ID",
   isrc: "ISRC",
 };
 
@@ -82,6 +87,7 @@ export class TrackEditService {
     @Inject(DATABASE_CONNECTION) private readonly db: DatabaseClient,
     private readonly storageService: StorageService,
     private readonly ipRateLimiter: IpRateLimiterService,
+    private readonly resolverService: ResolverService,
   ) {}
 
   /**
@@ -126,6 +132,7 @@ export class TrackEditService {
       throw new BadRequestException("Nothing was changed.");
     }
     await this.assertIdsAreFree(track.id, idChanges);
+    await this.assertYouTubeSong(idChanges);
 
     const [revision] = await this.db
       .insert(trackRevisions)
@@ -317,6 +324,35 @@ export class TrackEditService {
     }
   }
 
+  // A YouTube ID looks the same whether it is a song, its music video or anything
+  // else, and only songs belong on the track
+  private async assertYouTubeSong(changes: IdChange[]): Promise<void> {
+    const id = changes.find((change) => change.platform === "youtube")?.to;
+    if (!id) return;
+
+    let video: YouTubeVideo | null;
+    try {
+      video = await this.resolverService.getYouTubeVideo(id);
+    } catch {
+      throw new ServiceUnavailableException(
+        "Couldn't check that YouTube ID right now. Try again shortly.",
+      );
+    }
+    if (!video) {
+      throw new BadRequestException("That YouTube video doesn't exist.");
+    }
+    if (video.kind === "omv") {
+      throw new BadRequestException(
+        "That YouTube ID is a music video. Use the song on YouTube Music instead.",
+      );
+    }
+    if (video.kind !== "song") {
+      throw new BadRequestException(
+        "That YouTube ID isn't an official song on YouTube Music.",
+      );
+    }
+  }
+
   private snapshot(
     track: Track,
     lyrics: TrackRevisionSnapshot["lyrics"],
@@ -335,6 +371,7 @@ export class TrackEditService {
         deezerId: track.deezerId,
         neteaseId: track.neteaseId,
         qqMusicId: track.qqMusicId,
+        youtubeId: track.youtubeId,
       },
     };
   }
