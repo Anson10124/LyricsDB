@@ -1,6 +1,7 @@
 import type {
   ArtworkMetadata,
   LyricsType,
+  PlatformIdKind,
   SyncedLyricsPayload,
 } from "@repo/types";
 import {
@@ -31,6 +32,8 @@ export const tracks = pgTable(
     deezerId: varchar("deezer_id", { length: 64 }),
     neteaseId: varchar("netease_id", { length: 64 }),
     qqMusicId: varchar("qq_music_id", { length: 64 }),
+    // Always a song (YouTube Music art track); music videos are only ever aliases
+    youtubeId: varchar("youtube_id", { length: 64 }),
 
     // Track Metadata
     title: varchar("title", { length: 500 }).notNull(),
@@ -78,6 +81,7 @@ export const tracks = pgTable(
     uniqueIndex("idx_tracks_deezer_id").on(table.deezerId),
     uniqueIndex("idx_tracks_netease_id").on(table.neteaseId),
     uniqueIndex("idx_tracks_qq_music_id").on(table.qqMusicId),
+    uniqueIndex("idx_tracks_youtube_id").on(table.youtubeId),
 
     // Search index on title
     index("idx_tracks_title").on(table.title),
@@ -93,12 +97,20 @@ export type NewTrack = typeof tracks.$inferInsert;
 export const trackPlatformIds = pgTable(
   "track_platform_ids",
   {
-    // normalizePlatform() names: 'spotify' | 'apple' | 'deezer' | 'netease' | 'qq' | 'isrc'
+    // normalizePlatform() names: 'spotify' | 'apple' | 'deezer' | 'netease' | 'qq' | 'youtube' | 'isrc'
     platform: varchar("platform", { length: 16 }).notNull(),
     platformId: varchar("platform_id", { length: 64 }).notNull(),
     trackId: uuid("track_id")
       .notNull()
       .references(() => tracks.id, { onDelete: "cascade" }),
+    // What the ID is: the recording itself ('song'), or an official music video of it ('omv')
+    kind: varchar("kind", { length: 16 })
+      .$type<PlatformIdKind>()
+      .default("song")
+      .notNull(),
+    // False when the track's lyric times may not fit this ID's audio, such as a
+    // music video with an intro
+    timingReliable: boolean("timing_reliable").default(true).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
       .notNull(),
@@ -129,6 +141,8 @@ export interface TrackRevisionSnapshot {
     deezerId: string | null;
     neteaseId: string | null;
     qqMusicId: string | null;
+    // Missing from snapshots taken before YouTube was supported
+    youtubeId?: string | null;
   };
 }
 
