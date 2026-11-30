@@ -13,20 +13,27 @@ import { parseTtml } from "../src/parsers/ttml.js";
 import { formatLyricsPayload } from "../src/utils/converter.js";
 
 const ISRC = "GBUM71029604";
-const TTML = "<tt></tt>";
+const ttml = (text: string, timing = "Word") =>
+  `<tt itunes:timing="${timing}">${text}</tt>`;
+const TTML = ttml("");
 const env = { APPLE_MUSIC_USER_TOKEN: "user-token" };
 
 type Reply = { status?: number; body?: unknown; headers?: Record<string, string> };
 
 const storefront = (id = "gb"): Reply => ({ body: { data: [{ id }] } });
-const lyrics = (ttml = TTML): Reply => ({
-  body: { data: [{ attributes: { ttmlLocalizations: ttml } }] },
+const lyrics = (text = TTML): Reply => ({
+  body: { data: [{ attributes: { ttmlLocalizations: text } }] },
 });
-const songs = (...list: Array<[id: string, synced: boolean]>): Reply => ({
+const songs = (...list: Array<[id: string, ttml?: string, durationMs?: number]>): Reply => ({
   body: {
-    data: list.map(([id, hasTimeSyncedLyrics]) => ({
+    data: list.map(([id, text, durationInMillis = 180_000]) => ({
       id,
-      attributes: { hasTimeSyncedLyrics },
+      attributes: { durationInMillis },
+      relationships: {
+        "syllable-lyrics": {
+          data: text ? [{ attributes: { ttmlLocalizations: text } }] : [],
+        },
+      },
     })),
   },
 });
@@ -55,7 +62,7 @@ function mockApi(t: TestContext, replies: Record<string, Reply | Reply[]>) {
 const STOREFRONT = "/v1/me/storefront";
 const lyricsPath = (id: string, sf = "gb") =>
   `/v1/catalog/${sf}/songs/${id}/syllable-lyrics?l%5Blyrics%5D=zh-Hans-CN&extend=ttmlLocalizations`;
-const isrcPath = `/v1/catalog/gb/songs?filter%5Bisrc%5D=${ISRC}`;
+const isrcPath = `/v1/catalog/gb/songs?filter%5Bisrc%5D=${ISRC}&include=syllable-lyrics&l%5Blyrics%5D=zh-Hans-CN&extend=ttmlLocalizations`;
 
 function run(query: AppleMusicLyricsQuery, refreshes: boolean[] = []) {
   return fetchAppleMusicTtml(query, {
@@ -100,7 +107,7 @@ test("asks the account's own storefront, which is only looked up once", async (t
     [lyricsPath("1", "jp")]: lyrics(),
     [lyricsPath("2", "jp")]: lyrics(),
   });
-  assert.equal(await run({ appleMusicId: "1", isrc: ISRC }), TTML);
+  assert.equal(await run({ appleMusicId: "1" }), TTML);
   assert.equal(await run({ appleMusicId: "2" }), TTML);
   assert.deepEqual(paths(), [
     STOREFRONT,
@@ -124,31 +131,64 @@ test("concurrent lookups share one storefront request", async (t) => {
   assert.equal(paths().filter((p) => p === STOREFRONT).length, 1);
 });
 
-test("falls back to another listing of the recording by ISRC", async (t) => {
+test("takes the word-synced listing of a recording in one request", async (t) => {
   const { paths } = mockApi(t, {
     [STOREFRONT]: storefront(),
-    [isrcPath]: songs(["1", true], ["2", false], ["3", true]),
-    [lyricsPath("3")]: lyrics(),
+    [isrcPath]: songs(["1", ttml("line", "Line")], ["2"], ["3", TTML]),
   });
+  // Even when the track's own listing is only line-synced
   assert.equal(await run({ appleMusicId: "1", isrc: ISRC.toLowerCase() }), TTML);
-  assert.deepEqual(paths(), [STOREFRONT, lyricsPath("1"), isrcPath, lyricsPath("3")]);
+  assert.deepEqual(paths(), [STOREFRONT, isrcPath]);
 });
 
-test("looks up by ISRC alone, and gives up when no listing has synced lyrics", async (t) => {
+test("prefers a listing of the track's length, then a translated one, then its own", async (t) => {
+  const translated = ttml('<translation type="subtitle" xml:lang="zh-Hans"></translation>');
+  const english = ttml('<translation type="subtitle" xml:lang="en-US"></translation>');
+  mockApi(t, {
+    [STOREFRONT]: storefront(),
+    [isrcPath]: [
+      songs(["1", ttml("first")], ["2", ttml("own")]),
+      songs(["1", english], ["2", ttml("own")]),
+      songs(["2", ttml("own")], ["1", translated]),
+      songs(["2", translated, 200_000], ["1", ttml("length")]),
+      songs(["2", translated, 200_000]),
+      songs(["1", ttml("first")], ["3", ttml("second"), 182_000]),
+    ],
+  });
+  const query = { appleMusicId: "2", isrc: ISRC, durationMs: 180_000 };
+  assert.equal(await run(query), ttml("own"));
+  assert.equal(await run(query), ttml("own"));
+  assert.equal(await run(query), translated);
+  assert.equal(await run(query), ttml("length"));
+  // Better than nothing; the engine still checks the lyrics against the length
+  assert.equal(await run(query), translated);
+  assert.equal(await run(query), ttml("first"));
+});
+
+test("asks by ID only when Apple has no listing for the ISRC", async (t) => {
   const { paths } = mockApi(t, {
     [STOREFRONT]: storefront(),
-    [isrcPath]: [songs(["7", true]), songs(["7", false]), songs()],
-    [lyricsPath("7")]: lyrics(),
+    [isrcPath]: [songs(), songs(["1", ttml("", "Line")]), { status: 500 }, songs()],
+    [lyricsPath("1")]: lyrics(),
   });
-  assert.equal(await run({ isrc: ISRC }), TTML);
-  assert.deepEqual(paths(), [STOREFRONT, isrcPath, lyricsPath("7")]);
+  const query = { appleMusicId: "1", isrc: ISRC };
+  assert.equal(await run(query), TTML);
+  assert.equal(await run(query), null);
+  assert.equal(await run(query), null);
   assert.equal(await run({ isrc: ISRC }), null);
-  assert.equal(await run({ isrc: ISRC }), null);
+  assert.deepEqual(paths(), [
+    STOREFRONT,
+    isrcPath,
+    lyricsPath("1"),
+    isrcPath,
+    isrcPath,
+    isrcPath,
+  ]);
 });
 
 test("keeps only translations into Chinese", async (t) => {
   const withTranslation = (tag: string) =>
-    `<tt><translations>${tag}</translations><body/></tt>`;
+    ttml(`<translations>${tag}</translations><body/>`);
   const translation = (lang: string, type = "subtitle") =>
     `<translation type="${type}" xml:lang="${lang}"><text for="L1">x</text></translation>`;
   const cases: Array<[sent: string, kept: string]> = [
@@ -167,14 +207,16 @@ test("keeps only translations into Chinese", async (t) => {
   }
 });
 
-test("ignores answers that are not TTML", async (t) => {
+test("ignores answers that are not word-synced TTML", async (t) => {
   mockApi(t, {
     [STOREFRONT]: storefront(),
     [lyricsPath("1")]: lyrics("[00:01.00]line lyrics"),
     [lyricsPath("2")]: { body: { data: [] } },
+    [lyricsPath("3")]: lyrics(ttml("", "Line")),
   });
   assert.equal(await run({ appleMusicId: "1" }), null);
   assert.equal(await run({ appleMusicId: "2" }), null);
+  assert.equal(await run({ appleMusicId: "3" }), null);
 });
 
 test("a 401 renews the developer token once", async (t) => {

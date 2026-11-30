@@ -13,9 +13,13 @@ const REJECTED_TOKEN_TTL_MS = 10 * 60 * 1000;
 // Chinese, like the translations of the other sources
 const LYRICS_PARAMS = "l%5Blyrics%5D=zh-Hans-CN&extend=ttmlLocalizations";
 
+// How far a listing may be from the track's length before others come first
+const MAX_DURATION_DELTA_MS = 3000;
+
 export interface AppleMusicLyricsQuery {
   appleMusicId?: string;
   isrc?: string;
+  durationMs?: number;
 }
 
 export interface AppleMusicFetchOptions {
@@ -62,8 +66,8 @@ export function canFetchAppleMusicLyrics(
   return Boolean(userTokenFrom(env) && (songId(query) || songIsrc(query)));
 }
 
-// Word-synced lyrics are only given to subscribers, so this needs a subscriber's
-// media-user-token next to the web player's own developer token.
+// The word-synced lyrics of a track. Those are only given to subscribers, so this
+// needs a subscriber's media-user-token next to the web player's developer token.
 export async function fetchAppleMusicTtml(
   query: AppleMusicLyricsQuery,
   options: AppleMusicFetchOptions = {},
@@ -77,34 +81,58 @@ export async function fetchAppleMusicTtml(
   const storefront = await getStorefront(userToken, get);
   const catalog = `/v1/catalog/${storefront}/songs`;
 
-  const getTtml = async (id: string): Promise<string | null> => {
-    const data = await readJson<LyricsAnswer>(
-      await get(`${catalog}/${id}/syllable-lyrics?${LYRICS_PARAMS}`),
+  // A recording is listed once per album it's on, and often only some listings are
+  // word-synced. This gets them all, with their lyrics, in a single request.
+  const isrc = songIsrc(query);
+  if (isrc) {
+    const songs = await readJson<SongsAnswer>(
+      await get(
+        `${catalog}?filter%5Bisrc%5D=${isrc}&include=syllable-lyrics&${LYRICS_PARAMS}`,
+      ),
     );
-    const attributes = data?.data?.[0]?.attributes;
-    const ttml = attributes?.ttmlLocalizations ?? attributes?.ttml;
-    return ttml && /<\s*(?:[\w.-]+:)?tt(?:\s|>)/i.test(ttml)
-      ? keepChineseTranslations(ttml)
-      : null;
-  };
+    if (!songs?.data) return null;
+    // The ID is only worth a request of its own when Apple doesn't know the ISRC
+    if (songs.data.length > 0) return pickListing(songs.data, query);
+  }
 
   const id = songId(query);
-  const ttml = id ? await getTtml(id) : null;
-  if (ttml) return ttml;
+  if (!id) return null;
+  return wordTtml(
+    await readJson<LyricsAnswer>(
+      await get(`${catalog}/${id}/syllable-lyrics?${LYRICS_PARAMS}`),
+    ),
+  );
+}
 
-  const isrc = songIsrc(query);
-  if (!isrc) return null;
-  const songs = await readJson<SongsAnswer>(
-    await get(`${catalog}?filter%5Bisrc%5D=${isrc}`),
-  );
-  // One recording is often listed on many albums, sharing the same lyrics
-  const match = songs?.data?.find(
-    (song) =>
-      song.id !== id &&
-      /^\d+$/.test(song.id) &&
-      song.attributes?.hasTimeSyncedLyrics,
-  );
-  return match ? getTtml(match.id) : null;
+// The word-synced lyrics of the listing closest to the track: one of its length, then
+// one with a translation, then the track's own
+function pickListing(
+  songs: Song[],
+  query: AppleMusicLyricsQuery,
+): string | null {
+  let best: { ttml: string; rank: number } | null = null;
+  for (const song of songs) {
+    const ttml = wordTtml(song.relationships?.["syllable-lyrics"]);
+    if (!ttml) continue;
+    const durationMs = song.attributes?.durationInMillis;
+    const isOtherLength =
+      query.durationMs !== undefined &&
+      durationMs !== undefined &&
+      Math.abs(durationMs - query.durationMs) > MAX_DURATION_DELTA_MS;
+    const rank =
+      (isOtherLength ? 0 : 4) +
+      (/<translation\b/.test(ttml) ? 2 : 0) +
+      (song.id === songId(query) ? 1 : 0);
+    if (!best || rank > best.rank) best = { ttml, rank };
+  }
+  return best?.ttml ?? null;
+}
+
+function wordTtml(answer: LyricsAnswer | null | undefined): string | null {
+  const attributes = answer?.data?.[0]?.attributes;
+  const ttml = attributes?.ttmlLocalizations ?? attributes?.ttml;
+  const isWordSynced = /<tt\s[^>]*\btiming="Word"/i.test(ttml ?? "");
+  return ttml && isWordSynced ? keepChineseTranslations(ttml) : null;
 }
 
 // For lyrics in Traditional Chinese, Apple sends the same text in Simplified as a
@@ -126,8 +154,14 @@ interface LyricsAnswer {
   }>;
 }
 
+interface Song {
+  id: string;
+  attributes?: { durationInMillis?: number };
+  relationships?: { "syllable-lyrics"?: LyricsAnswer };
+}
+
 interface SongsAnswer {
-  data?: Array<{ id: string; attributes?: { hasTimeSyncedLyrics?: boolean } }>;
+  data?: Song[];
 }
 
 function songId({ appleMusicId }: AppleMusicLyricsQuery): string | null {

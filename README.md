@@ -258,7 +258,7 @@ APPLE_MUSIC_USER_TOKEN=your_media_user_token
 
 How it behaves:
 
-- Songs are looked up by Apple Music ID, then by ISRC, in the account's own country.
+- Songs are looked up by ISRC, or by Apple Music ID when Apple doesn't know the ISRC, in the account's own country. Only word-synced lyrics are used.
 - All lookups are made as that account. Treat the token like a password and never commit it.
 - Apple Music's own Chinese translations are used with its lyrics. Songs without them get NetEase or QQ Music translations like any other source.
 - The token expires eventually. LyricsDB then logs a warning and uses the other sources until you set a new one.

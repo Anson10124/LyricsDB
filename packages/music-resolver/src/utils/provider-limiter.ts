@@ -161,7 +161,7 @@ const DEFAULT_PROVIDER_CONFIGS: Record<string, ProviderConfig> = {
     consecutiveFailureThreshold: 4,
   },
   // Apart from the search keys above, so neither can put the other in cooldown.
-  // A lookup can take a few requests, all made as one subscriber's account.
+  // Kept low: all requests are made as one subscriber's account.
   applemusiclyrics: {
     concurrency: 2,
     rpm: 30,
