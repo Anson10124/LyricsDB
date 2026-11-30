@@ -182,6 +182,12 @@ describe("getYouTubeVideo", () => {
     assert.ok((metrics.remainingCooldownSeconds ?? 0) > 100);
   });
 
+  it("cools down when YouTube refuses the server", async () => {
+    mockYouTube({ next: () => json({}, { status: 403 }) });
+    await assert.rejects(getYouTubeVideo(song.id), /bot detected/);
+    assert.equal(limiter.getMetrics().state, "COOLDOWN");
+  });
+
   it("retries a server error once", async () => {
     let attempts = 0;
     mockYouTube({

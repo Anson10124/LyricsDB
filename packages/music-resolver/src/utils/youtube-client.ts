@@ -54,8 +54,11 @@ async function youtubeFetch(
     signal: AbortSignal.any(signals),
   });
   if (!response.ok) {
+    // A 403 is YouTube refusing this server, not an answer about the video. Worded
+    // so the limiter cools down, as it counts other 4xx as healthy.
+    const blocked = response.status === 403 ? " (bot detected)" : "";
     throw new HttpError(
-      `HTTP ${response.status}: ${response.statusText}`,
+      `HTTP ${response.status}: ${response.statusText}${blocked}`,
       response.status,
       response.statusText,
       url,
