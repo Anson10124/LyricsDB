@@ -20,6 +20,7 @@ const totals = {
   deezer: 6,
   netease: 2,
   qqMusic: 1,
+  youtube: 4,
 };
 
 function serviceWith(overrides = {}) {
@@ -80,6 +81,7 @@ test("stats derive tracks without lyrics and list every platform", async () => {
       ["deezer", 6],
       ["netease", 2],
       ["qqMusic", 1],
+      ["youtube", 4],
     ],
   );
 });
