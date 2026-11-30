@@ -3,11 +3,13 @@ import { DeezerAdapter } from "./adapters/deezer.js";
 import { NeteaseAdapter } from "./adapters/netease.js";
 import { QQMusicAdapter } from "./adapters/qq-music.js";
 import { SpotifyAdapter } from "./adapters/spotify.js";
+import { YouTubeAdapter } from "./adapters/youtube.js";
 import { AppleMusicParser } from "./parsers/apple-music.js";
 import { DeezerParser } from "./parsers/deezer.js";
 import { NeteaseParser } from "./parsers/netease.js";
 import { QQMusicParser } from "./parsers/qq-music.js";
 import { SpotifyParser } from "./parsers/spotify.js";
+import { YouTubeParser } from "./parsers/youtube.js";
 import type {
   EnrichedMusixmatchMetadata,
   MusicAdapter,
@@ -17,6 +19,7 @@ import type {
   ResolveResult,
   ResolvedLink,
   TrackMetadata,
+  TrackSource,
 } from "./types.js";
 import {
   isTrustedMusixmatchMatch,
@@ -29,11 +32,13 @@ import {
 } from "./utils/provider-limiter.js";
 import { backfillIsrc } from "./utils/isrc.js";
 import {
+  isConfidentTitle,
   rankMatches,
   type ScoredCandidateResult,
 } from "./utils/string-similarity.js";
 import {
   cleanSearchQuery,
+  isSameVersion,
   normalizeSongTitle,
   splitArtists,
 } from "./utils/query.js";
@@ -63,6 +68,7 @@ export class MusicResolver {
     this.registerParser(new DeezerParser());
     this.registerParser(new NeteaseParser());
     this.registerParser(new QQMusicParser());
+    this.registerParser(new YouTubeParser());
 
     // Register built-in default adapters
     this.registerAdapter(
@@ -93,6 +99,7 @@ export class MusicResolver {
         apiUrl: config?.qqMusic?.apiUrl,
       }),
     );
+    this.registerAdapter(new YouTubeAdapter());
   }
 
   // Register a custom parser (e.g. for a custom streaming endpoint)
@@ -139,6 +146,63 @@ export class MusicResolver {
       metadata.artists = splitArtists(metadata.artist);
     }
     return metadata;
+  }
+
+  // Replaces a music video's details with those of the song it is of, so that the
+  // rest of the resolve is about the song. When the platform has no such song, the
+  // video's details stay without its length, which says nothing about the song's.
+  private async resolveVideoToSong(
+    platformId: string,
+    video: TrackMetadata,
+    options?: ResolveOptions,
+  ): Promise<{ metadata: TrackMetadata; link: ResolvedLink | null }> {
+    const match = await this.adapters
+      .get(platformId)
+      ?.findSong?.(video, options)
+      // Other platforms can still identify the song
+      .catch(() => null);
+    if (!match) {
+      return {
+        metadata: { ...video, kind: undefined, durationMs: undefined },
+        link: null,
+      };
+    }
+
+    const { candidate, link } = match;
+    return {
+      metadata: this.normalizeMetadata({
+        id: candidate.id ?? video.id,
+        type: video.type,
+        title: candidate.title,
+        artist: candidate.artist ?? video.artist,
+        artists: candidate.artists ?? video.artists,
+        album: candidate.album,
+        durationMs: candidate.durationMs,
+        image: candidate.artworkUrl ?? video.image,
+      }),
+      link,
+    };
+  }
+
+  // A song's length according to the platforms that matched it, for when the source
+  // didn't have it. Their searches had no length to go by either, so only matches
+  // that are sure of the title and version count.
+  private lengthFromLinks(
+    metadata: TrackMetadata,
+    links: Record<string, ResolvedLink | null>,
+  ): number | undefined {
+    for (const platformId of this.adapters.keys()) {
+      const link = links[platformId];
+      if (
+        link?.isVerified &&
+        link.matched?.durationMs &&
+        isSameVersion(link.matched, metadata) &&
+        (link.matchReason === "isrc" || isConfidentTitle(link.breakdown))
+      ) {
+        return link.matched.durationMs;
+      }
+    }
+    return undefined;
   }
 
   // Queries Musixmatch to cross-reference platform IDs and fill in missing fields (ISRC, Spotify, Apple)
@@ -264,7 +328,37 @@ export class MusicResolver {
     });
 
     const rawMetadata = await parser.fetchMetadata(sourceId, url, resolveOpts);
-    const metadata = this.normalizeMetadata(rawMetadata);
+    let metadata = this.normalizeMetadata(rawMetadata);
+
+    // For the source platform itself, set the direct link as verified
+    let sourceLink: ResolvedLink | null = {
+      platform: parser.id,
+      url,
+      id: sourceId,
+      isVerified: true,
+      score: 1,
+      matchReason: "direct",
+    };
+
+    // A music video is not the recording, so it is never the platform's link: that
+    // is the song it is of, if there is one
+    let source: TrackSource | undefined;
+    const videoDurationMs = metadata.durationMs;
+    if (metadata.kind === "omv") {
+      source = {
+        platform: parser.id,
+        id: sourceId,
+        kind: "omv",
+        timingReliable: false,
+      };
+      const song = await this.resolveVideoToSong(
+        parser.id,
+        metadata,
+        resolveOpts,
+      );
+      metadata = song.metadata;
+      sourceLink = song.link;
+    }
 
     options?.onProgress?.({
       stage: "resolving",
@@ -301,22 +395,15 @@ export class MusicResolver {
     const platformKeys = targetPlatforms ?? Array.from(this.adapters.keys());
     const links: Record<string, ResolvedLink | null> = {};
 
-    // For the source platform itself, set the direct link as verified
-    links[parser.id] = {
-      platform: parser.id,
-      url,
-      id: sourceId,
-      isVerified: true,
-      score: 1,
-      matchReason: "direct",
-    };
-
-    options?.onProgress?.({
-      stage: "platform_matched",
-      platform: parser.id,
-      id: sourceId,
-      score: 1,
-    });
+    links[parser.id] = sourceLink;
+    if (sourceLink) {
+      options?.onProgress?.({
+        stage: "platform_matched",
+        platform: parser.id,
+        id: sourceLink.id,
+        score: sourceLink.score,
+      });
+    }
 
     // Query all other requested adapters concurrently
     const adapterPromises = platformKeys
@@ -398,6 +485,12 @@ export class MusicResolver {
       resolveOpts,
     );
 
+    // The video's own length is better than none, but only as a last resort
+    if (source && !metadata.durationMs) {
+      metadata.durationMs =
+        this.lengthFromLinks(metadata, links) ?? videoDurationMs;
+    }
+
     // If metadata.album is still missing, backfill from verified adapter candidates
     if (!metadata.album) {
       for (const link of Object.values(links)) {
@@ -468,6 +561,7 @@ export class MusicResolver {
       sourceUrl: url,
       sourcePlatform: parser.id,
       sourceId,
+      ...(source ? { source } : {}),
       metadata,
       query,
       links,

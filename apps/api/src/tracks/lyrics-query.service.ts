@@ -91,7 +91,13 @@ export class LyricsQueryService {
       track = await this.trackSync.getOrSyncTrack(options, clientIp);
     }
 
-    return this.formatTrackLyrics(track, options.format || "json");
+    const result = await this.formatTrackLyrics(track, options.format || "json");
+    const source = options.trackId
+      ? null
+      : await this.platformIds.describeSource(options, track);
+    return source?.timingReliable === false
+      ? { ...result, timingReliable: false }
+      : result;
   }
 
   private async formatTrackLyrics(
@@ -320,6 +326,7 @@ export class LyricsQueryService {
       this.trackSync.enrichInBackground(cachedTrack, clientIp);
 
       const sanitized = this.trackLyrics.sanitizeTrack(cachedTrack);
+      const source = await this.platformIds.describeSource(options, cachedTrack);
       let formattedLyrics: FormattedLyricsResult | undefined;
       const rawLyrics = await this.trackLyrics.resolveTrackLyrics(cachedTrack);
       if (rawLyrics) {
@@ -338,6 +345,8 @@ export class LyricsQueryService {
           deezerId: cachedTrack.deezerId,
           neteaseId: cachedTrack.neteaseId,
           qqMusicId: cachedTrack.qqMusicId,
+          youtubeId: cachedTrack.youtubeId,
+          source,
           lyricsType: cachedTrack.lyricsType,
           lyricsProvider: cachedTrack.lyricsProvider,
         },
@@ -348,6 +357,7 @@ export class LyricsQueryService {
         stage: "done",
         data: {
           track: sanitized,
+          source,
           lyrics: formattedLyrics?.content,
           format,
           contentType: formattedLyrics?.contentType,
@@ -423,6 +433,7 @@ export class LyricsQueryService {
       const existingTrack = await this.platformIds.findExistingTrackByPlatformLinks(
         resolved.links,
         resolved.metadata,
+        resolved.source,
       );
 
       // The refresh may reach a locked track through another platform's link
@@ -504,8 +515,10 @@ export class LyricsQueryService {
         newTrackData,
         validIds,
         meta.isrc,
+        resolved.source,
       );
       const sanitized = this.trackLyrics.sanitizeTrack(finalTrack);
+      const source = await this.platformIds.describeSource(options, finalTrack);
       let formattedLyrics: FormattedLyricsResult | undefined;
       const lyricsToFormat =
         lyricsData.resolvedRawLyrics ||
@@ -521,6 +534,7 @@ export class LyricsQueryService {
         stage: "done",
         data: {
           track: sanitized,
+          source,
           lyrics: formattedLyrics?.content,
           format,
           contentType: formattedLyrics?.contentType,

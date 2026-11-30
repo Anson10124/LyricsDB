@@ -30,6 +30,8 @@ export function canonicalPlatformUrl(
       return /^\d+$/.test(platformId)
         ? `https://i.y.qq.com/v8/playsong.html?songid=${id}`
         : `https://i.y.qq.com/v8/playsong.html?songmid=${id}`;
+    case "youtube":
+      return `https://music.youtube.com/watch?v=${id}`;
     case "isrc":
       return null;
   }

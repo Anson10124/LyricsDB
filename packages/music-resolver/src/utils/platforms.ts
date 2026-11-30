@@ -4,6 +4,7 @@ export const SUPPORTED_PLATFORMS = [
   "netease",
   "apple",
   "qq",
+  "youtube",
   "isrc",
 ] as const;
 
@@ -18,6 +19,7 @@ export const PLATFORM_DISPLAY_NAMES: Record<string, string> = {
   netease: "NetEase",
   qq: "QQ Music",
   qqmusic: "QQ Music",
+  youtube: "YouTube Music",
   musixmatch: "Musixmatch",
   lrclib: "LRCLIB",
   "apple-music": "Apple Music",
@@ -46,6 +48,8 @@ export const ALLOWED_STREAMING_DOMAINS = [
   "y.qq.com",
   "qqmusic.qq.com",
   "c.y.qq.com",
+  "youtube.com",
+  "youtu.be",
 ] as const;
 
 /**
@@ -77,12 +81,16 @@ export function isStreamingUrl(text: string): boolean {
  * e.g. "apple-music", "applemusic", "apple" -> "apple"
  *      "163", "netease" -> "netease"
  *      "qqmusic", "qq" -> "qq"
+ *      "yt", "ytmusic", "youtubemusic" -> "youtube"
  */
 export function normalizePlatform(platform: string): string {
   const p = platform.toLowerCase().replace(/[-_]/g, "");
   if (p === "applemusic" || p === "apple" || p === "itunes") return "apple";
   if (p === "163" || p === "netease" || p === "neteasemusic") return "netease";
   if (p === "qqmusic" || p === "qq") return "qq";
+  if (p === "youtube" || p === "youtubemusic" || p === "ytmusic" || p === "yt") {
+    return "youtube";
+  }
   if (p === "spotify") return "spotify";
   if (p === "deezer") return "deezer";
   if (p === "isrc") return "isrc";
@@ -106,9 +114,54 @@ export function buildPlatformUrl(platform: string, id: string): string {
       return `https://music.apple.com/song/${id}`;
     case "qq":
       return `https://y.qq.com/n/ryqq/songDetail/${id}`;
+    case "youtube":
+      return `https://music.youtube.com/watch?v=${id}`;
     default:
       throw new Error(`Cannot build URL for platform: ${platform}`);
   }
+}
+
+const YOUTUBE_HOSTS = new Set([
+  "youtube.com",
+  "www.youtube.com",
+  "m.youtube.com",
+  "music.youtube.com",
+  "youtu.be",
+  "www.youtu.be",
+]);
+
+export const YOUTUBE_ID_REGEX = /^[A-Za-z0-9_-]{11}$/;
+
+function parseYouTubeUrl(url: string): URL | null {
+  const trimmed = url.trim();
+  try {
+    const parsed = new URL(
+      /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`,
+    );
+    return YOUTUBE_HOSTS.has(parsed.hostname) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function isYouTubeUrl(url: string): boolean {
+  return parseYouTubeUrl(url) !== null;
+}
+
+/**
+ * Reads the video ID from any YouTube or YouTube Music link to a video. Playlist,
+ * timestamp and tracking parameters are ignored.
+ */
+export function extractYouTubeId(url: string): string | null {
+  const parsed = parseYouTubeUrl(url);
+  if (!parsed) return null;
+  const [first, second] = parsed.pathname.split("/").filter(Boolean);
+
+  let id: string | null | undefined;
+  if (parsed.hostname.endsWith("youtu.be")) id = first;
+  else if (first === "watch") id = parsed.searchParams.get("v");
+  else if (first && ["shorts", "embed", "live", "v"].includes(first)) id = second;
+  return id && YOUTUBE_ID_REGEX.test(id) ? id : null;
 }
 
 /**
@@ -169,6 +222,10 @@ export function derivePlatformAndIdFromUrl(
       trimmed.match(/song\/([a-zA-Z0-9]+)/);
     if (match?.[1]) return { platform: "qq", id: match[1] };
   }
+
+  // YouTube
+  const youtubeId = extractYouTubeId(trimmed);
+  if (youtubeId) return { platform: "youtube", id: youtubeId };
 
   return null;
 }

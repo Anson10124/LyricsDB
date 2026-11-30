@@ -59,6 +59,9 @@ export function lyricsEventStream(
 export function sendLyricsResponse(result: FormattedLyricsResult, res?: Response) {
   if (res) {
     res.setHeader("Content-Type", result.contentType);
+    if (result.timingReliable === false) {
+      res.setHeader("X-Lyrics-Timing-Reliable", "false");
+    }
     return res.send(result.content);
   }
   return result.content;

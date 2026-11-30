@@ -47,6 +47,7 @@ function getRefreshSource(track: SanitizedTrack<TrackRecord>) {
     ["deezer", track.deezerId],
     ["netease", track.neteaseId],
     ["qq", track.qqMusicId],
+    ["youtube", track.youtubeId],
   ];
   const match = candidates.find(([, platformId]) => platformId);
   return match ? { platform: match[0], id: match[1] as string } : null;

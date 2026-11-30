@@ -52,5 +52,7 @@ export function isSupportedLyricFormat(
 export interface FormattedLyricsResult {
   content: string | SyncedLyricsPayload | Record<string, unknown>;
   contentType: string;
+  // False when the times may not fit what the requested ID plays (a music video)
+  timingReliable?: boolean;
 }
 

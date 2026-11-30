@@ -107,6 +107,7 @@ test("maps every searchable platform to an adapter", () => {
     deezer: "deezer",
     netease: "netease",
     qq: "qqMusic",
+    youtube: "youtube",
   });
 });
 

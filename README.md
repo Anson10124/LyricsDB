@@ -28,7 +28,7 @@ LyricsDB finds **time-synced lyrics** for a song and keeps them in its own datab
 
 You can give it a song name, or paste a link from **Spotify**, **Apple Music** or **Deezer**. LyricsDB then:
 
-1. **Works out which song it is** on every major platform (Spotify, Apple Music, Deezer, NetEase Cloud Music, QQ Music, and its ISRC code).
+1. **Works out which song it is** on every major platform (Spotify, Apple Music, Deezer, NetEase Cloud Music, QQ Music, YouTube Music, and its ISRC code).
 2. **Asks several lyrics sources at once** and keeps the best result. Word-by-word timing beats line-by-line, which beats plain text.
 3. **Saves the result**, so the lyrics come straight from the database next time.
 4. **Shows the lyrics** in an Apple Music–style player, or **exports them** in the format your app or karaoke player needs.
@@ -39,7 +39,7 @@ It's useful if you're building a music player, a karaoke app, a Discord or Spoti
 
 - **Word- and syllable-level timing**, including background vocals and duet parts
 - **Translations and romanization** (e.g. romaji), which you can toggle in the player
-- **Cross-platform matching** across Spotify, Apple Music, Deezer, NetEase, QQ Music and ISRC
+- **Cross-platform matching** across Spotify, Apple Music, Deezer, NetEase, QQ Music, YouTube Music and ISRC
 - **11 export formats**: TTML, LRC, LRCA2, YRC, QRC, ESLRC, ASS, LYL, LYS, LQE and JSON
 - **Live progress** over Server-Sent Events while new lyrics are being fetched
 - **Community verification**: anyone can mark a track as correct, and verified tracks are protected from being overwritten

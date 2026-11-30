@@ -44,6 +44,7 @@ export const SEARCH_ADAPTERS: Record<SearchablePlatform, string> = {
   deezer: "deezer",
   netease: "netease",
   qq: "qqMusic",
+  youtube: "youtube",
 };
 
 const PLATFORM_NAMES: Record<SearchablePlatform, string> = {
@@ -52,6 +53,7 @@ const PLATFORM_NAMES: Record<SearchablePlatform, string> = {
   deezer: "Deezer",
   netease: "NetEase",
   qq: "QQ Music",
+  youtube: "YouTube Music",
 };
 
 // Results shown to the person; more are fetched so filtering still leaves enough

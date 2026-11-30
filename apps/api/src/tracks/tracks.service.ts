@@ -8,6 +8,7 @@ import type {
   SanitizedTrack,
   StreamLyricsOptions,
   SyncedLyricsPayload,
+  TrackSource,
 } from "@repo/types";
 
 import type { TrackPreviewAudio } from "./preview.service";
@@ -71,6 +72,13 @@ export class TracksService {
 
   sanitizeTrack<T extends Track>(track: T): SanitizedTrack<T> {
     return this.trackLyrics.sanitizeTrack(track);
+  }
+
+  describeSource(
+    options: GetOrSyncTrackOptions,
+    track: Track,
+  ): Promise<TrackSource | null> {
+    return this.platformIds.describeSource(options, track);
   }
 
   resolveTrackLyrics(

@@ -30,7 +30,7 @@ import {
 export class TrackQueryDto implements GetOrSyncTrackOptions {
   @ApiProperty({
     required: false,
-    description: "Platform name (spotify, apple, deezer, netease, qq, isrc)",
+    description: "Platform name (spotify, apple, deezer, netease, qq, youtube, isrc)",
     example: "spotify",
   })
   @IsOptional()
@@ -265,6 +265,13 @@ export class EditTrackIdsDto {
   neteaseId?: string | null;
   @ApiProperty({ required: false, nullable: true, example: "0039MnYb0qxYhV" })
   qqMusicId?: string | null;
+  @ApiProperty({
+    required: false,
+    nullable: true,
+    example: "lYBUbBu4W08",
+    description: "Must be a song on YouTube Music, not a music video",
+  })
+  youtubeId?: string | null;
   @ApiProperty({ required: false, nullable: true, example: "GBARL9300135" })
   isrc?: string | null;
 }

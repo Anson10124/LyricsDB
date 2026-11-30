@@ -72,6 +72,7 @@ All `/api/tracks` endpoints return a sanitized track record:
   "deezerId": "3537337561",
   "neteaseId": "2755500197",
   "qqMusicId": "000f1Vqw2ACkez",
+  "youtubeId": "MX7FSAnRPug",
   "title": "Loser",
   "artists": [
     "Tame Impala"
@@ -103,6 +104,21 @@ All `/api/tracks` endpoints return a sanitized track record:
   "updatedAt": "2026-08-20T22:31:20.790Z"
 }
 ```
+
+Lookups by platform ID or URL (`GET` and `POST /api/tracks`) also return `source`, which says how the requested ID relates to the track:
+
+```json
+{
+  "source": {
+    "platform": "youtube",
+    "id": "dQw4w9WgXcQ",
+    "kind": "omv",
+    "timingReliable": false
+  }
+}
+```
+
+`kind` is `song` for the recording itself and `omv` for an official music video. When `timingReliable` is `false`, lyric times may not fit what the ID plays. See [Music videos](/docs/supported-platforms#music-videos).
 
 ---
 

@@ -27,6 +27,7 @@ import type {
   LyricsType,
   ResolverTrackMetadata,
   SyncedLyricsPayload,
+  TrackSource,
 } from "@repo/types";
 
 import { ActivityService } from "../activity/activity.service";
@@ -41,7 +42,7 @@ import {
   platformIdKey,
   type VerifiedPlatformIds,
 } from "./platform-ids";
-import { PlatformIdService } from "./platform-id.service";
+import { PlatformIdService, toPlatformIdRef } from "./platform-id.service";
 import { TrackLyricsService } from "./track-lyrics.service";
 
 // Postgres unique_violation, or a driver message saying the same
@@ -201,6 +202,7 @@ export class TrackSyncService {
       ["deezer", track.deezerId],
       ["netease", track.neteaseId],
       ["qq", track.qqMusicId],
+      ["youtube", track.youtubeId],
     ];
     for (const [platform, id] of candidates) {
       if (id) return { platform, id };
@@ -279,6 +281,7 @@ export class TrackSyncService {
     const existingTrack = await this.platformIds.findExistingTrackByPlatformLinks(
       resolved.links,
       resolved.metadata,
+      resolved.source,
     );
     const { meta, validIds } = await this.platformIds.withoutRejectedIds(
       resolved.metadata,
@@ -299,14 +302,21 @@ export class TrackSyncService {
       existingTrack,
     );
 
-    return this.saveTrackWithPlatformIds(newTrackData, validIds, meta.isrc);
+    return this.saveTrackWithPlatformIds(
+      newTrackData,
+      validIds,
+      meta.isrc,
+      resolved.source,
+    );
   }
 
-  // Saves a resolved track, then records every ID it was reached by
+  // Saves a resolved track, then records every ID it was reached by. `source` is the
+  // requested ID when it is not the recording itself (a music video).
   async saveTrackWithPlatformIds(
     newTrackData: NewTrack,
     validIds: VerifiedPlatformIds,
     isrc?: string,
+    source?: TrackSource,
   ): Promise<Track> {
     const saved = await this.safeSaveTrack(
       await this.platformIds.dropIdsOwnedElsewhere(newTrackData),
@@ -314,6 +324,8 @@ export class TrackSyncService {
     // IDs another track already holds (in its columns or aliases) stay with it,
     // including ones a concurrent save took while this one was being written
     const ids = collectPlatformIds(validIds, isrc, saved);
+    const sourceRef = source ? toPlatformIdRef(source) : null;
+    if (sourceRef) ids.push(sourceRef);
     const owners = await this.platformIds.findPlatformIdOwners(ids);
     await this.platformIds.recordPlatformIds(
       saved.id,
@@ -462,6 +474,7 @@ export class TrackSyncService {
       neteaseId: existingTrack?.neteaseId || validIds.neteaseId,
       appleMusicId: existingTrack?.appleMusicId || validIds.appleMusicId,
       qqMusicId: existingTrack?.qqMusicId || validIds.qqMusicId,
+      youtubeId: existingTrack?.youtubeId || validIds.youtubeId,
       lyricsType: lyricsData.lyricsType,
       lyrics: lyricsData.lyrics,
       lyricsStoragePath: lyricsData.lyricsStoragePath,

@@ -45,7 +45,7 @@ export class ResolveDto {
     required: false,
     description: "Optional list of target platforms to restrict resolution",
     type: [String],
-    example: ["spotify", "deezer", "netease", "apple", "qq"],
+    example: ["spotify", "deezer", "netease", "apple", "qq", "youtube"],
   })
   @IsOptional()
   @IsArray()

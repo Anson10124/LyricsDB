@@ -1,4 +1,28 @@
 import { ApiProperty } from "@nestjs/swagger";
+import type { PlatformIdKind, TrackSource } from "@repo/types";
+
+export class TrackSourceDto implements TrackSource {
+  @ApiProperty({ example: "youtube", description: "Platform of the requested ID" })
+  platform!: string;
+
+  @ApiProperty({ example: "dQw4w9WgXcQ", description: "The requested ID" })
+  id!: string;
+
+  @ApiProperty({
+    example: "omv",
+    enum: ["song", "omv"],
+    description:
+      "Whether the ID is the recording itself (song) or an official music video of it (omv)",
+  })
+  kind!: PlatformIdKind;
+
+  @ApiProperty({
+    example: false,
+    description:
+      "False when lyric times may not fit what the ID plays: music videos can add intros or pauses",
+  })
+  timingReliable!: boolean;
+}
 
 export class ResolverTrackMetadataDto {
   @ApiProperty({
@@ -136,6 +160,14 @@ export class ResolveResultDto {
   sourceId!: string;
 
   @ApiProperty({
+    type: () => TrackSourceDto,
+    required: false,
+    description:
+      "Set when the source is an official music video. The metadata and links are then those of the song.",
+  })
+  source?: TrackSourceDto;
+
+  @ApiProperty({
     type: () => ResolverTrackMetadataDto,
     description: "Canonical track metadata extracted from the source platform",
   })
@@ -188,6 +220,14 @@ export class ResolveResultDto {
         id: "000f1Vqw2ACkez",
         isVerified: true,
         score: 0.94,
+        matchReason: "fuzzy",
+      },
+      youtube: {
+        platform: "youtube",
+        url: "https://music.youtube.com/watch?v=lYBUbBu4W08",
+        id: "lYBUbBu4W08",
+        isVerified: true,
+        score: 1,
         matchReason: "fuzzy",
       },
     },

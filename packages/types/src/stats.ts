@@ -26,7 +26,8 @@ export type LibraryPlatform =
   | "appleMusic"
   | "deezer"
   | "netease"
-  | "qqMusic";
+  | "qqMusic"
+  | "youtube";
 
 export interface LibraryPlatformStats {
   platform: LibraryPlatform;

@@ -61,7 +61,7 @@ export class LibraryProviderStatsDto implements LibraryProviderStats {
 export class LibraryPlatformStatsDto implements LibraryPlatformStats {
   @ApiProperty({
     description: "Streaming platform",
-    enum: ["spotify", "appleMusic", "deezer", "netease", "qqMusic"],
+    enum: ["spotify", "appleMusic", "deezer", "netease", "qqMusic", "youtube"],
     example: "spotify",
   })
   platform!: LibraryPlatform;

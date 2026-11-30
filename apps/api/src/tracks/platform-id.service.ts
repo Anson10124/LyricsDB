@@ -19,8 +19,16 @@ import {
   tracks,
   type NewTrack,
 } from "@repo/database";
-import { normalizePlatform, type ResolvedLink } from "@repo/music-resolver";
-import type { ResolverTrackMetadata } from "@repo/types";
+import {
+  derivePlatformAndIdFromUrl,
+  normalizePlatform,
+  type ResolvedLink,
+} from "@repo/music-resolver";
+import type {
+  GetOrSyncTrackOptions,
+  ResolverTrackMetadata,
+  TrackSource,
+} from "@repo/types";
 
 import { DATABASE_CONNECTION } from "../database/database.constants";
 import {
@@ -33,6 +41,18 @@ import {
   storedRecordingInfo,
   type VerifiedPlatformIds,
 } from "./platform-ids";
+
+// How a source is stored in track_platform_ids
+export function toPlatformIdRef(source: TrackSource): PlatformIdRef | null {
+  const platform = normalizePlatform(source.platform);
+  if (!isPlatformIdKey(platform)) return null;
+  return {
+    platform,
+    platformId: source.id,
+    kind: source.kind,
+    timingReliable: source.timingReliable,
+  };
+}
 
 // Which stored track each platform ID or ISRC belongs to
 @Injectable()
@@ -57,7 +77,7 @@ export class PlatformIdService implements OnApplicationBootstrap {
       });
   }
 
-  // Fast indexed lookup by streaming platform ID (Spotify, Apple, Deezer, NetEase, QQ, ISRC).
+  // Fast indexed lookup by streaming platform ID (Spotify, Apple, Deezer, NetEase, QQ, YouTube, ISRC).
   // Matches the track's primary column or any other ID recorded for it.
   async findByPlatformId(platform: string, id: string): Promise<Track | null> {
     const norm = normalizePlatform(platform);
@@ -79,6 +99,46 @@ export class PlatformIdService implements OnApplicationBootstrap {
       .where(or(eq(PLATFORM_ID_COLUMNS[norm], id), inArray(tracks.id, aliasOwner)))
       .limit(1);
     return result[0] ?? null;
+  }
+
+  // The ID a request named and how it relates to the track it led to, or null when
+  // the request doesn't name one (a short link). Only YouTube has IDs that are not
+  // the recording itself.
+  async describeSource(
+    options: GetOrSyncTrackOptions,
+    track: Track,
+  ): Promise<TrackSource | null> {
+    let platform = options.platform
+      ? normalizePlatform(options.platform)
+      : undefined;
+    let id = options.id?.trim();
+    if (options.url && (!platform || !id)) {
+      const derived = derivePlatformAndIdFromUrl(options.url);
+      platform = derived?.platform;
+      id = derived?.id;
+    }
+    if (!platform || !id) return null;
+
+    if (platform !== "youtube" || track.youtubeId === id) {
+      return { platform, id, kind: "song", timingReliable: true };
+    }
+    const [row] = await this.db
+      .select()
+      .from(trackPlatformIds)
+      .where(
+        and(
+          eq(trackPlatformIds.platform, platform),
+          eq(trackPlatformIds.platformId, id),
+        ),
+      )
+      .limit(1);
+    // Not recorded and not the track's song: don't vouch for its timing
+    return {
+      platform,
+      id,
+      kind: row?.kind ?? "omv",
+      timingReliable: row?.timingReliable ?? false,
+    };
   }
 
   // Which stored tracks each ID belongs to, via the alias table or a primary column
@@ -250,6 +310,7 @@ export class PlatformIdService implements OnApplicationBootstrap {
     const appleLink =
       links["appleMusic"] || links["applemusic"] || links["apple"];
     const qqLink = links["qqMusic"] || links["qqmusic"] || links["qq"];
+    const youtubeLink = links["youtube"];
 
     return {
       spotifyId: this.getHighConfidencePlatformId(spotifyLink, meta),
@@ -257,6 +318,7 @@ export class PlatformIdService implements OnApplicationBootstrap {
       neteaseId: this.getHighConfidencePlatformId(neteaseLink, meta),
       appleMusicId: this.getHighConfidencePlatformId(appleLink, meta),
       qqMusicId: this.getHighConfidencePlatformId(qqLink, meta),
+      youtubeId: this.getHighConfidencePlatformId(youtubeLink, meta),
     };
   }
 
@@ -264,22 +326,28 @@ export class PlatformIdService implements OnApplicationBootstrap {
   // IDs or its ISRC. A track that does not own the requested ID must also be the
   // same recording (duration and version tags), so one wrong link never merges a
   // remix, live or acoustic take into the original. pickTrackMatch breaks ties.
+  // `source` is set when the requested ID is not among the links (a music video).
   async findExistingTrackByPlatformLinks(
     links: Record<string, ResolvedLink | null | undefined>,
     meta: ResolverTrackMetadata,
+    source?: TrackSource,
   ): Promise<Track | null> {
     const isrc = meta.isrc;
     const sourceLink = Object.values(links).find(
       (link) => link?.matchReason === "direct" && link.id,
     );
-    const sourceKey = sourceLink?.id
-      ? `${normalizePlatform(sourceLink.platform)}:${sourceLink.id.trim()}`
-      : null;
+    const sourceRef = source ? toPlatformIdRef(source) : null;
+    const sourceKey = sourceRef
+      ? platformIdKey(sourceRef)
+      : sourceLink?.id
+        ? `${normalizePlatform(sourceLink.platform)}:${sourceLink.id.trim()}`
+        : null;
 
     const ids = collectPlatformIds(
       this.extractHighConfidencePlatformIds(links, meta),
       isrc,
     );
+    if (sourceRef) ids.push(sourceRef);
     const owners = await this.findPlatformIdOwners(ids);
     const candidateIds = new Set(
       [...owners.values()].flatMap((set) => [...set]),

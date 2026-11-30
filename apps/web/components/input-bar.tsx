@@ -234,7 +234,7 @@ export function InputBar({
             }}
             onBlur={() => setIsFocused(false)}
             onKeyDown={handleKeyDown}
-            placeholder="Search songs, artists, or paste Spotify / Apple / Deezer link..."
+            placeholder="Search songs, artists, or paste Spotify / Apple / YouTube link..."
             className="w-full text-base placeholder:text-muted-foreground/70 focus:outline-none bg-transparent"
           />
 
@@ -321,7 +321,7 @@ export function InputBar({
                     No tracks found
                   </p>
                   <p className="text-xs text-muted-foreground max-w-xs">
-                    Try searching with song title and artist, or paste a direct Spotify / Apple Music / Deezer link.
+                    Try searching with song title and artist, or paste a direct Spotify / Apple Music / Deezer / YouTube link.
                   </p>
                 </div>
               )}

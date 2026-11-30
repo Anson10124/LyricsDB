@@ -37,7 +37,8 @@
   "dependencies": {
     "@repo/types": "workspace:*",
     "cheerio": "^1.1.2",
-    "html-entities": "^2.6.0"
+    "html-entities": "^2.6.0",
+    "youtubei.js": "18.3.0"
   },
   "devDependencies": {
     "@repo/eslint-config": "workspace:*",

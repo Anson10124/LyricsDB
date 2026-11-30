@@ -25,13 +25,13 @@ export class ResolverController {
   @ApiOperation({
     summary: "Resolve track metadata and links by URL query",
     description:
-      "Resolves canonical song metadata (title, artist, album, ISRC, duration, artwork) and discovers matching URLs across Spotify, Apple Music, Deezer, NetEase, and QQ Music (6 RPM/IP).",
+      "Resolves canonical song metadata (title, artist, album, ISRC, duration, artwork) and discovers matching URLs across Spotify, Apple Music, Deezer, NetEase, QQ Music, and YouTube Music (6 RPM/IP).",
   })
   @ApiQuery({
     name: "url",
     required: true,
     description:
-      "Source song URL from Spotify, Apple Music, Deezer, NetEase, or QQ Music",
+      "Source song URL from Spotify, Apple Music, Deezer, NetEase, QQ Music, or YouTube",
     example: "https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT",
   })
   @ApiOkResponse({
@@ -57,7 +57,7 @@ export class ResolverController {
   }
 
   // POST /api/resolver
-  // Body: { "url": "https://...", "targetPlatforms": ["spotify", "deezer", "netease", "appleMusic", "qqMusic"] }
+  // Body: { "url": "https://...", "targetPlatforms": ["spotify", "deezer", "netease", "appleMusic", "qqMusic", "youtube"] }
   @ApiOperation({
     summary: "Resolve track metadata and links via JSON body",
     description:

@@ -1,5 +1,6 @@
 import type { NewTrack, PlatformIdKey, Track } from "@repo/database";
 import type { RecordingInfo } from "@repo/music-resolver";
+import type { PlatformIdKind } from "@repo/types";
 
 // Shared with the resolver, which runs the same check on its own matches
 export {
@@ -27,11 +28,15 @@ export interface VerifiedPlatformIds {
   neteaseId?: string;
   appleMusicId?: string;
   qqMusicId?: string;
+  youtubeId?: string;
 }
 
 export interface PlatformIdRef {
   platform: PlatformIdKey;
   platformId: string;
+  // Left out for the recording itself; see track_platform_ids
+  kind?: PlatformIdKind;
+  timingReliable?: boolean;
 }
 
 export type TrackIdField = keyof VerifiedPlatformIds | "isrc";
@@ -43,6 +48,7 @@ export const PLATFORM_TRACK_FIELDS: Record<PlatformIdKey, TrackIdField> = {
   deezer: "deezerId",
   netease: "neteaseId",
   qq: "qqMusicId",
+  youtube: "youtubeId",
   isrc: "isrc",
 };
 

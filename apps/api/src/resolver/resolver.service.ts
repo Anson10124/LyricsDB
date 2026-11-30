@@ -4,7 +4,12 @@ import {
   Inject,
   Optional,
 } from "@nestjs/common";
-import { MusicResolver, type ResolveResult } from "@repo/music-resolver";
+import {
+  getYouTubeVideo,
+  MusicResolver,
+  type ResolveResult,
+  type YouTubeVideo,
+} from "@repo/music-resolver";
 import {
   getAppleMusicToken,
   getMusixmatchToken,
@@ -98,6 +103,12 @@ export class ResolverService {
     ...args: Parameters<MusicResolver["searchPlatform"]>
   ): ReturnType<MusicResolver["searchPlatform"]> {
     return this.resolver.searchPlatform(...args);
+  }
+
+  // What a YouTube ID is, or null when there is no such video. Throws when YouTube
+  // can't be asked.
+  getYouTubeVideo(id: string): Promise<YouTubeVideo | null> {
+    return getYouTubeVideo(id, { timeout: 8000 });
   }
 
   async resolveSample(clientIp?: string): Promise<ResolveResult> {

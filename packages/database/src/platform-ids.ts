@@ -9,6 +9,7 @@ export const PLATFORM_ID_COLUMNS = {
   deezer: tracks.deezerId,
   netease: tracks.neteaseId,
   qq: tracks.qqMusicId,
+  youtube: tracks.youtubeId,
   isrc: tracks.isrc,
 } as const;
 
