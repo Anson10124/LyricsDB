@@ -49,7 +49,7 @@ export class YouTubeParser extends BaseMusicParser {
       type: "song",
       image: video.image,
       durationMs: video.durationMs,
-      kind: video.kind,
+      ...(video.kind === "omv" ? { kind: "omv" as const } : {}),
     };
   }
 }
