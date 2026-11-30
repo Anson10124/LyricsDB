@@ -62,6 +62,7 @@ async function bootstrap() {
       "X-Match-Score",
       "X-Match-Track-Id",
       "X-Cached-In-DB",
+      "X-Lyrics-Timing-Reliable",
     ],
     maxAge: 86400,
   });
@@ -104,7 +105,7 @@ async function bootstrap() {
     .setDescription(
       `LyricsDB is a high-performance open-source lyrics indexing and synchronization platform.\n\n` +
         `### Features\n` +
-        `* **Multi-Platform Resolution**: Cross-references Spotify, Apple Music, Deezer, NetEase Cloud Music, QQ Music, and ISRC.\n` +
+        `* **Multi-Platform Resolution**: Cross-references Spotify, Apple Music, Deezer, NetEase Cloud Music, QQ Music, YouTube Music, and ISRC.\n` +
         `* **Precision Timed Lyrics**: Word-by-word and syllable-level sync with background vocals and duet roles.\n` +
         `* **Format Engine**: Real-time conversion to TTML, LRC, LRCA2, YRC, QRC, ESLRC, ASS, LYL, LYS, LQE, and compact JSON.\n` +
         `* **Real-Time Streaming**: Server-Sent Events (SSE) tracking extraction lifecycle and timing progress.\n` +
