@@ -1,4 +1,5 @@
 import { ApiProperty } from "@nestjs/swagger";
+import { TrackSourceDto } from "../../resolver/dto/resolver-response.dto";
 
 export class SanitizedTrackDto {
   @ApiProperty({
@@ -54,6 +55,14 @@ export class SanitizedTrackDto {
     nullable: true,
   })
   qqMusicId?: string | null;
+
+  @ApiProperty({
+    example: "lYBUbBu4W08",
+    description: "YouTube Music song identifier (never a music video)",
+    required: false,
+    nullable: true,
+  })
+  youtubeId?: string | null;
 
   @ApiProperty({
     example: "Never Gonna Give You Up",
@@ -171,6 +180,16 @@ export class TrackNeighborsDto {
   next!: string | null;
 }
 
+export class TrackWithSourceDto extends SanitizedTrackDto {
+  @ApiProperty({
+    type: () => TrackSourceDto,
+    nullable: true,
+    description:
+      "The ID the request named and how it relates to the track (null for short links)",
+  })
+  source!: TrackSourceDto | null;
+}
+
 export class PlatformSearchResultDto {
   @ApiProperty({ example: "3135556", description: "The track's ID on the platform" })
   id!: string;
@@ -217,7 +236,7 @@ export class PlatformSearchResultDto {
 }
 
 export class PlatformSearchResponseDto {
-  @ApiProperty({ enum: ["spotify", "apple", "deezer", "netease", "qq"], example: "deezer" })
+  @ApiProperty({ enum: ["spotify", "apple", "deezer", "netease", "qq", "youtube"], example: "deezer" })
   platform!: string;
 
   @ApiProperty({ type: [PlatformSearchResultDto], description: "Best match first" })

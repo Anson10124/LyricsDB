@@ -39,7 +39,7 @@ export class LyricsController {
     name: "platform",
     required: false,
     description:
-      "Platform identifier (spotify, apple, deezer, netease, qq, isrc)",
+      "Platform identifier (spotify, apple, deezer, netease, qq, youtube, isrc)",
     example: "spotify",
   })
   @ApiQuery({
@@ -109,7 +109,7 @@ export class LyricsController {
     name: "platform",
     required: false,
     description:
-      "Platform identifier (spotify, apple, deezer, netease, qq, isrc)",
+      "Platform identifier (spotify, apple, deezer, netease, qq, youtube, isrc)",
     example: "spotify",
   })
   @ApiQuery({
@@ -140,7 +140,15 @@ export class LyricsController {
   })
   @ApiResponse({
     status: 200,
-    description: "Formatted synchronized lyrics payload",
+    description:
+      "Formatted synchronized lyrics payload. The X-Lyrics-Timing-Reliable header is \"false\" when the request named an official music video: the lyrics are timed to the song, which the video may not line up with.",
+    headers: {
+      "X-Lyrics-Timing-Reliable": {
+        description:
+          "Only sent, as false, when the times may not fit the requested music video",
+        schema: { type: "string", enum: ["false"] },
+      },
+    },
     content: {
       "application/json": {
         schema: {

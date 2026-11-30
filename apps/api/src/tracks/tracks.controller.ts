@@ -37,6 +37,7 @@ import { PlatformSearchService } from "./platform-search.service";
 import {
   PlatformSearchResponseDto,
   SanitizedTrackDto,
+  TrackWithSourceDto,
   TrackNeighborsDto,
 } from "./dto/track-response.dto";
 import { lyricsEventStream, sendLyricsResponse } from "./lyrics-response";
@@ -78,7 +79,7 @@ export class TracksController {
     name: "platform",
     required: false,
     description:
-      "Platform identifier (spotify, apple, deezer, netease, qq, isrc)",
+      "Platform identifier (spotify, apple, deezer, netease, qq, youtube, isrc)",
     example: "spotify",
   })
   @ApiQuery({
@@ -147,7 +148,7 @@ export class TracksController {
     name: "platform",
     required: false,
     description:
-      "Platform identifier (spotify, apple, deezer, netease, qq, isrc)",
+      "Platform identifier (spotify, apple, deezer, netease, qq, youtube, isrc)",
     example: "spotify",
   })
   @ApiQuery({
@@ -160,11 +161,11 @@ export class TracksController {
     name: "url",
     required: false,
     description:
-      "Direct song/track URL from Spotify, Apple Music, Deezer, NetEase, or QQ Music",
+      "Direct song/track URL from Spotify, Apple Music, Deezer, NetEase, QQ Music, or YouTube",
     example: "https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT",
   })
   @ApiOkResponse({
-    type: SanitizedTrackDto,
+    type: TrackWithSourceDto,
     description:
       "Sanitized track metadata with cross-platform IDs and lyric availability flag",
   })
@@ -181,8 +182,7 @@ export class TracksController {
     @Query() query: TrackQueryDto,
     @ClientIp() clientIp: string,
   ) {
-    const track = await this.tracksService.getOrSyncTrack(query, clientIp);
-    return this.tracksService.sanitizeTrack(track);
+    return this.trackWithSource(query, clientIp);
   }
 
   @ApiOperation({
@@ -192,7 +192,7 @@ export class TracksController {
   })
   @ApiBody({ type: TrackQueryDto })
   @ApiOkResponse({
-    type: SanitizedTrackDto,
+    type: TrackWithSourceDto,
     description: "Sanitized track metadata",
   })
   @ApiBadRequestResponse({ type: ErrorResponseDto })
@@ -201,8 +201,13 @@ export class TracksController {
     @Body() dto: TrackQueryDto,
     @ClientIp() clientIp: string,
   ) {
-    const track = await this.tracksService.getOrSyncTrack(dto, clientIp);
-    return this.tracksService.sanitizeTrack(track);
+    return this.trackWithSource(dto, clientIp);
+  }
+
+  private async trackWithSource(query: TrackQueryDto, clientIp: string) {
+    const track = await this.tracksService.getOrSyncTrack(query, clientIp);
+    const source = await this.tracksService.describeSource(query, track);
+    return { ...this.tracksService.sanitizeTrack(track), source };
   }
 
   @ApiOperation({

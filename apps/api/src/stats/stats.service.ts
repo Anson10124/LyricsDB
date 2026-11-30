@@ -88,6 +88,7 @@ export class StatsService {
       "deezer",
       "netease",
       "qqMusic",
+      "youtube",
     ];
 
     return {
@@ -132,6 +133,7 @@ export class StatsService {
         deezer: count(tracks.deezerId),
         netease: count(tracks.neteaseId),
         qqMusic: count(tracks.qqMusicId),
+        youtube: count(tracks.youtubeId),
       })
       .from(tracks);
     return row as TotalsRow;

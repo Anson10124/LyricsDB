@@ -73,6 +73,7 @@ const CATALOG_FIELDS = [
   "deezerId",
   "neteaseId",
   "qqMusicId",
+  "youtubeId",
 ] as const satisfies ReadonlyArray<keyof Track>;
 
 function catalogPresence(track: Track): number {

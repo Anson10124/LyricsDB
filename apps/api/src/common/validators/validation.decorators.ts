@@ -6,6 +6,7 @@ import {
 import {
   ALLOWED_STREAMING_DOMAINS,
   normalizePlatform,
+  YOUTUBE_ID_REGEX,
 } from "@repo/music-resolver";
 import {
   isSupportedLyricFormat,
@@ -24,7 +25,7 @@ export function IsValidPlatform(validationOptions?: ValidationOptions) {
       propertyName,
       options: {
         message:
-          'Platform must be one of: "spotify", "apple", "deezer", "netease", "qq", "isrc"',
+          'Platform must be one of: "spotify", "apple", "deezer", "netease", "qq", "youtube", "isrc"',
         ...validationOptions,
       },
       validator: {
@@ -38,6 +39,7 @@ export function IsValidPlatform(validationOptions?: ValidationOptions) {
             norm === "deezer" ||
             norm === "netease" ||
             norm === "qq" ||
+            norm === "youtube" ||
             norm === "isrc"
           );
         },
@@ -84,6 +86,9 @@ export function IsValidTrackId(validationOptions?: ValidationOptions) {
               case "qq":
                 // Numeric songid or 14-char songmid (e.g. 0039MnYb0qxYtV)
                 return /^(?:\d{1,19}|[0-9a-zA-Z]{14})$/.test(trimmed);
+              case "youtube":
+                // 11-char video ID (song or official music video)
+                return YOUTUBE_ID_REGEX.test(trimmed);
               case "isrc":
                 // 12-char standard ISRC
                 return /^[A-Z]{2}[A-Z0-9]{3}\d{7}$/i.test(trimmed);
@@ -110,7 +115,7 @@ export function IsValidStreamingUrl(validationOptions?: ValidationOptions) {
       propertyName,
       options: {
         message:
-          "URL must be a valid streaming track URL from Spotify, Apple Music, Deezer, NetEase, or QQ Music.",
+          "URL must be a valid streaming track URL from Spotify, Apple Music, Deezer, NetEase, QQ Music, or YouTube.",
         ...validationOptions,
       },
       validator: {
