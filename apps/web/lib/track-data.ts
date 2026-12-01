@@ -21,10 +21,15 @@ export function getFullscreenCover(track: SanitizedTrack<TrackRecord>) {
 }
 
 export async function fetchTrackData(id: string): Promise<TrackData> {
-  const [track, lyricsData] = await Promise.all([
+  const [loadedTrack, lyricsData] = await Promise.all([
     fetchTrackById(id),
     fetchTrackLyrics(id, "json").catch(() => null),
   ]);
+  // Asking for missing lyrics makes the API look again and update the track, and an
+  // edit based on the older copy would be refused
+  const track = loadedTrack.hasLyrics
+    ? loadedTrack
+    : await fetchTrackById(id).catch(() => loadedTrack);
 
   let lyrics: SyncedLyricsPayload | string | null = null;
   if (lyricsData) {
