@@ -22,7 +22,7 @@ import { providerLabel } from "@/components/stats/stats-format";
 import { CandidatePreview } from "@/components/track/lyrics-editor/candidate-preview";
 import {
   ListenButton,
-  PreviewVideo,
+  ListenPanel,
 } from "@/components/track/lyrics-editor/preview-video";
 import {
   PREVIEW_LEAD_IN_MS,
@@ -184,100 +184,116 @@ function CandidateList({
 
   const progress = Math.min(100, (position / Math.max(1, endMs)) * 100);
 
+  const listenButton = videoId ? (
+    <ListenButton
+      listening={listening}
+      onClick={() => setListening((prev) => !prev)}
+      label
+      className="h-8 px-3 text-xs font-semibold"
+    />
+  ) : null;
+
+  const transport = (
+    <div className={cn("flex items-center gap-x-3", showVideo && "w-full")}>
+      <motion.button
+        type="button"
+        whileTap={press}
+        transition={spring.snappy}
+        onClick={clock.togglePlay}
+        aria-label={playing ? "Pause previews" : "Play all previews"}
+        className="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-white text-black transition-colors hover:bg-white/90"
+      >
+        {playing ? (
+          <Pause className="size-4 fill-current" />
+        ) : (
+          <Play className="size-4 translate-x-px fill-current" />
+        )}
+      </motion.button>
+      <div
+        className={cn(
+          "flex items-center gap-2 text-[11px] font-medium text-white/70 tabular-nums",
+          showVideo && "min-w-0 flex-1",
+        )}
+      >
+        <span className="w-8 text-right">{formatDuration(position)}</span>
+        <div
+          className={cn(
+            "relative flex h-6 items-center rounded has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-white/50",
+            showVideo ? "min-w-0 flex-1" : "w-28 sm:w-48",
+          )}
+        >
+          <div className="h-1 w-full overflow-hidden rounded-full bg-white/20">
+            <div
+              className="h-full rounded-full bg-white/90"
+              style={{ width: `${progress}%` }}
+            />
+          </div>
+          <input
+            type="range"
+            min={0}
+            max={endMs}
+            step={100}
+            value={Math.min(position, endMs)}
+            onChange={(e) => clock.seek(Number(e.target.value))}
+            aria-label="Seek previews"
+            aria-valuetext={`${formatDuration(position)} of ${formatDuration(endMs)}`}
+            className="absolute inset-0 h-full w-full cursor-pointer appearance-none opacity-0"
+          />
+        </div>
+        <span className="w-8">{formatDuration(endMs)}</span>
+      </div>
+      {!showVideo && listenButton}
+    </div>
+  );
+
+  const hint = (
+    <p
+      className={cn(
+        "min-w-0 text-xs text-white/50",
+        !showVideo && "flex-1 basis-60",
+      )}
+    >
+      {showVideo
+        ? "Every preview follows the song on YouTube. Click a line to jump there in all of them."
+        : "Every preview follows the same clock, without sound. Click a line to jump there in all of them."}
+    </p>
+  );
+
   return (
-    // With the video, wide screens put it and the controls in a column of their
-    // own, so the list keeps its whole height
+    // With the video, wide screens give it and the song's details a column of
+    // their own, so the list keeps its whole height. Narrower screens scroll
+    // the card and the list together.
     <div
       className={cn(
         "flex min-h-0 flex-1 flex-col",
-        showVideo && "lg:flex-row",
+        showVideo && "max-lg:overflow-y-auto lg:flex-row",
       )}
     >
-      <div
-        className={cn(
-          "flex flex-wrap items-center gap-x-5 gap-y-3 border-b border-white/10 px-4 pb-3 sm:px-6",
-          showVideo &&
-            "lg:w-[26rem] lg:shrink-0 lg:flex-col lg:flex-nowrap lg:items-start lg:border-r lg:border-b-0 lg:pt-1",
-        )}
-      >
-        {showVideo && videoId && (
-          <PreviewVideo
-            videoId={videoId}
-            title={track.title}
+      {showVideo ? (
+        <div className="px-4 pb-4 sm:px-6 max-lg:shrink-0 max-lg:border-b max-lg:border-white/10 lg:w-[23.5rem] lg:shrink-0 lg:overflow-y-auto lg:border-r lg:border-white/10 lg:pb-2">
+          <ListenPanel
+            track={track}
             clock={clock}
             onFail={() => setListening(false)}
-          />
-        )}
-        {/* Beside the video the controls and the hint stack; otherwise their
-            wrapper disappears and they sit in one row */}
-        <div
-          className={cn(
-            showVideo
-              ? "flex min-w-0 flex-1 basis-64 flex-col items-start gap-3 lg:flex-none lg:basis-auto"
-              : "contents",
-          )}
-        >
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <motion.button
-              type="button"
-              whileTap={press}
-              transition={spring.snappy}
-              onClick={clock.togglePlay}
-              aria-label={playing ? "Pause previews" : "Play all previews"}
-              className="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-white text-black transition-colors hover:bg-white/90"
-            >
-              {playing ? (
-                <Pause className="size-4 fill-current" />
-              ) : (
-                <Play className="size-4 translate-x-px fill-current" />
-              )}
-            </motion.button>
-            <div className="flex items-center gap-2 text-[11px] font-medium text-white/70 tabular-nums">
-              <span className="w-8 text-right">{formatDuration(position)}</span>
-              <div className="relative flex h-6 w-28 items-center rounded has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-white/50 sm:w-48">
-                <div className="h-1 w-full overflow-hidden rounded-full bg-white/20">
-                  <div
-                    className="h-full rounded-full bg-white/90"
-                    style={{ width: `${progress}%` }}
-                  />
-                </div>
-                <input
-                  type="range"
-                  min={0}
-                  max={endMs}
-                  step={100}
-                  value={Math.min(position, endMs)}
-                  onChange={(e) => clock.seek(Number(e.target.value))}
-                  aria-label="Seek previews"
-                  aria-valuetext={`${formatDuration(position)} of ${formatDuration(endMs)}`}
-                  className="absolute inset-0 h-full w-full cursor-pointer appearance-none opacity-0"
-                />
-              </div>
-              <span className="w-8">{formatDuration(endMs)}</span>
-            </div>
-            {videoId && (
-              <ListenButton
-                listening={listening}
-                onClick={() => setListening((prev) => !prev)}
-                label
-                className="h-8 px-3 text-xs font-semibold"
-              />
-            )}
-          </div>
-          <p
-            className={cn(
-              "min-w-0 text-xs text-white/50",
-              !showVideo && "flex-1 basis-60",
-            )}
           >
-            {showVideo
-              ? "Every preview follows the song on YouTube. Click a line to jump there in all of them."
-              : "Every preview follows the same clock, without sound. Click a line to jump there in all of them."}
-          </p>
+            {transport}
+            {listenButton}
+            {hint}
+          </ListenPanel>
         </div>
-      </div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-white/10 px-4 pb-3 sm:px-6">
+          {transport}
+          {hint}
+        </div>
+      )}
 
-      <ol className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-4 sm:px-6">
+      <ol
+        className={cn(
+          "flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-4 sm:px-6",
+          showVideo && "max-lg:flex-none max-lg:overflow-visible",
+        )}
+      >
         {candidates.map((candidate, i) => (
           <CandidateRow
             key={candidate.id}

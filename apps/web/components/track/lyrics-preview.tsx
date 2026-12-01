@@ -3,10 +3,14 @@
 import { useCallback, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { Pause, Play } from "lucide-react";
-import type { SyncedLyricsPayload } from "@repo/types";
+import type {
+  SanitizedTrack,
+  SyncedLyricsPayload,
+  TrackRecord,
+} from "@repo/types";
 import {
   ListenButton,
-  PreviewVideo,
+  ListenPanel,
 } from "@/components/track/lyrics-editor/preview-video";
 import {
   PREVIEW_LEAD_IN_MS,
@@ -35,15 +39,13 @@ function formatTime(ms: number) {
 // until the visitor listens on YouTube, which makes the song the clock.
 export function LyricsPreview({
   lyrics,
-  durationMs: trackDurationMs,
-  videoId,
-  title,
+  track,
 }: {
   lyrics: SyncedLyricsPayload;
-  durationMs?: number | null;
-  videoId?: string | null;
-  title: string;
+  track: SanitizedTrack<TrackRecord>;
 }) {
+  const trackDurationMs = track.durationMs;
+  const videoId = track.youtubeId;
   const [listening, setListening] = useState(false);
   const lyricLines = useMemo(() => convertCompactToAmllLines(lyrics), [lyrics]);
   const firstStart = lyricLines[0]?.startTime ?? 0;
@@ -79,11 +81,11 @@ export function LyricsPreview({
     <div className="flex h-full w-full select-none flex-col font-[family-name:var(--font-inter)] text-white lg:flex-row">
       {listening && videoId && (
         // Above the lyrics on narrow screens, beside them on wide ones
-        <div className="flex shrink-0 justify-center px-4 pt-4 lg:items-start lg:justify-start lg:px-0 lg:pt-8 lg:pl-8">
-          <PreviewVideo
-            videoId={videoId}
-            title={title}
+        <div className="flex shrink-0 px-4 pt-4 lg:items-start lg:px-0 lg:pt-8 lg:pl-8">
+          <ListenPanel
+            track={track}
             clock={clock}
+            compact
             onFail={() => setListening(false)}
           />
         </div>
