@@ -13,6 +13,7 @@ import { TrackLookupService } from "./track-lookup.service";
 import { LyricsQueryService } from "./lyrics-query.service";
 import { TrackEditService } from "./track-edit.service";
 import { PlatformSearchService } from "./platform-search.service";
+import { LyricsCandidatesService } from "./lyrics-candidates.service";
 
 @Module({
   imports: [ResolverModule, ActivityModule, TurnstileModule],
@@ -21,6 +22,7 @@ import { PlatformSearchService } from "./platform-search.service";
     TracksService,
     TrackEditService,
     PlatformSearchService,
+    LyricsCandidatesService,
     PreviewService,
     PlatformIdService,
     TrackLyricsService,

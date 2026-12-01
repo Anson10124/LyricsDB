@@ -242,3 +242,48 @@ export class PlatformSearchResponseDto {
   @ApiProperty({ type: [PlatformSearchResultDto], description: "Best match first" })
   results!: PlatformSearchResultDto[];
 }
+
+export class LyricsCandidateDto {
+  @ApiProperty({ example: "netease-yrc", description: "The source's name, unique in the list" })
+  id!: string;
+
+  @ApiProperty({ example: "netease", description: "Provider the lyrics come from" })
+  provider!: string;
+
+  @ApiProperty({ enum: ["word", "line"], example: "word" })
+  lyricsType!: string;
+
+  @ApiProperty({
+    example: 72,
+    description:
+      "1 to 100, from the timing precision, vocal roles, coverage and source. It does not measure how well the times fit the recording.",
+  })
+  score!: number;
+
+  @ApiProperty({
+    example: true,
+    description: "False when the lyrics stop well before the song does",
+  })
+  isComplete!: boolean;
+
+  @ApiProperty({ example: 48 })
+  lineCount!: number;
+
+  @ApiProperty({ example: true })
+  hasTranslation!: boolean;
+
+  @ApiProperty({ example: false })
+  hasRomaji!: boolean;
+
+  @ApiProperty({
+    description: "The lyrics in the compact JSON format",
+    type: "array",
+    items: { type: "array", items: {} },
+  })
+  lyrics!: unknown[];
+}
+
+export class LyricsCandidatesResponseDto {
+  @ApiProperty({ type: [LyricsCandidateDto], description: "Best rated first" })
+  candidates!: LyricsCandidateDto[];
+}

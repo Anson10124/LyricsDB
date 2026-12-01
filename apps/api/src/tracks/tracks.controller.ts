@@ -34,7 +34,9 @@ import { SUPPORTED_LYRIC_FORMATS } from "@repo/types";
 import { TracksService } from "./tracks.service";
 import { TrackEditService } from "./track-edit.service";
 import { PlatformSearchService } from "./platform-search.service";
+import { LyricsCandidatesService } from "./lyrics-candidates.service";
 import {
+  LyricsCandidatesResponseDto,
   PlatformSearchResponseDto,
   SanitizedTrackDto,
   TrackWithSourceDto,
@@ -65,6 +67,7 @@ export class TracksController {
     private readonly turnstileService: TurnstileService,
     private readonly trackEditService: TrackEditService,
     private readonly platformSearchService: PlatformSearchService,
+    private readonly lyricsCandidatesService: LyricsCandidatesService,
   ) {}
 
   // ==========================================
@@ -399,6 +402,44 @@ export class TracksController {
     @Query() query: PlatformSearchQueryDto,
   ) {
     return this.platformSearchService.search(id, query.platform);
+  }
+
+  @ApiOperation({
+    summary: "List every source's lyrics for a track",
+    description:
+      "Asks every word-synced and line-synced lyrics source for this track at once, using only its stored details and platform IDs, and returns all the lyrics found, best rated first. Meant for choosing between sources in the editor: nothing is saved and no platform ID changes. Lyrics timed for a longer version of the song are left out. Limited to 5 requests per minute per IP, separately from other endpoints; results are cached for 5 minutes.",
+  })
+  @ApiParam({
+    name: "id",
+    description: "Track internal database UUID v4",
+    example: "791f8b9b-9593-46ce-9852-b1801d88a5d1",
+  })
+  @ApiOkResponse({ type: LyricsCandidatesResponseDto })
+  @ApiNotFoundResponse({
+    type: ErrorResponseDto,
+    description: "Track ID not found in database",
+  })
+  @ApiConflictResponse({
+    type: ErrorResponseDto,
+    description: "The track is verified and can't be edited",
+  })
+  @ApiTooManyRequestsResponse({
+    type: ErrorResponseDto,
+    description:
+      "More than 5 requests in a minute; Retry-After-medium gives the seconds to wait",
+  })
+  @ApiResponse({
+    status: 504,
+    type: ErrorResponseDto,
+    description: "No source answered in time",
+  })
+  // Its own budget, like the platform search
+  @Throttle({ medium: { limit: 5, ttl: 60_000 } })
+  @Get("tracks/:id/lyrics-candidates")
+  async listLyricsCandidates(
+    @Param("id", new ParseUUIDPipe({ version: "4" })) id: string,
+  ) {
+    return this.lyricsCandidatesService.list(id);
   }
 
   @ApiOperation({

@@ -107,6 +107,27 @@ export interface PlatformSearchResult {
   takenByTrackId?: string;
 }
 
+// One source's lyrics for a stored track, for the editor to offer
+export interface LyricsCandidate {
+  // Unique within the response: the source's name
+  id: string;
+  provider: string;
+  lyricsType: LyricsType;
+  // 1-100, the best is listed first
+  score: number;
+  // False when the lyrics stop well before the song does
+  isComplete: boolean;
+  lineCount: number;
+  hasTranslation: boolean;
+  hasRomaji: boolean;
+  lyrics: SyncedLyricsPayload;
+}
+
+export interface LyricsCandidatesResponse {
+  // Best rated first
+  candidates: LyricsCandidate[];
+}
+
 export interface PlatformSearchResponse {
   platform: SearchablePlatform;
   // Best match first
