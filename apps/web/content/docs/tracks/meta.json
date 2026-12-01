@@ -6,6 +6,7 @@
     "getTrackById",
     "searchTracks",
     "editTrack",
-    "searchPlatform"
+    "searchPlatform",
+    "listLyricsCandidates"
   ]
 }

@@ -2383,6 +2383,154 @@
         ]
       }
     },
+    "/api/tracks/{id}/lyrics-candidates": {
+      "get": {
+        "description": "Asks every word-synced and line-synced lyrics source for this track at once, using only its stored details and platform IDs, and returns all the lyrics found, best rated first. Meant for choosing between sources in the editor: nothing is saved and no platform ID changes. Lyrics timed for a longer version of the song are left out. Limited to 5 requests per minute per IP, separately from other endpoints; results are cached for 5 minutes.",
+        "operationId": "TracksController_listLyricsCandidates[0]",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Track internal database UUID v4",
+            "schema": {
+              "example": "791f8b9b-9593-46ce-9852-b1801d88a5d1",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LyricsCandidatesResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Track ID not found in database",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The track is verified and can't be edited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "More than 5 requests in a minute; Retry-After-medium gives the seconds to wait",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "No source answered in time",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "List every source's lyrics for a track",
+        "tags": [
+          "Tracks"
+        ]
+      }
+    },
+    "/tracks/{id}/lyrics-candidates": {
+      "get": {
+        "description": "Asks every word-synced and line-synced lyrics source for this track at once, using only its stored details and platform IDs, and returns all the lyrics found, best rated first. Meant for choosing between sources in the editor: nothing is saved and no platform ID changes. Lyrics timed for a longer version of the song are left out. Limited to 5 requests per minute per IP, separately from other endpoints; results are cached for 5 minutes.",
+        "operationId": "TracksController_listLyricsCandidates[1]",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Track internal database UUID v4",
+            "schema": {
+              "example": "791f8b9b-9593-46ce-9852-b1801d88a5d1",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LyricsCandidatesResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Track ID not found in database",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The track is verified and can't be edited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "More than 5 requests in a minute; Retry-After-medium gives the seconds to wait",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "No source answered in time",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "List every source's lyrics for a track",
+        "tags": [
+          "Tracks"
+        ]
+      }
+    },
     "/api/tracks/{id}/verify": {
       "post": {
         "description": "Flags a track's metadata and lyrics as confirmed by a human (10 RPM/IP). When Cloudflare Turnstile is configured, every call must carry a fresh single-use token.",
@@ -4257,6 +4405,85 @@
           "results"
         ]
       },
+      "LyricsCandidateDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "netease-yrc",
+            "description": "The source's name, unique in the list"
+          },
+          "provider": {
+            "type": "string",
+            "example": "netease",
+            "description": "Provider the lyrics come from"
+          },
+          "lyricsType": {
+            "type": "string",
+            "enum": [
+              "word",
+              "line"
+            ],
+            "example": "word"
+          },
+          "score": {
+            "type": "number",
+            "example": 72,
+            "description": "1 to 100, from the timing precision, vocal roles, coverage and source. It does not measure how well the times fit the recording."
+          },
+          "isComplete": {
+            "type": "boolean",
+            "example": true,
+            "description": "False when the lyrics stop well before the song does"
+          },
+          "lineCount": {
+            "type": "number",
+            "example": 48
+          },
+          "hasTranslation": {
+            "type": "boolean",
+            "example": true
+          },
+          "hasRomaji": {
+            "type": "boolean",
+            "example": false
+          },
+          "lyrics": {
+            "type": "array",
+            "description": "The lyrics in the compact JSON format",
+            "items": {
+              "type": "array",
+              "items": {}
+            }
+          }
+        },
+        "required": [
+          "id",
+          "provider",
+          "lyricsType",
+          "score",
+          "isComplete",
+          "lineCount",
+          "hasTranslation",
+          "hasRomaji",
+          "lyrics"
+        ]
+      },
+      "LyricsCandidatesResponseDto": {
+        "type": "object",
+        "properties": {
+          "candidates": {
+            "description": "Best rated first",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LyricsCandidateDto"
+            }
+          }
+        },
+        "required": [
+          "candidates"
+        ]
+      },
       "VerifyTrackDto": {
         "type": "object",
         "properties": {
@@ -4323,7 +4550,7 @@
           },
           "lyrics": {
             "type": "array",
-            "description": "The full edited lyrics in the compact JSON format (the same shape `format=json` returns). Omit to leave the lyrics unchanged.",
+            "description": "The full edited lyrics in the compact JSON format (the same shape `format=json` returns). Omit to leave the lyrics unchanged. A track without synced lyrics can be given some.",
             "items": {
               "type": "array",
               "items": {}
