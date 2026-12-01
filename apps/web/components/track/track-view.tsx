@@ -1,11 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   ArrowLeft,
   BadgeCheck,
   CircleCheck,
+  Ellipsis,
   ExternalLink,
   FileDown,
   Music2,
@@ -38,8 +39,8 @@ interface TrackViewProps {
 const glassButton =
   "inline-flex items-center justify-center gap-2 rounded-full bg-white/10 text-sm font-medium text-white/85 ring-1 ring-white/15 backdrop-blur-xl transition-colors hover:bg-white/20 hover:text-white cursor-pointer disabled:cursor-not-allowed disabled:opacity-50";
 
-function PlatformLinks({ track }: { track: SanitizedTrack<TrackRecord> }) {
-  const links = [
+function platformLinks(track: SanitizedTrack<TrackRecord>) {
+  return [
     track.spotifyId && {
       label: "Spotify",
       href: `https://open.spotify.com/track/${track.spotifyId}`,
@@ -57,7 +58,10 @@ function PlatformLinks({ track }: { track: SanitizedTrack<TrackRecord> }) {
       href: `https://music.youtube.com/watch?v=${track.youtubeId}`,
     },
   ].filter(Boolean) as { label: string; href: string }[];
+}
 
+function PlatformLinks({ track }: { track: SanitizedTrack<TrackRecord> }) {
+  const links = platformLinks(track);
   if (links.length === 0) return null;
 
   return (
@@ -76,6 +80,136 @@ function PlatformLinks({ track }: { track: SanitizedTrack<TrackRecord> }) {
           <ExternalLink className="size-3" />
         </motion.a>
       ))}
+    </div>
+  );
+}
+
+const menuItem =
+  "flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-white/90 transition-colors hover:bg-white/10 focus-visible:bg-white/10 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50";
+
+/** Phones: what doesn't fit next to the title, behind one button */
+function MoreMenu({
+  track,
+  onMarkCorrect,
+  isMarkingCorrect,
+  onEdit,
+}: {
+  track: SanitizedTrack<TrackRecord>;
+  onMarkCorrect?: () => void;
+  isMarkingCorrect: boolean;
+  onEdit?: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const buttonRef = useRef<HTMLButtonElement | null>(null);
+  const links = platformLinks(track);
+  // Verified tracks are locked, so they can't be edited either
+  const canMark = Boolean(onMarkCorrect) && !track.isVerified;
+  const canEdit = Boolean(onEdit) && !track.isVerified;
+
+  useEffect(() => {
+    if (!open) return;
+    const close = () => setOpen(false);
+    const onPointerDown = (event: PointerEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) close();
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      close();
+      buttonRef.current?.focus();
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    // A press inside the YouTube player only shows up as the page losing focus
+    window.addEventListener("blur", close);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("blur", close);
+    };
+  }, [open]);
+
+  if (!canMark && !canEdit && links.length === 0) return null;
+
+  return (
+    <div ref={rootRef} className="relative">
+      {/* Takes the tap that closes the menu, which would otherwise seek to the
+          lyric line under it */}
+      {open && <div className="fixed inset-0" onClick={() => setOpen(false)} />}
+      <motion.button
+        ref={buttonRef}
+        type="button"
+        onClick={() => setOpen((prev) => !prev)}
+        whileTap={press}
+        transition={spring.snappy}
+        aria-label="More"
+        aria-expanded={open}
+        className={`${glassButton} size-10`}
+      >
+        {isMarkingCorrect ? (
+          <CircleCheck className="size-4 animate-pulse" />
+        ) : (
+          <Ellipsis className="size-4" />
+        )}
+      </motion.button>
+
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            initial={{ opacity: 0, scale: 0.94 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.96 }}
+            transition={spring.snappy}
+            // Opens over the lyrics, never over the YouTube player
+            className="absolute top-full right-0 mt-2 max-h-[calc(100svh-21.5rem)] w-56 origin-top-right overflow-y-auto rounded-2xl phone-wide:max-h-none bg-neutral-900/90 p-1.5 shadow-2xl shadow-black/50 ring-1 ring-white/15 backdrop-blur-2xl phone-wide:top-auto phone-wide:right-auto phone-wide:bottom-0 phone-wide:left-full phone-wide:mt-0 phone-wide:ml-3 phone-wide:origin-bottom-left"
+          >
+            {canMark && (
+              <button
+                type="button"
+                disabled={isMarkingCorrect}
+                onClick={() => {
+                  setOpen(false);
+                  onMarkCorrect?.();
+                }}
+                className={menuItem}
+              >
+                <CircleCheck className="size-4 text-white/60" />
+                {isMarkingCorrect ? "Verifying…" : "Mark as correct"}
+              </button>
+            )}
+            {canEdit && (
+              <button
+                type="button"
+                disabled={isMarkingCorrect}
+                onClick={() => {
+                  setOpen(false);
+                  onEdit?.();
+                }}
+                className={menuItem}
+              >
+                <PencilLine className="size-4 text-white/60" />
+                Edit lyrics
+              </button>
+            )}
+            {(canMark || canEdit) && links.length > 0 && (
+              <div className="mx-3 my-1 h-px bg-white/10" />
+            )}
+            {links.map((link) => (
+              <a
+                key={link.label}
+                href={link.href}
+                target="_blank"
+                rel="noreferrer"
+                onClick={() => setOpen(false)}
+                className={menuItem}
+              >
+                <ExternalLink className="size-4 text-white/60" />
+                {link.label}
+              </a>
+            ))}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
@@ -195,10 +329,6 @@ export function TrackView({
   const [sheetOpen, setSheetOpen] = useState(false);
   const closeSheet = useCallback(() => setSheetOpen(false), []);
 
-  // Next to the video on phones, where only their icons fit
-  const actionLabel = showVideo ? "max-sm:sr-only" : undefined;
-  const actionSize = showVideo ? "max-sm:size-8 max-sm:p-0" : "";
-
   const artwork = resolveTrackArtwork(track.artwork, 1000);
   const videoCover = artwork.videoCover;
   // The cover and the video poster share one URL (400px is the cover's
@@ -228,27 +358,16 @@ export function TrackView({
       />
 
       {/* Fixed to one screen: details take what they need, lyrics fill the rest */}
-      <div
-        className={`relative z-10 mx-auto grid h-full w-full max-w-6xl grid-rows-[auto_minmax(0,1fr)] gap-6 px-5 pt-24 pb-6 lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)] lg:grid-rows-1 lg:gap-14 lg:pb-8 ${
-          showVideo ? "max-sm:gap-4 max-sm:pt-20 max-sm:pb-3" : ""
-        }`}
-      >
+      <div className="relative z-10 mx-auto grid h-full w-full max-w-6xl grid-rows-[auto_minmax(0,1fr)] gap-6 px-5 pt-24 pb-6 lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)] lg:grid-rows-1 lg:gap-14 lg:pb-8 phone:gap-2 phone:pt-16 phone:pb-3 phone-wide:grid-cols-[280px_minmax(0,1fr)] phone-wide:grid-rows-1 phone-wide:gap-6">
         {/* Left: artwork and details */}
         <motion.aside
           variants={stagger(0.06, 0.1)}
           initial="hidden"
           animate="show"
-          // On phones the title and the buttons go beside the video, or below
-          // it where the screen is too narrow (under 360px)
-          className={`flex flex-col gap-5 lg:justify-center ${
-            showVideo
-              ? `max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:items-center max-sm:gap-3 min-[22.5rem]:max-sm:grid-cols-[auto_minmax(0,1fr)] min-[22.5rem]:max-sm:items-start ${
-                  onBack
-                    ? "min-[22.5rem]:max-sm:grid-rows-[auto_auto_1fr]"
-                    : "min-[22.5rem]:max-sm:grid-rows-[auto_1fr]"
-                }`
-              : ""
-          }`}
+          // Phones: the cover centred, with the title and the buttons in a row
+          // under it. It is the same with and without audio, so turning it on
+          // doesn't move anything. Above the lyrics, which the menu opens over.
+          className="flex flex-col gap-5 lg:justify-center phone:relative phone:z-30 phone:grid phone:grid-cols-[minmax(0,1fr)_auto] phone:content-start phone:items-center phone:gap-x-3 phone:gap-y-4 phone-wide:content-center"
         >
           {onBack && (
             <motion.button
@@ -256,20 +375,16 @@ export function TrackView({
               type="button"
               onClick={onBack}
               whileTap={press}
-              className={`${glassButton} w-fit px-3.5 py-1.5 text-xs ${
-                showVideo ? "max-sm:col-span-2" : ""
-              }`}
+              title="Search another song"
+              // Phones: in the free space left of the cover
+              className={`${glassButton} w-fit px-3.5 py-1.5 text-xs phone:absolute phone:top-0 phone:left-0 phone:size-9 phone:p-0`}
             >
-              <ArrowLeft className="size-3.5" />
-              Search another song
+              <ArrowLeft className="size-3.5 phone:size-4" />
+              <span className="phone:sr-only">Search another song</span>
             </motion.button>
           )}
 
-          <div
-            className={`flex items-center gap-4 lg:flex-col lg:items-stretch lg:gap-6 ${
-              showVideo ? "max-sm:contents" : ""
-            }`}
-          >
+          <div className="flex items-center gap-4 lg:flex-col lg:items-stretch lg:gap-6 phone:contents">
             {/* Apple Music-style: the cover recedes when playback pauses. The
                 YouTube player doesn't, and needs at least 200px each way. */}
             <motion.div
@@ -281,9 +396,9 @@ export function TrackView({
                 y: 0,
               }}
               transition={{ ...spring.soft, opacity: { duration: 0.6 } }}
-              className={`relative shrink-0 overflow-hidden rounded-xl bg-white/10 shadow-2xl shadow-black/40 ring-1 ring-white/10 lg:rounded-2xl ${
+              className={`relative shrink-0 overflow-hidden rounded-xl bg-white/10 shadow-2xl shadow-black/40 ring-1 ring-white/10 lg:rounded-2xl phone:col-span-2 phone:size-[clamp(200px,27svh,260px)] phone:justify-self-center phone:rounded-2xl ${
                 showVideo
-                  ? "size-[200px] max-sm:col-span-2 max-sm:h-[200px] max-sm:w-full min-[22.5rem]:max-sm:col-span-1 min-[22.5rem]:max-sm:row-span-2 min-[22.5rem]:max-sm:w-[200px] min-[23.4375rem]:max-sm:size-52 lg:size-[clamp(225px,calc(100svh-21rem),400px)]"
+                  ? "size-[200px] lg:size-[clamp(225px,calc(100svh-21rem),400px)]"
                   : "aspect-square w-24 sm:w-32 lg:w-full"
               }`}
             >
@@ -297,40 +412,59 @@ export function TrackView({
 
             <motion.div variants={rise} className="flex min-w-0 flex-col gap-1">
               <h1
-                className={`font-bold leading-tight tracking-tight text-balance sm:text-3xl ${
-                  showVideo
-                    ? "line-clamp-2 text-lg wrap-anywhere min-[22.5rem]:max-sm:line-clamp-4"
-                    : "line-clamp-2 text-2xl"
+                className={`line-clamp-2 font-bold leading-tight tracking-tight text-balance wrap-anywhere sm:text-3xl phone:text-xl ${
+                  showVideo ? "text-lg" : "text-2xl"
                 }`}
                 title={track.title}
               >
                 {track.title}
               </h1>
-              <p
-                className={`font-medium text-white/75 sm:text-lg ${
-                  showVideo
-                    ? "line-clamp-2 text-sm sm:line-clamp-1"
-                    : "truncate text-base"
-                }`}
-              >
-                {artistLine}
-              </p>
+              <div className="flex min-w-0 items-center gap-1.5">
+                {/* Here rather than after the title, which can be cut off */}
+                {onMarkCorrect && track.isVerified && (
+                  <BadgeCheck
+                    role="img"
+                    aria-label="Verified"
+                    className="hidden size-4 shrink-0 text-emerald-300 phone:block"
+                  />
+                )}
+                <p className="truncate text-base font-medium text-white/75 sm:text-lg phone:text-sm">
+                  {artistLine}
+                </p>
+              </div>
             </motion.div>
           </div>
 
-          {/* Makes room for the lyrics under the video on phones */}
-          <motion.div
-            variants={rise}
-            className={showVideo ? "max-sm:hidden" : undefined}
-          >
+          <motion.div variants={rise} className="phone:hidden">
             <PlatformLinks track={track} />
           </motion.div>
 
           <motion.div
             variants={rise}
-            className={`flex flex-wrap items-center gap-2 ${
-              showVideo ? "max-sm:gap-1" : ""
-            }`}
+            className="hidden items-center gap-2 phone:flex"
+          >
+            <motion.button
+              type="button"
+              onClick={() => setSheetOpen(true)}
+              whileTap={press}
+              transition={spring.snappy}
+              aria-label="Get lyrics"
+              title="Get lyrics"
+              className="inline-flex size-10 items-center justify-center rounded-full bg-white text-black shadow-lg shadow-black/20 transition-colors hover:bg-white/90 cursor-pointer"
+            >
+              <FileDown className="size-4" />
+            </motion.button>
+            <MoreMenu
+              track={track}
+              onMarkCorrect={onMarkCorrect}
+              isMarkingCorrect={isMarkingCorrect}
+              onEdit={onEdit}
+            />
+          </motion.div>
+
+          <motion.div
+            variants={rise}
+            className="flex flex-wrap items-center gap-2 phone:hidden"
           >
             <motion.button
               type="button"
@@ -339,20 +473,20 @@ export function TrackView({
               whileTap={press}
               transition={spring.snappy}
               title="Get lyrics"
-              className={`inline-flex items-center justify-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-semibold text-black shadow-lg shadow-black/20 transition-colors hover:bg-white/90 cursor-pointer ${actionSize}`}
+              className="inline-flex items-center justify-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-semibold text-black shadow-lg shadow-black/20 transition-colors hover:bg-white/90 cursor-pointer"
             >
               <FileDown className="size-4" />
-              <span className={actionLabel}>Get lyrics</span>
+              Get lyrics
             </motion.button>
 
             {onMarkCorrect &&
               (track.isVerified ? (
                 <span
                   title="This track has been confirmed correct"
-                  className={`inline-flex items-center justify-center gap-1.5 rounded-full bg-emerald-400/15 px-3 py-2 text-sm font-medium text-emerald-300 ring-1 ring-emerald-300/25 backdrop-blur-xl ${actionSize}`}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-full bg-emerald-400/15 px-3 py-2 text-sm font-medium text-emerald-300 ring-1 ring-emerald-300/25 backdrop-blur-xl"
                 >
                   <BadgeCheck className="size-4" />
-                  <span className={actionLabel}>Verified</span>
+                  Verified
                 </span>
               ) : (
                 <motion.button
@@ -362,14 +496,12 @@ export function TrackView({
                   whileTap={press}
                   transition={spring.snappy}
                   title="Confirm this track's metadata and lyrics are correct"
-                  className={`${glassButton} px-3.5 py-2 ${actionSize}`}
+                  className={`${glassButton} px-3.5 py-2`}
                 >
                   <CircleCheck
                     className={`size-4 ${isMarkingCorrect ? "animate-pulse" : ""}`}
                   />
-                  <span className={actionLabel}>
-                    {isMarkingCorrect ? "Verifying…" : "Mark as correct"}
-                  </span>
+                  {isMarkingCorrect ? "Verifying…" : "Mark as correct"}
                 </motion.button>
               ))}
 
@@ -383,7 +515,7 @@ export function TrackView({
                 transition={spring.snappy}
                 aria-label="Edit lyrics"
                 title="Edit or refetch lyrics, or fix platform IDs"
-                className={`${glassButton} size-9 ${actionSize}`}
+                className={`${glassButton} size-9`}
               >
                 <PencilLine className="size-4" />
               </motion.button>

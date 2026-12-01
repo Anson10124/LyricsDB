@@ -6,6 +6,10 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* Phones: upright, and on their side (wide, but too short for the usual layout) */
+@custom-variant phone (@media (width < 40rem) or ((width < 64rem) and (height < 31.25rem)));
+@custom-variant phone-wide (@media (width >= 40rem) and (width < 64rem) and (height < 31.25rem));
+
 @theme {
   --font-sans: var(--font-outfit), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;

@@ -260,7 +260,7 @@ export function YouTubePlayer(props: YouTubePlayerProps) {
       role="region"
       aria-label={`${title} on YouTube`}
       // Rounded like the cover, which shows through until the player has loaded
-      className={`fixed overflow-hidden rounded-xl bg-black lg:rounded-2xl ${elevated ? "z-[55]" : "z-30"} ${
+      className={`fixed overflow-hidden rounded-xl bg-black lg:rounded-2xl phone:rounded-2xl ${elevated ? "z-[55]" : "z-30"} ${
         ready ? "" : "invisible"
       }`}
     >
