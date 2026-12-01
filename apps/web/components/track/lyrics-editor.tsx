@@ -4,14 +4,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
 import { DragDropContext, type DropResult } from "@hello-pangea/dnd";
-import { Loader2, Redo2, Undo2, X } from "lucide-react";
+import { Loader2, Redo2, RefreshCw, Undo2, X } from "lucide-react";
 import { toast } from "sonner";
 import type {
+  LyricsCandidate,
   SanitizedTrack,
   SyncedLyricsPayload,
   TrackRecord,
 } from "@repo/types";
 import {
+  editedLyricsType,
   fromEditableLines,
   lineStart,
   moveAnnotation,
@@ -24,6 +26,8 @@ import {
 } from "@repo/lyrics/editor";
 import {
   editTrack,
+  fetchLyricsCandidates,
+  LyricsCandidatesError,
   PlatformSearchError,
   searchPlatformId,
   TrackEditError,
@@ -39,9 +43,14 @@ import {
 } from "@/components/track/lyrics-editor/id-fields";
 import { IdRow } from "@/components/track/lyrics-editor/id-row";
 import { LineRow } from "@/components/track/lyrics-editor/line-row";
+import {
+  LyricsSourcePicker,
+  type LyricsCandidatesState,
+} from "@/components/track/lyrics-editor/lyrics-source-picker";
 import { rowStripes } from "@/components/track/lyrics-editor/row-layout";
 import { SongReference } from "@/components/track/lyrics-editor/song-reference";
 import { useEditorHistory } from "@/components/track/lyrics-editor/use-editor-history";
+import { providerLabel } from "@/components/stats/stats-format";
 import { LyricsPreview } from "@/components/track/lyrics-preview";
 import {
   PlatformMatchPanel,
@@ -95,6 +104,7 @@ export function LyricsEditor({
     undo,
     redo,
     breakMerge,
+    replaceLyrics,
     resetHistory,
   } = useEditorHistory(lyrics);
   const [offsetDraft, setOffsetDraft] = useState("0");
@@ -106,6 +116,11 @@ export function LyricsEditor({
   >({});
   const [openSearch, setOpenSearch] = useState<TrackIdField | null>(null);
   const searchRequests = useRef(new Map<TrackIdField, AbortController>());
+  // Every source's lyrics, kept while the editor is open so the list can be
+  // reopened without fetching again
+  const [candidates, setCandidates] = useState<LyricsCandidatesState | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const candidatesRequest = useRef<AbortController | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<{ message: string; trackId?: string } | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -115,7 +130,7 @@ export function LyricsEditor({
   // Reset to the track's current state every time the editor opens
   useEffect(() => {
     if (!open) return;
-    setTab(lyrics ? "lyrics" : "ids");
+    setTab("lyrics");
     resetHistory(lyrics);
     setOffsetDraft("0");
     setIds(initialIds(track));
@@ -126,14 +141,63 @@ export function LyricsEditor({
     searchRequests.current.clear();
     setSearches({});
     setOpenSearch(null);
+    candidatesRequest.current?.abort();
+    setCandidates(null);
+    setPickerOpen(false);
   }, [open, lyrics, track, resetHistory]);
+
+  // Nothing needs to keep loading once the editor is closed
+  useEffect(() => {
+    if (!open) candidatesRequest.current?.abort();
+  }, [open]);
 
   useEffect(() => {
     const requests = searchRequests.current;
     return () => {
       for (const request of requests.values()) request.abort();
+      candidatesRequest.current?.abort();
     };
   }, []);
+
+  const fetchCandidates = useCallback(() => {
+    candidatesRequest.current?.abort();
+    const request = new AbortController();
+    candidatesRequest.current = request;
+    setCandidates({ status: "loading" });
+
+    fetchLyricsCandidates(track.id, request.signal)
+      .then((result) => {
+        if (request.signal.aborted) return;
+        setCandidates({ status: "done", candidates: result.candidates });
+      })
+      .catch((err: unknown) => {
+        if (request.signal.aborted) return;
+        const status = err instanceof LyricsCandidatesError ? err.status : 0;
+        setCandidates({
+          status: "error",
+          message:
+            err instanceof Error && status
+              ? err.message
+              : "Couldn't fetch the lyrics. Check your connection and try again.",
+          // A missing or verified track won't change on retry
+          canRetry: status !== 404 && status !== 409,
+        });
+      });
+  }, [track.id]);
+
+  // Opens the list of every source's lyrics, fetching it unless it is already here
+  const openPicker = () => {
+    setPickerOpen(true);
+    if (!candidates || candidates.status === "error") fetchCandidates();
+  };
+
+  const pickCandidate = (candidate: LyricsCandidate) => {
+    replaceLyrics(candidate.lyrics);
+    setPickerOpen(false);
+    toast.success(`Loaded the lyrics from ${providerLabel(candidate.provider)}.`, {
+      description: "Nothing is saved yet. Press Save to keep them, or undo.",
+    });
+  };
 
   // Opens a platform's results, searching unless they are already here (or
   // `again` asks for a retry)
@@ -180,14 +244,14 @@ export function LyricsEditor({
   );
 
   const original = useMemo(
-    () => (lyrics ? JSON.stringify(fromEditableLines(toEditableLines(lyrics))) : ""),
+    () => JSON.stringify(fromEditableLines(toEditableLines(lyrics ?? []))),
     [lyrics],
   );
   const editedPayload = useMemo(
     () => fromEditableLines(shiftLines(rows.map((r) => r.line), offset)),
     [rows, offset],
   );
-  const lyricsChanged = Boolean(lyrics) && JSON.stringify(editedPayload) !== original;
+  const lyricsChanged = JSON.stringify(editedPayload) !== original;
   const idChanges = useMemo(() => {
     const changes: Partial<Record<TrackIdField, string | null>> = {};
     for (const { field } of ID_FIELDS) {
@@ -209,6 +273,10 @@ export function LyricsEditor({
     onClose();
   }, [dirty, onClose, saving]);
 
+  const showPicker = tab === "lyrics" && pickerOpen && candidates !== null;
+  // Whether the tab shown works on the editor's lines
+  const editing = tab !== "ids" && !showPicker;
+
   // Undo can change the offset, so the box follows it
   useEffect(() => setOffsetDraft(String(offset)), [offset]);
 
@@ -218,12 +286,13 @@ export function LyricsEditor({
       // Escape also cancels a keyboard drag; don't close the editor then
       if (e.key === "Escape" && !dragging) {
         // An open results panel closes first
-        if (openSearch) setOpenSearch(null);
+        if (tab === "ids" && openSearch) setOpenSearch(null);
+        else if (tab === "lyrics" && pickerOpen) setPickerOpen(false);
         else requestClose();
         return;
       }
       if (!(e.ctrlKey || e.metaKey) || e.altKey || e.isComposing) return;
-      if (dragging || saving || tab === "ids" || isTextField(e.target)) return;
+      if (dragging || saving || !editing || isTextField(e.target)) return;
       const key = e.key.toLowerCase();
       if (key === "z") {
         e.preventDefault();
@@ -236,7 +305,7 @@ export function LyricsEditor({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, requestClose, dragging, saving, tab, undo, redo, openSearch]);
+  }, [open, requestClose, dragging, saving, tab, editing, undo, redo, openSearch, pickerOpen]);
 
   // ----- Row edits (stable callbacks so unchanged rows don't re-render) -----
 
@@ -276,7 +345,8 @@ export function LyricsEditor({
       }),
     [setRows],
   );
-  const lineSynced = track.lyricsType === "line";
+  const lineSynced =
+    editedLyricsType(editedPayload, lyrics, track.lyricsType) === "line";
   const onText = useCallback(
     (index: number, text: string) =>
       updateLine(index, (l) => setLineText(l, text, { lineSynced })),
@@ -330,7 +400,7 @@ export function LyricsEditor({
 
   const handleSave = async () => {
     if (!dirty || saving) return;
-    if (rows.length === 0) {
+    if (lyricsChanged && rows.length === 0) {
       toast.error("Lyrics can't be empty. Keep at least one line.");
       return;
     }
@@ -399,7 +469,7 @@ export function LyricsEditor({
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-2">
-                {tab !== "ids" &&
+                {editing &&
                   (
                     [
                       ["Undo", "Ctrl+Z", Undo2, undo, canUndo],
@@ -454,8 +524,8 @@ export function LyricsEditor({
               >
                 {(
                   [
-                    ["lyrics", "Lyrics", !lyrics],
-                    ["preview", "Preview", !lyrics],
+                    ["lyrics", "Lyrics", false],
+                    ["preview", "Preview", !lyrics && rows.length === 0],
                     ["ids", "Platform IDs", false],
                   ] as const
                 ).map(([key, label, disabled]) => (
@@ -481,7 +551,7 @@ export function LyricsEditor({
                 ))}
               </div>
 
-              {tab !== "ids" && (
+              {editing && rows.length > 0 && (
                 <label className="flex items-center gap-2 text-sm">
                   <span className="font-semibold">Offset</span>
                   <input
@@ -501,7 +571,21 @@ export function LyricsEditor({
                 </label>
               )}
 
-              {tab === "lyrics" && showRomaji && (
+              {tab === "lyrics" && !showPicker && (
+                <motion.button
+                  type="button"
+                  whileTap={press}
+                  transition={spring.snappy}
+                  onClick={openPicker}
+                  title="Fetch this song's lyrics from every source and choose between them"
+                  className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-white/10 px-3.5 py-2 text-sm font-medium text-white/80 transition-colors hover:bg-white/20 hover:text-white sm:ml-auto"
+                >
+                  <RefreshCw className="size-4" />
+                  Refetch
+                </motion.button>
+              )}
+
+              {tab === "lyrics" && !showPicker && showRomaji && (
                 <div
                   role="radiogroup"
                   aria-label="Column to show"
@@ -555,6 +639,22 @@ export function LyricsEditor({
                 ) : (
                   <LyricsPreview lyrics={editedPayload} durationMs={track.durationMs} />
                 )}
+              </div>
+            ) : showPicker ? (
+              <LyricsSourcePicker
+                track={track}
+                state={candidates}
+                current={editedPayload}
+                onUse={pickCandidate}
+                onRefetch={fetchCandidates}
+                onClose={() => setPickerOpen(false)}
+              />
+            ) : tab === "lyrics" && !lyrics && rows.length === 0 ? (
+              <div className="flex flex-1 flex-col items-center justify-center gap-4 border-t border-white/10 px-4 pb-16 text-center">
+                <p className="max-w-md text-sm text-white/60">
+                  This track has no synced lyrics yet. Refetch to look for them in
+                  every source.
+                </p>
               </div>
             ) : tab === "lyrics" ? (
               <div className="flex min-h-0 flex-1 flex-col">
