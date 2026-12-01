@@ -158,7 +158,6 @@ export default function TrackPage({ params }: TrackPageProps) {
               onMarkCorrect={handleMarkCorrect}
               isMarkingCorrect={markingCorrect}
               onEdit={() => setEditorOpen(true)}
-              covered={editorOpen}
             />
           </motion.div>
         )}

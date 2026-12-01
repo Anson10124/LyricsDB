@@ -32,8 +32,6 @@ interface TrackViewProps {
   onMarkCorrect?: () => void;
   isMarkingCorrect?: boolean;
   onEdit?: () => void;
-  // Something outside this view, such as the editor, is on top of it
-  covered?: boolean;
 }
 
 const glassButton =
@@ -320,7 +318,6 @@ export function TrackView({
   onMarkCorrect,
   isMarkingCorrect = false,
   onEdit,
-  covered = false,
 }: TrackViewProps) {
   const [playing, setPlaying] = useState(true);
   const [coverBox, setCoverBox] = useState<HTMLElement | null>(null);
@@ -538,7 +535,6 @@ export function TrackView({
               onPlayingChange={setPlaying}
               videoAnchor={coverBox}
               onVideoChange={setShowVideo}
-              videoCovered={sheetOpen || covered}
             />
           ) : plainText ? (
             <PlainLyrics text={plainText} />

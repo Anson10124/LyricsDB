@@ -75,9 +75,6 @@ interface AmllPlayerProps {
   // The cover art, which the YouTube player replaces while audio is on
   videoAnchor?: Element | null;
   onVideoChange?: (shown: boolean) => void;
-  // Pauses the YouTube player because something covers it, which YouTube
-  // doesn't allow while it plays
-  videoCovered?: boolean;
   // Previous/next song in fullscreen move to neighbouring track pages (default on)
   allowTrackNavigation?: boolean;
   // Replaces play/pause and the seek bar, for pages where the position only
@@ -196,7 +193,6 @@ export function AmllPlayer({
   allowPreview = true,
   videoAnchor = null,
   onVideoChange,
-  videoCovered = false,
   allowTrackNavigation = true,
   controls,
 }: AmllPlayerProps) {
@@ -499,10 +495,6 @@ export function AmllPlayer({
     if (isPlaying) youtubeRef.current?.play();
     else youtubeRef.current?.pause();
   }, [isPlaying, videoIsClock]);
-
-  useEffect(() => {
-    if (showVideo && videoCovered) setIsPlaying(false);
-  }, [showVideo, videoCovered]);
 
   useEffect(() => {
     onVideoChange?.(showVideo);
