@@ -2,6 +2,7 @@ import type {
   AudioMatchMode,
   AudioMatchResponse,
   LibraryStats,
+  LyricsCandidatesResponse,
   PlatformSearchResponse,
   SanitizedTrack,
   SearchablePlatform,
@@ -292,6 +293,49 @@ export async function searchPlatformId(
     );
   }
   return (await res.json()) as PlatformSearchResponse;
+}
+
+// A lyrics refetch that didn't return a list (rate limit, sources down, ...)
+export class LyricsCandidatesError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+    this.name = "LyricsCandidatesError";
+  }
+}
+
+/**
+ * Fetches this track's lyrics from every source, best rated first. Nothing is
+ * saved and no platform ID changes.
+ */
+export async function fetchLyricsCandidates(
+  trackId: string,
+  signal?: AbortSignal,
+): Promise<LyricsCandidatesResponse> {
+  const apiBase = getApiBaseUrl();
+  const res = await fetch(
+    `${apiBase}/api/tracks/${encodeURIComponent(trackId)}/lyrics-candidates`,
+    { signal },
+  );
+  if (!res.ok) {
+    if (res.status === 429) {
+      const wait = Number(res.headers.get("Retry-After-medium"));
+      throw new LyricsCandidatesError(
+        Number.isFinite(wait) && wait > 0
+          ? `Too many refetches. Try again in ${Math.ceil(wait)}s.`
+          : "Too many refetches. Please wait a moment.",
+        429,
+      );
+    }
+    const body = (await res.json().catch(() => null)) as { message?: string } | null;
+    throw new LyricsCandidatesError(
+      body?.message || "Couldn't fetch the lyrics. Please try again.",
+      res.status,
+    );
+  }
+  return (await res.json()) as LyricsCandidatesResponse;
 }
 
 export type MatchErrorKind = "no-match" | "rate-limited" | "busy" | "failed";
