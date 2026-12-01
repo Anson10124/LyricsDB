@@ -130,13 +130,22 @@ function formatTime(ms: number) {
 }
 
 // The floating glass bar at the bottom of the lyrics
-export function PlayerBar({ children }: { children: React.ReactNode }) {
+export function PlayerBar({
+  wide = false,
+  children,
+}: {
+  // Spans the lyrics on phones
+  wide?: boolean;
+  children: React.ReactNode;
+}) {
   return (
     <motion.div
       initial={{ opacity: 0, y: 16, scale: 0.96 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       transition={{ ...spring.smooth, delay: 0.35 }}
-      className="absolute bottom-3 left-1/2 z-20 flex w-max max-w-[calc(100%-1rem)] -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full bg-white/10 p-1 shadow-lg shadow-black/20 ring-1 ring-white/15 backdrop-blur-2xl"
+      className={`absolute bottom-3 left-1/2 z-20 flex w-max max-w-[calc(100%-1rem)] -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full bg-white/10 p-1 shadow-lg shadow-black/20 ring-1 ring-white/15 backdrop-blur-2xl ${
+        wide ? "max-sm:w-full" : ""
+      }`}
     >
       {children}
     </motion.div>
@@ -711,7 +720,7 @@ export function AmllPlayer({
           />
         </div>
 
-        <PlayerBar>
+        <PlayerBar wide={!followOnly}>
           {controls ?? (
             <>
               <PillButton
@@ -736,10 +745,10 @@ export function AmllPlayer({
                   </motion.span>
                 </AnimatePresence>
               </PillButton>
-              <div className="flex items-center gap-2 px-2 text-[11px] font-medium tabular-nums text-white/70">
+              <div className="flex items-center gap-2 px-2 text-[11px] font-medium tabular-nums text-white/70 max-sm:min-w-0 max-sm:flex-1">
                 <span className="w-8 text-right">{formatTime(currentTime)}</span>
                 {/* Drawn bar underneath, transparent native input on top for a tall hit area */}
-                <div className="group relative flex h-6 w-24 items-center sm:w-44">
+                <div className="group relative flex h-6 items-center max-sm:min-w-0 max-sm:flex-1 sm:w-44">
                   <div className="relative h-1 w-full overflow-hidden rounded-full bg-white/20 transition-[height] group-hover:h-1.5">
                     {/* The stretch of the song the audio preview covers */}
                     {clip && (
@@ -818,9 +827,11 @@ export function AmllPlayer({
             </PillButton>
           )}
           {!followOnly && (
-            <PillButton label="Fullscreen" onClick={handleOpenFullscreen}>
-              <Maximize className="size-4" />
-            </PillButton>
+            <div className="max-sm:hidden">
+              <PillButton label="Fullscreen" onClick={handleOpenFullscreen}>
+                <Maximize className="size-4" />
+              </PillButton>
+            </div>
           )}
         </PlayerBar>
       </div>

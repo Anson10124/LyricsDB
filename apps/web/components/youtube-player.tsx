@@ -108,7 +108,9 @@ export function YouTubePlayer(props: YouTubePlayerProps) {
           height: "100%",
           playerVars: {
             playsinline: 1,
+            controls: 0,
             rel: 0,
+            fs: 0,
             origin: window.location.origin,
           },
           events: {
