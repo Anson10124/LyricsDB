@@ -637,7 +637,12 @@ export function LyricsEditor({
                     Every line was deleted. Close the editor to start over.
                   </p>
                 ) : (
-                  <LyricsPreview lyrics={editedPayload} durationMs={track.durationMs} />
+                  <LyricsPreview
+                    lyrics={editedPayload}
+                    durationMs={track.durationMs}
+                    videoId={track.youtubeId}
+                    title={track.title}
+                  />
                 )}
               </div>
             ) : showPicker ? (
