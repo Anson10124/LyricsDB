@@ -8,7 +8,7 @@ import {
   resetAppleMusicStorefront,
   type AppleMusicLyricsQuery,
 } from "../src/fetchers/apple-music.js";
-import { hasWordTiming } from "../src/engine.js";
+import { hasWordTiming } from "../src/utils/editor.js";
 import { parseTtml } from "../src/parsers/ttml.js";
 import { formatLyricsPayload } from "../src/utils/converter.js";
 

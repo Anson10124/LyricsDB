@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import type { SyncedLyricsPayload } from "@repo/types";
 import {
   editedLyricFlags,
+  editedLyricsType,
   fromEditableLines,
   lineText,
   moveAnnotation,
@@ -10,6 +11,7 @@ import {
   setLineText,
   shiftLines,
   toEditableLines,
+  trimToEnd,
   tokenizeLyricText,
   validateEditedLyrics,
   type EditableLine,
@@ -200,5 +202,34 @@ describe("validation", () => {
     assert.ok(validateEditedLyrics([["translation first", [1, 0, 100, "x"]]]));
     assert.ok(validateEditedLyrics([[[1, 0, 100, "x"], "a", "b", "c"]]));
     assert.ok(validateEditedLyrics("not a list"));
+  });
+});
+
+describe("editedLyricsType", () => {
+  const words: SyncedLyricsPayload = [
+    [[1, 0, 100, "a "], [1, 100, 100, "b "]],
+    [[1, 300, 100, "c "], [1, 400, 100, "d "]],
+  ];
+  const lines: SyncedLyricsPayload = [[[1, 0, 200, "a b "]], [[1, 300, 200, "c d "]]];
+
+  it("keeps the stored type while the timing stays the same", () => {
+    assert.equal(editedLyricsType(lines, lines, "word"), "word");
+    assert.equal(editedLyricsType(words, words, "word"), "word");
+  });
+
+  it("follows timing that changed, or was never synced", () => {
+    assert.equal(editedLyricsType(words, lines, "line"), "word");
+    assert.equal(editedLyricsType(lines, words, "word"), "line");
+    assert.equal(editedLyricsType(words, null, "plain"), "word");
+    assert.equal(editedLyricsType(lines, null, null), "line");
+  });
+});
+
+describe("trimToEnd", () => {
+  it("shortens only words held past the end, keeping annotations", () => {
+    assert.deepEqual(
+      trimToEnd([[[1, 0, 100, "a "], [1, 900, 5000, "b "], "T"]], 1000),
+      [[[1, 0, 100, "a "], [1, 900, 100, "b "], "T"]],
+    );
   });
 });

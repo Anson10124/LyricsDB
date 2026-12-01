@@ -8,7 +8,7 @@ import { parseMusixmatchRichSync } from "../parsers/musixmatch.js";
 import { parseQrc } from "../parsers/qrc.js";
 import { parseTtml } from "../parsers/ttml.js";
 import { parseYrc } from "../parsers/yrc.js";
-import { hasWordTiming } from "./candidates.js";
+import { hasWordTiming } from "../utils/editor.js";
 import {
   announceSearch,
   attempt,

@@ -1,6 +1,7 @@
 import type {
   CompactLyricLine,
   CompactLyricWord,
+  LyricsType,
   SyncedLyricsPayload,
   VocalType,
 } from "@repo/types";
@@ -288,6 +289,49 @@ export function editedLyricFlags(payload: SyncedLyricsPayload): {
     if (strings[1]) hasRomaji = true;
   }
   return { hasTranslation, hasRomaji };
+}
+
+// Whether words inside the lines have their own times (two such lines are enough)
+export function hasWordTiming(payload: SyncedLyricsPayload): boolean {
+  return payload.filter((line) => {
+    const words = line.filter((token) => Array.isArray(token));
+    return words.length > 1 && new Set(words.map((word) => word[1])).size > 1;
+  }).length >= 2;
+}
+
+/**
+ * The timing type of edited lyrics. The stored type is kept unless the timing
+ * itself changed, as when the lyrics were replaced by another source's.
+ */
+export function editedLyricsType(
+  payload: SyncedLyricsPayload,
+  previous: SyncedLyricsPayload | null,
+  previousType: LyricsType | null | undefined,
+): LyricsType {
+  const wordTimed = hasWordTiming(payload);
+  if (
+    previous &&
+    (previousType === "word" || previousType === "line") &&
+    hasWordTiming(previous) === wordTimed
+  ) {
+    return previousType;
+  }
+  return wordTimed ? "word" : "line";
+}
+
+// Shortens words held past `endMs`: providers often stretch the last word or line
+// to an arbitrary end
+export function trimToEnd(
+  payload: SyncedLyricsPayload,
+  endMs: number,
+): SyncedLyricsPayload {
+  return payload.map((line) =>
+    line.map((item): CompactLyricWord | string =>
+      Array.isArray(item) && item[1] + item[2] > endMs
+        ? [item[0], item[1], Math.max(0, endMs - item[1]), item[3]]
+        : item,
+    ),
+  );
 }
 
 // The end of the last word, in milliseconds

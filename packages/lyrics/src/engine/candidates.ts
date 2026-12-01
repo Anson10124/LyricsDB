@@ -28,13 +28,6 @@ export function compareLyricsCandidates(
   );
 }
 
-export function hasWordTiming(payload: SyncedLyricsPayload): boolean {
-  return payload.filter((line) => {
-    const words = line.filter((token) => Array.isArray(token));
-    return words.length > 1 && new Set(words.map((word) => word[1])).size > 1;
-  }).length >= 2;
-}
-
 export function evaluateLyricsCandidate(
   candidate: ResolvedLyricsResult,
   expectedDurationMs?: number,

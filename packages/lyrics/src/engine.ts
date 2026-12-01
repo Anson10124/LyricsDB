@@ -13,7 +13,6 @@ export {
   compareLyricsCandidates,
   evaluateLyricsCandidate,
   evaluateLyricsCandidates,
-  hasWordTiming,
   LYRICS_OVERRUN_MIN_MS,
   LYRICS_OVERRUN_RATIO,
   lyricsOverrunToleranceMs,
