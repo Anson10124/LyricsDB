@@ -99,6 +99,14 @@ export function useEditorHistory(lyrics: SyncedLyricsPayload | null) {
       setHistory((h) => record(h, { ...h.present, offset: next })),
     [],
   );
+  // Swaps in other lyrics as one undo step
+  const replaceLyrics = useCallback(
+    (payload: SyncedLyricsPayload) => {
+      const rows = toRows(payload);
+      setHistory((h) => record(h, { rows, offset: 0 }));
+    },
+    [toRows],
+  );
   // Starts over from these lyrics, with nothing to undo
   const resetHistory = useCallback(
     (payload: SyncedLyricsPayload | null) =>
@@ -116,6 +124,7 @@ export function useEditorHistory(lyrics: SyncedLyricsPayload | null) {
     undo,
     redo,
     breakMerge,
+    replaceLyrics,
     resetHistory,
   };
 }
