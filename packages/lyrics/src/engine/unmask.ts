@@ -25,6 +25,8 @@ export async function unmaskCandidate(
     getQQLyrics: () => Promise<QQMusicLyricsResponse | null>;
     getAmllDbLyrics?: () => Promise<AmllDbLyricsResponse | null>;
   },
+  // Pass false when LRCLIB's lyrics are already among the references
+  { askLrclib = true }: { askLrclib?: boolean } = {},
 ): Promise<ResolvedLyricsResult> {
   if (!containsMaskedTokens(candidate.lyrics)) {
     return candidate;
@@ -76,6 +78,7 @@ export async function unmaskCandidate(
 
   // If still has masked tokens and LRCLIB is available, fetch LRCLIB for clean text
   if (
+    askLrclib &&
     containsMaskedTokens(lyricsResult) &&
     context.title &&
     globalProviderLimiter.isAvailable("lrclib")

@@ -30,6 +30,15 @@ export interface ResolvedLyricsResult {
   hasRomaji?: boolean;
 }
 
+// One source's synced lyrics, listed for a person to choose from
+export interface ListedLyricsCandidate extends ResolvedLyricsResult {
+  lyrics: SyncedLyricsPayload;
+  isComplete: boolean;
+  lineCount: number;
+  // 1-100, the best rated is listed first
+  rating: number;
+}
+
 export interface CandidateEvaluation {
   candidate: ResolvedLyricsResult;
   isComplete: boolean;

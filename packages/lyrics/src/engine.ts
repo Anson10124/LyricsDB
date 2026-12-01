@@ -3,9 +3,14 @@ import { throwIfAborted } from "@repo/music-resolver";
 import { evaluateLyricsCandidates } from "./engine/candidates.js";
 import { finishLyrics, pickBestCandidate } from "./engine/finish.js";
 import { startLineSources } from "./engine/line-sources.js";
+import { listCandidates } from "./engine/list-candidates.js";
 import { startPlainSources } from "./engine/plain-sources.js";
 import { createLyricsSearch } from "./engine/search.js";
-import type { ResolvedLyricsResult, ResolveLyricsContext } from "./engine/types.js";
+import type {
+  ListedLyricsCandidate,
+  ResolvedLyricsResult,
+  ResolveLyricsContext,
+} from "./engine/types.js";
 import { startWordSources } from "./engine/word-sources.js";
 import { formatLyricsPayload } from "./utils/converter.js";
 
@@ -16,9 +21,11 @@ export {
   LYRICS_OVERRUN_MIN_MS,
   LYRICS_OVERRUN_RATIO,
   lyricsOverrunToleranceMs,
+  rateLyricsCandidate,
 } from "./engine/candidates.js";
 export type {
   CandidateEvaluation,
+  ListedLyricsCandidate,
   ResolvedLyricsResult,
   ResolveLyricsContext,
 } from "./engine/types.js";
@@ -59,6 +66,13 @@ export class LyricsEngine {
 
     throwIfAborted();
     return null;
+  }
+
+  // Every source's synced lyrics at once, best rated first, for a person to choose from
+  listCandidates(
+    context: ResolveLyricsContext,
+  ): Promise<ListedLyricsCandidate[]> {
+    return listCandidates(createLyricsSearch(context));
   }
 
   formatLyrics(

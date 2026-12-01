@@ -6,6 +6,9 @@ import type { CandidateEvaluation, ResolvedLyricsResult } from "./types.js";
 export const LYRICS_OVERRUN_RATIO = 0.05;
 export const LYRICS_OVERRUN_MIN_MS = 4000;
 
+// Taken off the score of truncated lyrics, so that complete ones come first
+const INCOMPLETE_PENALTY = 2000;
+
 export function lyricsOverrunToleranceMs(trackDurationMs: number): number {
   return Math.max(LYRICS_OVERRUN_MIN_MS, trackDurationMs * LYRICS_OVERRUN_RATIO);
 }
@@ -148,7 +151,7 @@ export function evaluateLyricsCandidate(
 
   // If candidate is incomplete/truncated, penalize heavily
   if (!isComplete) {
-    score -= 2000;
+    score -= INCOMPLETE_PENALTY;
   }
 
   return {
@@ -162,6 +165,34 @@ export function evaluateLyricsCandidate(
     coverageRatio,
     overrunsTrack,
   };
+}
+
+// What a curated or licensed source counts on top of its score, so that one number
+// can rank every candidate of a song
+const PROVIDER_PREFERENCE: Record<string, number> = {
+  Lyricify: 600,
+  "amll-db": 400,
+  amll: 400,
+  "apple-music": 200,
+};
+
+/**
+ * Rates a candidate from 1 to 100, for showing every source's lyrics in one ranked
+ * list. Complete lyrics always rate above incomplete ones, and word-by-word above
+ * comparable line-by-line ones.
+ */
+export function rateLyricsCandidate({
+  candidate,
+  isComplete,
+  score,
+}: CandidateEvaluation): number {
+  const preference = PROVIDER_PREFERENCE[candidate.provider] ?? 0;
+  const points =
+    (isComplete ? score : score + INCOMPLETE_PENALTY) +
+    // Kept small for line timing, so it doesn't outweigh word timing
+    (candidate.lyricsType === "word" ? preference : preference / 3);
+  const rating = Math.min(100, Math.max(4, points / 20));
+  return isComplete ? rating : rating / 4;
 }
 
 // Evaluates fetched candidates, dropping lyrics timed for a longer version: they
