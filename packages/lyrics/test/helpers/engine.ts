@@ -147,10 +147,19 @@ function setAccountEnv(keys: string[], enabled: boolean): () => void {
   };
 }
 
-// Resolves lyrics with every provider answered from `answers`, replacing only the
+export function runEngine(t: TestContext, run: EngineRun) {
+  return withProviders(t, run, (engine, context) => engine.resolveLyrics(context));
+}
+
+// Like runEngine, for the list of every source's lyrics
+export function runListing(t: TestContext, run: EngineRun) {
+  return withProviders(t, run, (engine, context) => engine.listCandidates(context));
+}
+
+// Runs a lookup with every provider answered from `answers`, replacing only the
 // provider limiter: no fetcher, token or network code runs. `log` has the
 // progress events and provider calls in the order they happened.
-export async function runEngine(
+async function withProviders<T>(
   t: TestContext,
   {
     context = {},
@@ -161,6 +170,7 @@ export async function runEngine(
     fetching = [],
     onCall,
   }: EngineRun,
+  lookUp: (engine: LyricsEngine, context: ResolveLyricsContext) => Promise<T>,
 ) {
   const log: string[] = [];
   const requests: string[] = [];
@@ -202,7 +212,7 @@ export async function runEngine(
   ];
 
   try {
-    const result = await new LyricsEngine().resolveLyrics({
+    const result = await lookUp(new LyricsEngine(), {
       ...FULL_CONTEXT,
       ...context,
       onProgress: (event) =>
