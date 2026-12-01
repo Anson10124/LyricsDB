@@ -163,7 +163,6 @@ test("invalid lyrics edits are refused before anything is written", async () => 
     [baseTrack(), [[[9, 0, 100, "x"]]], /invalid word/],
     // Ends long after the 3 minute song
     [baseTrack(), [[[1, 400000, 1000, "late "]]], /past the end/],
-    [baseTrack({ lyrics: "plain text lyrics" }), lyrics, /Only synced/],
   ];
   for (const [track, edited, message] of cases) {
     const db = fakeDb({ track });
@@ -173,6 +172,53 @@ test("invalid lyrics edits are refused before anything is written", async () => 
     );
     assert.equal(db.log.length, 0);
   }
+});
+
+test("a track without synced lyrics can be given some", async () => {
+  for (const current of [null, "plain text lyrics"]) {
+    const db = fakeDb({
+      track: baseTrack({ lyrics: current, lyricsType: current && "plain" }),
+    });
+    await editService(db).editTrack(TRACK_ID, { lyrics });
+    const [revision, update] = db.log;
+    assert.deepEqual(revision.values.previous.lyrics, current);
+    assert.deepEqual(update.values.lyrics, lyrics);
+    assert.equal(update.values.lyricsType, "line");
+  }
+});
+
+test("the timing type follows lyrics replaced by another source's", async () => {
+  const words = [
+    [[1, 1000, 500, "Hello "], [1, 1500, 500, "world "]],
+    [[1, 3000, 500, "Second "], [1, 3500, 500, "line "]],
+  ];
+  const lines = [[[1, 1000, 1000, "Hello world "]], [[1, 3000, 1000, "Second line "]]];
+  const cases = [
+    [lines, "line", words, "word"],
+    [words, "word", lines, "line"],
+    // Same timing, so the stored type stays whatever it was
+    [lines, "word", [lines[0]], "word"],
+  ];
+  for (const [current, lyricsType, edited, expected] of cases) {
+    const db = fakeDb({ track: baseTrack({ lyrics: current, lyricsType }) });
+    await editService(db).editTrack(TRACK_ID, { lyrics: edited });
+    assert.equal(db.log[1].values.lyricsType, expected);
+  }
+});
+
+test("stored lyrics that can't be loaded are not replaced", async () => {
+  const track = baseTrack({ lyrics: null, lyricsStoragePath: "lyrics/old.json" });
+  const db = fakeDb({ track });
+  await assert.rejects(
+    editService(db).editTrack(TRACK_ID, { lyrics }),
+    (err) => err.getStatus() === 503,
+  );
+  assert.equal(db.log.length, 0);
+
+  // Fixing an ID doesn't need them
+  const idsDb = fakeDb({ track, selects: [[], []] });
+  await editService(idsDb).editTrack(TRACK_ID, { ids: { isrc: "" } });
+  assert.ok(idsDb.log.some((entry) => entry.op === "update"));
 });
 
 test("an edit based on an older version is refused", async () => {

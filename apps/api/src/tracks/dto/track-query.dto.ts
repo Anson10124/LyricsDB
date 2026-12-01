@@ -301,7 +301,7 @@ export class EditTrackDto {
   @ApiProperty({
     required: false,
     description:
-      "The full edited lyrics in the compact JSON format (the same shape `format=json` returns). Omit to leave the lyrics unchanged.",
+      "The full edited lyrics in the compact JSON format (the same shape `format=json` returns). Omit to leave the lyrics unchanged. A track without synced lyrics can be given some.",
     type: "array",
     items: { type: "array", items: {} },
   })

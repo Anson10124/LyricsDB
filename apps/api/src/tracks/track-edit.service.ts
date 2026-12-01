@@ -23,6 +23,7 @@ import {
 } from "@repo/database";
 import {
   editedLyricFlags,
+  editedLyricsType,
   lyricsOverrunToleranceMs,
   payloadEndMs,
   validateEditedLyrics,
@@ -126,6 +127,12 @@ export class TrackEditService {
     }
 
     const currentLyrics = await this.currentLyrics(track);
+    // Without them the revision would lose the version being replaced
+    if (input.lyrics && !currentLyrics && track.lyricsStoragePath) {
+      throw new ServiceUnavailableException(
+        "Couldn't load this track's current lyrics. Try again shortly.",
+      );
+    }
     const newLyrics = this.checkLyrics(track, currentLyrics, input.lyrics);
     const idChanges = this.checkIds(track, input.ids);
     if (!newLyrics && idChanges.length === 0) {
@@ -149,7 +156,13 @@ export class TrackEditService {
 
     const update: Partial<Track> = { updatedAt: new Date() };
     if (newLyrics) {
-      Object.assign(update, await this.storeLyrics(track, newLyrics, revision?.id));
+      Object.assign(update, await this.storeLyrics(track, newLyrics, revision?.id), {
+        lyricsType: editedLyricsType(
+          newLyrics,
+          Array.isArray(currentLyrics) ? currentLyrics : null,
+          track.lyricsType,
+        ),
+      });
     }
     for (const change of idChanges) {
       (update as Record<string, string | null>)[change.field] = change.to;
@@ -229,19 +242,14 @@ export class TrackEditService {
     return null;
   }
 
-  // The edited payload, or null when the lyrics were not changed
+  // The edited payload, or null when the lyrics were not changed. Tracks without
+  // synced lyrics can be given some.
   private checkLyrics(
     track: Track,
     current: TrackRevisionSnapshot["lyrics"],
     edited: unknown,
   ): SyncedLyricsPayload | null {
     if (edited === undefined || edited === null) return null;
-    if (!Array.isArray(current)) {
-      throw new BadRequestException(
-        "Only synced lyrics can be edited for this track.",
-      );
-    }
-
     const problem = validateEditedLyrics(edited);
     if (problem) throw new BadRequestException(problem);
     const payload = edited as SyncedLyricsPayload;
