@@ -10,7 +10,6 @@ import {
   FileDown,
   Music2,
   PencilLine,
-  RefreshCw,
 } from "lucide-react";
 import type {
   SanitizedTrack,
@@ -29,8 +28,6 @@ interface TrackViewProps {
   track: SanitizedTrack<TrackRecord>;
   rawLyrics?: SyncedLyricsPayload | string | null;
   onBack?: () => void;
-  onRefresh?: () => void;
-  isRefreshing?: boolean;
   onMarkCorrect?: () => void;
   isMarkingCorrect?: boolean;
   onEdit?: () => void;
@@ -184,8 +181,6 @@ export function TrackView({
   track,
   rawLyrics,
   onBack,
-  onRefresh,
-  isRefreshing = false,
   onMarkCorrect,
   isMarkingCorrect = false,
   onEdit,
@@ -208,9 +203,6 @@ export function TrackView({
   const artistLine =
     uniqueArtists(track.artists).join(", ") || "Unknown Artist";
   const isSynced = Array.isArray(rawLyrics);
-  // Community-edited lyrics can't be replaced by a refresh (the API refuses it)
-  const isRefreshLocked =
-    track.isVerified || track.lyricsProvider === "community";
   // TTML strings have no player here; the sheet shows them as code
   const plainText =
     typeof rawLyrics === "string" && !rawLyrics.trim().startsWith("<")
@@ -309,7 +301,7 @@ export function TrackView({
                 <motion.button
                   type="button"
                   onClick={onMarkCorrect}
-                  disabled={isMarkingCorrect || isRefreshing}
+                  disabled={isMarkingCorrect}
                   whileTap={press}
                   transition={spring.snappy}
                   title="Confirm this track's metadata and lyrics are correct"
@@ -327,31 +319,14 @@ export function TrackView({
               <motion.button
                 type="button"
                 onClick={onEdit}
-                disabled={isRefreshing || isMarkingCorrect}
+                disabled={isMarkingCorrect}
                 whileTap={press}
                 transition={spring.snappy}
                 aria-label="Edit lyrics"
-                title="Edit lyrics, timing, translations or platform IDs"
+                title="Edit or refetch lyrics, or fix platform IDs"
                 className={`${glassButton} size-9`}
               >
                 <PencilLine className="size-4" />
-              </motion.button>
-            )}
-
-            {onRefresh && !isRefreshLocked && (
-              <motion.button
-                type="button"
-                onClick={onRefresh}
-                disabled={isRefreshing || isMarkingCorrect}
-                whileTap={press}
-                transition={spring.snappy}
-                aria-label="Refresh from upstream providers"
-                title="Re-fetch this track from upstream providers"
-                className={`${glassButton} size-9`}
-              >
-                <RefreshCw
-                  className={`size-4 ${isRefreshing ? "animate-spin" : ""}`}
-                />
               </motion.button>
             )}
           </motion.div>

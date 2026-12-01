@@ -48,7 +48,6 @@ export function getLyricsStreamUrl(params: {
   platform?: string;
   id?: string;
   format?: SupportedLyricFormat | string;
-  forceRefresh?: boolean;
 }): string {
   const apiBase = getApiBaseUrl();
   const queryParams = new URLSearchParams();
@@ -62,10 +61,6 @@ export function getLyricsStreamUrl(params: {
 
   if (params.format && params.format !== "json") {
     queryParams.set("format", params.format);
-  }
-
-  if (params.forceRefresh) {
-    queryParams.set("forceRefresh", "true");
   }
 
   return `${apiBase}/api/lyrics/stream?${queryParams.toString()}`;
