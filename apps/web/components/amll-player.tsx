@@ -37,6 +37,10 @@ import {
 } from "@/lib/api-client";
 import { prefetchTrackData } from "@/lib/track-data";
 import { press, spring } from "@/lib/motion";
+import {
+  YouTubePlayer,
+  type YouTubePlayerHandle,
+} from "@/components/youtube-player";
 import "@applemusic-like-lyrics/core/style.css";
 
 const LyricPlayer = dynamic(
@@ -65,8 +69,15 @@ interface AmllPlayerProps {
   // new value moves the lyrics to positionMs as measured at atPerfMs
   // (performance.now() time) and plays or pauses them
   syncTo?: PlayerSyncPoint;
-  // The NetEase audio preview button (default on)
+  // The audio button (default on). Plays the song on YouTube when the track has
+  // a YouTube ID and there is a videoAnchor, otherwise a short NetEase clip.
   allowPreview?: boolean;
+  // The cover art, which the YouTube player replaces while audio is on
+  videoAnchor?: Element | null;
+  onVideoChange?: (shown: boolean) => void;
+  // Pauses the YouTube player because something covers it, which YouTube
+  // doesn't allow while it plays
+  videoCovered?: boolean;
   // Previous/next song in fullscreen move to neighbouring track pages (default on)
   allowTrackNavigation?: boolean;
   // Replaces play/pause and the seek bar, for pages where the position only
@@ -80,6 +91,9 @@ export interface PlayerSyncPoint {
   atPerfMs: number;
   playing?: boolean;
 }
+
+// A bigger step than this in the YouTube player's position is a seek
+const VIDEO_JUMP_MS = 1000;
 
 // Volume ramps at the edges of the preview clip so it doesn't cut in or out
 const CLIP_FADE_IN_MS = 600;
@@ -95,6 +109,17 @@ function clipVolume(position: number, clip: TrackPreview) {
   const gain = Math.min(1, Math.max(0, Math.min(out, into)));
   // Squared so the fade sounds even rather than dropping off at the end
   return gain * gain;
+}
+
+// In fullscreen the YouTube player goes on AMLL's cover, or into the strip kept
+// free for it where that cover is too small
+function findFullscreenVideoAnchor(root: HTMLElement | null) {
+  if (!root) return null;
+  return (
+    root.querySelector("[data-video-strip]") ??
+    root.querySelector('[class*="_coverInner"]')?.parentElement ??
+    null
+  );
 }
 
 function formatTime(ms: number) {
@@ -160,6 +185,9 @@ export function AmllPlayer({
   onPlayingChange,
   syncTo,
   allowPreview = true,
+  videoAnchor = null,
+  onVideoChange,
+  videoCovered = false,
   allowTrackNavigation = true,
   controls,
 }: AmllPlayerProps) {
@@ -167,6 +195,7 @@ export function AmllPlayer({
   const [isPlaying, setIsPlaying] = useState(true);
   const [currentTime, setCurrentTime] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const fullscreenRef = useRef<HTMLDivElement | null>(null);
   const [isClient, setIsClient] = useState(false);
 
   const [showTranslation, setShowTranslation] = useState(false);
@@ -218,10 +247,22 @@ export function AmllPlayer({
   const isPlayingRef = useRef(isPlaying);
   isPlayingRef.current = isPlaying;
 
-  // Audio preview: nothing is downloaded until the visitor turns it on. It
-  // then stays on across track switches until turned off again.
-  const canPreview = allowPreview && Boolean(track.neteaseId);
+  // Audio: nothing is downloaded until the visitor turns it on. It then stays
+  // on across track switches until turned off again.
   const [audioOn, setAudioOn] = useState(false);
+  const youtubeId = (allowPreview && videoAnchor && track.youtubeId) || null;
+  const canPreviewNetease = allowPreview && Boolean(track.neteaseId);
+  const canPreview = Boolean(youtubeId) || canPreviewNetease;
+  // The last video that couldn't be played here, so NetEase takes over
+  const [failedVideoId, setFailedVideoId] = useState<string | null>(null);
+  const videoFailed = youtubeId !== null && youtubeId === failedVideoId;
+  const videoId = audioOn && !videoFailed ? youtubeId : null;
+  const showVideo = videoId !== null;
+  const useNetease = audioOn && !showVideo && canPreviewNetease;
+  const youtubeRef = useRef<YouTubePlayerHandle | null>(null);
+  // While the video is ready it is the clock, and the timer below rests
+  const [videoReady, setVideoReady] = useState(false);
+  const videoIsClock = showVideo && videoReady;
   // Downloaded clip, tagged with its track so a switch drops the old one
   const [preview, setPreview] = useState<
     (TrackPreview & { trackId: string }) | null
@@ -233,22 +274,28 @@ export function AmllPlayer({
     state: "loading" | "none" | "failed";
   } | null>(null);
   const [previewAttempt, setPreviewAttempt] = useState(0);
-  const clip = audioOn && preview?.trackId === track.id ? preview : null;
+  const clip = useNetease && preview?.trackId === track.id ? preview : null;
   const clipRef = useRef(clip);
   clipRef.current = clip;
   const previewState = !audioOn
     ? "off"
-    : clip
-      ? "ready"
-      : previewStatus?.trackId === track.id
-        ? previewStatus.state
-        : "loading";
+    : showVideo
+      ? videoReady
+        ? "ready"
+        : "loading"
+      : !useNetease
+        ? "failed"
+        : clip
+          ? "ready"
+          : previewStatus?.trackId === track.id
+            ? previewStatus.state
+            : "loading";
   const audioRef = useRef<HTMLAudioElement | null>(null);
   // Set when the visitor presses the button, so only that load reports back
   const announcePreviewRef = useRef(false);
 
   useEffect(() => {
-    if (!audioOn || !canPreview || previewRef.current?.trackId === track.id) {
+    if (!useNetease || previewRef.current?.trackId === track.id) {
       return;
     }
     const trackId = track.id;
@@ -291,7 +338,7 @@ export function AmllPlayer({
         announcePreviewRef.current = false;
       });
     return () => controller.abort();
-  }, [audioOn, canPreview, track.id, previewAttempt]);
+  }, [useNetease, track.id, previewAttempt]);
 
   // Free the downloaded clip once it is replaced or the player goes away
   const previewUrl = preview?.url;
@@ -361,6 +408,7 @@ export function AmllPlayer({
 
   // Main playback timer loop based on high-resolution performance.now()
   useEffect(() => {
+    if (videoIsClock) return;
     if (!isPlaying) {
       playbackStartTimeRef.current = null;
       syncAudio(currentTimeRef.current, false);
@@ -398,7 +446,7 @@ export function AmllPlayer({
     return () => {
       clearInterval(intervalId);
     };
-  }, [isPlaying, durationMs, syncAudio]);
+  }, [isPlaying, durationMs, syncAudio, videoIsClock]);
 
   // Flag a jump for one frame so AMLL drops any manual scroll and re-centres
   // on the new line instead of animating through everything in between
@@ -416,9 +464,56 @@ export function AmllPlayer({
       setIsSeeking(true);
       setCurrentTime(position);
       syncAudio(position, isPlayingRef.current);
+      youtubeRef.current?.seek(position);
     },
     [syncAudio],
   );
+
+  // The lyrics follow the YouTube player, which the visitor can also pause and
+  // seek with its own controls. They wait while it loads.
+  useEffect(() => {
+    if (!videoIsClock) return;
+    const intervalId = setInterval(() => {
+      const position = youtubeRef.current?.getPosition() ?? null;
+      if (position === null) return;
+      const next = Math.min(durationMs, position);
+      if (Math.abs(next - currentTimeRef.current) > VIDEO_JUMP_MS) {
+        setIsSeeking(true);
+      }
+      setCurrentTime(next);
+    }, 50);
+    return () => clearInterval(intervalId);
+  }, [videoIsClock, durationMs]);
+
+  useEffect(() => {
+    if (!videoIsClock) return;
+    if (isPlaying) youtubeRef.current?.play();
+    else youtubeRef.current?.pause();
+  }, [isPlaying, videoIsClock]);
+
+  useEffect(() => {
+    if (showVideo && videoCovered) setIsPlaying(false);
+  }, [showVideo, videoCovered]);
+
+  useEffect(() => {
+    onVideoChange?.(showVideo);
+    return () => onVideoChange?.(false);
+  }, [showVideo, onVideoChange]);
+
+  // A player that goes away (audio off, next song has no video) starts over
+  useEffect(() => {
+    if (!showVideo) setVideoReady(false);
+  }, [showVideo]);
+
+  const handleVideoEnd = useCallback(() => {
+    setCurrentTime(durationMs);
+    setIsPlaying(false);
+  }, [durationMs]);
+
+  const handleVideoFail = useCallback(() => {
+    setFailedVideoId(videoId);
+    if (!canPreviewNetease) toast.error("YouTube can't play this song here");
+  }, [videoId, canPreviewNetease]);
 
   // Runs after the track-switch reset above, so a new song starts at the synced
   // position rather than at 0
@@ -458,6 +553,7 @@ export function AmllPlayer({
   const handlePreviewButton = useCallback(() => {
     if (previewState === "failed") {
       announcePreviewRef.current = true;
+      setFailedVideoId(null);
       setPreviewStatus(null);
       setPreviewAttempt((n) => n + 1);
       return;
@@ -468,8 +564,10 @@ export function AmllPlayer({
     } else {
       announcePreviewRef.current = true;
       setAudioOn(true);
+      // A clip starts playback itself once it has loaded
+      if (youtubeId && !videoFailed) setIsPlaying(true);
     }
-  }, [audioOn, previewState]);
+  }, [audioOn, previewState, youtubeId, videoFailed]);
 
   const handleLineClick = useCallback(
     (event: LyricLineMouseEvent) => {
@@ -700,11 +798,11 @@ export function AmllPlayer({
             <PillButton
               label={
                 {
-                  off: "Play audio preview",
-                  loading: "Loading audio preview",
-                  ready: "Turn off audio preview",
-                  none: "No audio preview for this song",
-                  failed: "Audio preview failed, press to retry",
+                  off: "Play audio",
+                  loading: "Loading audio",
+                  ready: "Turn off audio",
+                  none: "No audio for this song",
+                  failed: "Audio failed, press to retry",
                 }[previewState]
               }
               onClick={handlePreviewButton}
@@ -738,10 +836,41 @@ export function AmllPlayer({
         />
       )}
 
+      {videoId && (
+        <YouTubePlayer
+          ref={youtubeRef}
+          videoId={videoId}
+          title={track.title}
+          getAnchor={() =>
+            isFullscreen
+              ? findFullscreenVideoAnchor(fullscreenRef.current)
+              : videoAnchor
+          }
+          elevated={isFullscreen}
+          getStart={() => ({
+            // A song that already ended starts over
+            positionMs:
+              currentTimeRef.current >= durationMs ? 0 : currentTimeRef.current,
+            playing: isPlayingRef.current,
+          })}
+          onReady={() => {
+            // The press worked, so a later song's clip has nothing to announce
+            announcePreviewRef.current = false;
+            setVideoReady(true);
+          }}
+          onPlay={() => setIsPlaying(true)}
+          onPause={() => setIsPlaying(false)}
+          onEnd={handleVideoEnd}
+          onFail={handleVideoFail}
+        />
+      )}
+
       {/* Portaled so no ancestor stacking context (page header, grid) can sit above it */}
       {isFullscreen &&
         createPortal(
           <AmllFullscreenPlayer
+            rootRef={fullscreenRef}
+            showVideo={showVideo}
             track={track}
             lyricLines={lyricLines}
             isPlaying={isPlaying}

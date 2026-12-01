@@ -7,7 +7,11 @@ import type { LyricLine } from "@applemusic-like-lyrics/core";
 import { getFullscreenCover } from "@/lib/track-data";
 import { uniqueArtists } from "@/lib/utils";
 import {
+  PlayerControlsType,
   PrebuiltLyricPlayer,
+  playerControlsTypeAtom,
+  showBottomControlAtom,
+  showVolumeControlAtom,
   musicIdAtom,
   musicNameAtom,
   musicArtistsAtom,
@@ -32,6 +36,9 @@ import { installMediaPlayGuard } from "@/lib/media-play-guard";
 installMediaPlayGuard();
 
 interface AmllFullscreenPlayerProps {
+  rootRef: React.Ref<HTMLDivElement>;
+  // The YouTube player is laid over this one
+  showVideo: boolean;
   track: SanitizedTrack<TrackRecord>;
   lyricLines: LyricLine[];
   isPlaying: boolean;
@@ -45,6 +52,8 @@ interface AmllFullscreenPlayerProps {
 }
 
 export function AmllFullscreenPlayer({
+  rootRef,
+  showVideo,
   track,
   lyricLines,
   isPlaying,
@@ -74,6 +83,19 @@ export function AmllFullscreenPlayer({
   const setOnLyricLineClick = useSetAtom(onLyricLineClickAtom);
   const setOnRequestPrevSong = useSetAtom(onRequestPrevSongAtom);
   const setOnRequestNextSong = useSetAtom(onRequestNextSongAtom);
+
+  const setPlayerControlsType = useSetAtom(playerControlsTypeAtom);
+  const setShowVolumeControl = useSetAtom(showVolumeControlAtom);
+  const setShowBottomControl = useSetAtom(showBottomControlAtom);
+
+  // AMLL remembers these in localStorage, where any other AMLL player on the
+  // same origin can turn them off. There is no setting for them here, so the
+  // play, previous and next buttons would stay gone.
+  useEffect(() => {
+    setPlayerControlsType(PlayerControlsType.Controls);
+    setShowVolumeControl(true);
+    setShowBottomControl(true);
+  }, [setPlayerControlsType, setShowVolumeControl, setShowBottomControl]);
 
   // Store latest callbacks and values in a ref so effects and listeners don't re-run
   const stateRef = useRef({
@@ -206,6 +228,15 @@ export function AmllFullscreenPlayer({
     setMusicPlayingPosition(currentTime);
   }, [currentTime, setMusicPlayingPosition]);
 
+  const [isPortrait, setIsPortrait] = useState(false);
+  useEffect(() => {
+    const query = window.matchMedia("(orientation: portrait)");
+    const update = () => setIsPortrait(query.matches);
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
+
   // Keyboard navigation shortcuts (attached once)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -237,8 +268,18 @@ export function AmllFullscreenPlayer({
   }, []);
 
   return (
-    <div className="fixed inset-0 z-50 flex h-dvh w-screen flex-col overflow-hidden bg-black text-white select-none">
-      <div className="relative h-full w-full">
+    <div
+      ref={rootRef}
+      className="fixed inset-0 z-50 flex h-dvh w-screen flex-col overflow-hidden bg-black text-white select-none"
+    >
+      {/* Upright screens only get a tiny cover, so the video has its own place */}
+      {showVideo && isPortrait && (
+        <div
+          data-video-strip
+          className="mx-auto h-[clamp(200px,56.25vw,240px)] w-full max-w-[427px] shrink-0"
+        />
+      )}
+      <div className="relative min-h-0 w-full flex-1">
         {coverReady && <PrebuiltLyricPlayer className="h-full w-full" />}
       </div>
     </div>

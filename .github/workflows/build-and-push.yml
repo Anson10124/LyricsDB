@@ -87,14 +87,31 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.service }}
           cache-to: type=gha,mode=max,scope=${{ matrix.service }}
 
-  # Optional: Trigger Coolify Webhook to deploy instantly once both images build successfully
+  # Optional: deploy on Coolify once both images are pushed. Skipped unless COOLIFY_WEBHOOK_URL is set.
+  # Needs COOLIFY_WEBHOOK_URL (https://<coolify>/api/v1/deploy?uuid=<service>) and
+  # COOLIFY_TOKEN (a Coolify API token with only the "deploy" permission).
   deploy-webhook:
     needs: build-and-push
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    permissions: {}
+    env:
+      COOLIFY_WEBHOOK: ${{ secrets.COOLIFY_WEBHOOK_URL }}
+      COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
     steps:
       - name: Trigger Coolify Deploy Webhook
-        env:
-          COOLIFY_WEBHOOK: ${{ secrets.COOLIFY_WEBHOOK_URL }}
         if: env.COOLIFY_WEBHOOK != ''
         run: |
-          curl -X GET "$COOLIFY_WEBHOOK"
+          # The response isn't printed, because these logs are public.
+          status=$(curl -s -X POST --max-time 120 -o response.json -w '%{http_code}' \
+            -H "Authorization: Bearer $COOLIFY_TOKEN" "$COOLIFY_WEBHOOK") || true
+          if [ "$status" != "200" ]; then
+            echo "::error::Coolify answered HTTP $status"
+            exit 1
+          fi
+          # Coolify also answers 200 when the token may not deploy the resource.
+          if grep -qi unauthorized response.json; then
+            echo "::error::Coolify did not accept the deployment"
+            exit 1
+          fi
+          echo "Coolify accepted the deployment."

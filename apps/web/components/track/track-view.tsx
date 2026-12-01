@@ -31,6 +31,8 @@ interface TrackViewProps {
   onMarkCorrect?: () => void;
   isMarkingCorrect?: boolean;
   onEdit?: () => void;
+  // Something outside this view, such as the editor, is on top of it
+  covered?: boolean;
 }
 
 const glassButton =
@@ -184,8 +186,12 @@ export function TrackView({
   onMarkCorrect,
   isMarkingCorrect = false,
   onEdit,
+  covered = false,
 }: TrackViewProps) {
   const [playing, setPlaying] = useState(true);
+  const [coverBox, setCoverBox] = useState<HTMLElement | null>(null);
+  // The YouTube player takes the cover's place while audio is on
+  const [showVideo, setShowVideo] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
   const closeSheet = useCallback(() => setSheetOpen(false), []);
 
@@ -239,25 +245,43 @@ export function TrackView({
             </motion.button>
           )}
 
-          <div className="flex items-center gap-4 lg:flex-col lg:items-stretch lg:gap-6">
-            {/* Apple Music-style: the cover recedes when playback pauses */}
+          <div
+            className={`flex items-center gap-4 lg:flex-col lg:items-stretch lg:gap-6 ${
+              showVideo ? "max-[359px]:flex-col max-[359px]:items-start" : ""
+            }`}
+          >
+            {/* Apple Music-style: the cover recedes when playback pauses. The
+                YouTube player doesn't, and needs at least 200px each way. */}
             <motion.div
+              ref={setCoverBox}
               initial={{ opacity: 0, scale: 0.88, y: 16 }}
-              animate={{ opacity: 1, scale: playing ? 1 : 0.9, y: 0 }}
+              animate={{
+                opacity: 1,
+                scale: playing || showVideo ? 1 : 0.9,
+                y: 0,
+              }}
               transition={{ ...spring.soft, opacity: { duration: 0.6 } }}
-              className="relative aspect-square w-24 shrink-0 overflow-hidden rounded-xl bg-white/10 shadow-2xl shadow-black/40 ring-1 ring-white/10 sm:w-32 lg:w-full lg:rounded-2xl"
+              className={`relative shrink-0 overflow-hidden rounded-xl bg-white/10 shadow-2xl shadow-black/40 ring-1 ring-white/10 lg:rounded-2xl ${
+                showVideo
+                  ? "size-[200px] lg:size-[clamp(225px,calc(100svh-21rem),400px)]"
+                  : "aspect-square w-24 sm:w-32 lg:w-full"
+              }`}
             >
               <TrackCover
                 imageCover={imageCover}
                 videoCover={videoCover}
-                playing={playing}
+                playing={playing && !showVideo}
                 alt={track.album || track.title}
               />
             </motion.div>
 
             <motion.div variants={rise} className="flex min-w-0 flex-col gap-1">
               <h1
-                className="line-clamp-2 text-2xl font-bold leading-tight tracking-tight text-balance sm:text-3xl"
+                className={`font-bold leading-tight tracking-tight text-balance sm:text-3xl ${
+                  showVideo
+                    ? "line-clamp-4 text-lg sm:line-clamp-2"
+                    : "line-clamp-2 text-2xl"
+                }`}
                 title={track.title}
               >
                 {track.title}
@@ -268,7 +292,11 @@ export function TrackView({
             </motion.div>
           </div>
 
-          <motion.div variants={rise}>
+          {/* Makes room for the lyrics under the taller video on phones */}
+          <motion.div
+            variants={rise}
+            className={showVideo ? "max-sm:hidden" : undefined}
+          >
             <PlatformLinks track={track} />
           </motion.div>
 
@@ -345,6 +373,9 @@ export function TrackView({
               track={track}
               rawLyrics={rawLyrics as SyncedLyricsPayload}
               onPlayingChange={setPlaying}
+              videoAnchor={coverBox}
+              onVideoChange={setShowVideo}
+              videoCovered={sheetOpen || covered}
             />
           ) : plainText ? (
             <PlainLyrics text={plainText} />
