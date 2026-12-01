@@ -1,9 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo } from "react";
 import dynamic from "next/dynamic";
 import { Pause, Play } from "lucide-react";
 import type { SyncedLyricsPayload } from "@repo/types";
+import {
+  PREVIEW_LEAD_IN_MS,
+  usePreviewClock,
+} from "@/components/track/lyrics-editor/use-preview-clock";
 import { convertCompactToAmllLines } from "@/lib/lyrics-formatter";
 import "@applemusic-like-lyrics/core/style.css";
 
@@ -15,9 +19,6 @@ const LyricPlayer = dynamic(
 type LyricLineMouseEvent = Parameters<
   NonNullable<React.ComponentProps<typeof LyricPlayer>["onLyricLineClick"]>
 >[0];
-
-// Playback starts this long before the first line, so the intro isn't waited out
-const LEAD_IN_MS = 2000;
 
 function formatTime(ms: number) {
   const totalSeconds = Math.max(0, Math.floor(ms / 1000));
@@ -38,65 +39,25 @@ export function LyricsPreview({
   const firstStart = lyricLines[0]?.startTime ?? 0;
   const lastEnd = lyricLines.reduce((max, line) => Math.max(max, line.endTime), 0);
   // Edits can push lines past the stored duration, so the bar always covers them
-  const durationMs = Math.max(trackDurationMs || 0, lastEnd + LEAD_IN_MS);
+  const durationMs = Math.max(trackDurationMs || 0, lastEnd + PREVIEW_LEAD_IN_MS);
 
-  const [currentTime, setCurrentTime] = useState(() =>
-    Math.max(0, firstStart - LEAD_IN_MS),
-  );
-  const [isPlaying, setIsPlaying] = useState(true);
-  const [isSeeking, setIsSeeking] = useState(false);
-
-  const currentTimeRef = useRef(currentTime);
-  currentTimeRef.current = currentTime;
-
-  // Clock based on performance.now(), re-anchored on every play and seek
-  const anchorRef = useRef({ at: 0, position: 0 });
-  useEffect(() => {
-    if (!isPlaying) return;
-    anchorRef.current = { at: performance.now(), position: currentTimeRef.current };
-    const id = setInterval(() => {
-      const { at, position } = anchorRef.current;
-      const next = position + performance.now() - at;
-      if (next >= durationMs) {
-        setCurrentTime(durationMs);
-        setIsPlaying(false);
-      } else {
-        setCurrentTime(next);
-      }
-    }, 50);
-    return () => clearInterval(id);
-  }, [isPlaying, durationMs]);
-
-  // Flag a jump for one frame so AMLL re-centres instead of scrolling through
-  useEffect(() => {
-    if (!isSeeking) return;
-    const frame = requestAnimationFrame(() => setIsSeeking(false));
-    return () => cancelAnimationFrame(frame);
-  }, [isSeeking]);
-
-  const seek = useCallback((position: number) => {
-    anchorRef.current = { at: performance.now(), position };
-    setIsSeeking(true);
-    setCurrentTime(position);
-  }, []);
+  const {
+    position: currentTime,
+    playing: isPlaying,
+    seeking: isSeeking,
+    seek,
+    playFrom,
+    togglePlay,
+  } = usePreviewClock(Math.max(0, firstStart - PREVIEW_LEAD_IN_MS), durationMs);
 
   const handleLineClick = useCallback(
     (event: LyricLineMouseEvent) => {
       const line = lyricLines[event.lineIndex];
       if (line?.startTime === undefined) return;
-      seek(line.startTime);
-      setIsPlaying(true);
+      playFrom(line.startTime);
     },
-    [lyricLines, seek],
+    [lyricLines, playFrom],
   );
-
-  const togglePlay = () => {
-    // Pressing play at the end starts over
-    if (!isPlaying && currentTimeRef.current >= durationMs) {
-      seek(Math.max(0, firstStart - LEAD_IN_MS));
-    }
-    setIsPlaying((prev) => !prev);
-  };
 
   const progress = Math.min(100, (currentTime / durationMs) * 100);
 
