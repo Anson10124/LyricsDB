@@ -17,6 +17,7 @@ import {
   usePreviewClock,
 } from "@/components/track/lyrics-editor/use-preview-clock";
 import { convertCompactToAmllLines } from "@/lib/lyrics-formatter";
+import { cn } from "@/lib/utils";
 import "@applemusic-like-lyrics/core/style.css";
 
 const LyricPlayer = dynamic(
@@ -77,17 +78,69 @@ export function LyricsPreview({
 
   const progress = Math.min(100, (currentTime / durationMs) * 100);
 
+  const showVideo = listening && Boolean(videoId);
+  const toggleListening = () => setListening((prev) => !prev);
+
   return (
     <div className="flex h-full w-full select-none flex-col font-[family-name:var(--font-inter)] text-white lg:flex-row">
-      {listening && videoId && (
+      {showVideo && (
         // Above the lyrics on narrow screens, beside them on wide ones
         <div className="flex shrink-0 px-4 pt-4 lg:items-start lg:px-0 lg:pt-8 lg:pl-8">
           <ListenPanel
             track={track}
             clock={clock}
-            compact
             onFail={() => setListening(false)}
-          />
+            // From `lg` the controls are in the card, as in the source
+            // comparison; below that the bar over the lyrics has them
+            controlsClassName="max-lg:hidden"
+          >
+            <div className="flex w-full items-center gap-3">
+              <button
+                type="button"
+                onClick={togglePlay}
+                aria-label={isPlaying ? "Pause preview" : "Play preview"}
+                className="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-white text-black transition-colors hover:bg-white/90"
+              >
+                {isPlaying ? (
+                  <Pause className="size-4 fill-current" />
+                ) : (
+                  <Play className="size-4 translate-x-px fill-current" />
+                )}
+              </button>
+              <div className="flex min-w-0 flex-1 items-center gap-2 text-[11px] font-medium tabular-nums text-white/70">
+                <span className="w-8 text-right">{formatTime(currentTime)}</span>
+                <div className="relative flex h-6 min-w-0 flex-1 items-center rounded has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-white/50">
+                  <div className="h-1 w-full overflow-hidden rounded-full bg-white/20">
+                    <div
+                      className="h-full rounded-full bg-white/90"
+                      style={{ width: `${progress}%` }}
+                    />
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={durationMs}
+                    step={100}
+                    value={Math.min(currentTime, durationMs)}
+                    onChange={(e) => seek(Number(e.target.value))}
+                    aria-label="Seek preview"
+                    aria-valuetext={`${formatTime(currentTime)} of ${formatTime(durationMs)}`}
+                    className="absolute inset-0 h-full w-full cursor-pointer appearance-none opacity-0"
+                  />
+                </div>
+                <span className="w-8">{formatTime(durationMs)}</span>
+              </div>
+            </div>
+            <ListenButton
+              listening={listening}
+              onClick={toggleListening}
+              label
+              className="h-8 px-3 text-xs font-semibold"
+            />
+            <p className="text-xs text-white/50">
+              The preview follows the song on YouTube. Click a line to jump there.
+            </p>
+          </ListenPanel>
         </div>
       )}
 
@@ -109,7 +162,12 @@ export function LyricsPreview({
           />
         </div>
 
-        <div className="absolute bottom-3 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1 rounded-full bg-white/10 p-1 ring-1 ring-white/15">
+        <div
+          className={cn(
+            "absolute bottom-3 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1 rounded-full bg-white/10 p-1 ring-1 ring-white/15",
+            showVideo && "lg:hidden",
+          )}
+        >
           <button
             type="button"
             onClick={togglePlay}
@@ -148,7 +206,7 @@ export function LyricsPreview({
           {videoId && (
             <ListenButton
               listening={listening}
-              onClick={() => setListening((prev) => !prev)}
+              onClick={toggleListening}
               className="size-10"
             />
           )}

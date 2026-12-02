@@ -51,25 +51,24 @@ export function ListenButton({
  * The song on YouTube, in view, as the clock of a preview, with what song it is
  * and, below that, whatever controls the view puts here. The player is always on
  * screen while it plays, which YouTube requires: it is laid over the square box
- * in the card. A column on wide screens, the player beside the details from `sm`,
- * and stacked on phones.
+ * in the card. A column on wide screens; otherwise the player sits beside the
+ * details, small on phones (whose controls go under both) and bigger from `sm`.
  */
 export function ListenPanel({
   track,
   clock,
   onFail,
-  compact = false,
   className,
+  controlsClassName,
   children,
 }: {
   track: SanitizedTrack<TrackRecord>;
   clock: PreviewClock;
   // YouTube can't play this song here
   onFail: () => void;
-  // On phones, the player (at its smallest) and the details sit side by side
-  // instead of one above the other, which leaves room for what is next to it
-  compact?: boolean;
   className?: string;
+  // For the box around the children, such as to show them only from `lg`
+  controlsClassName?: string;
   children?: React.ReactNode;
 }) {
   const videoId = track.youtubeId;
@@ -93,19 +92,15 @@ export function ListenPanel({
         // An explicit width: the player is placed from the box's size, which
         // would be 0 in a parent that shrinks to its content
         className={cn(
-          "flex w-full gap-4 rounded-2xl bg-white/[0.04] p-3 ring-1 ring-white/10 sm:max-w-none sm:flex-row sm:items-stretch lg:w-80 lg:max-w-none lg:flex-col lg:gap-3",
-          compact ? "max-w-none flex-row" : "max-w-[22rem] flex-col",
+          // A grid on phones: the player and the details, then the controls
+          // across both. From `sm` the details and controls share a column.
+          "grid w-full grid-cols-[100px_minmax(0,1fr)] gap-x-3 gap-y-3 rounded-2xl bg-white/[0.04] p-3 ring-1 ring-white/10 sm:flex sm:flex-row sm:items-stretch sm:gap-4 lg:w-80 lg:flex-col lg:gap-3",
           className,
         )}
       >
         <div
           ref={anchorRef}
-          className={cn(
-            "relative flex aspect-square shrink-0 items-center justify-center overflow-hidden rounded-xl bg-black ring-1 ring-white/10 sm:w-56 sm:max-w-none lg:w-full",
-            compact
-              ? "w-[200px] self-start"
-              : "w-full max-w-[17rem] self-center",
-          )}
+          className="relative flex aspect-square w-[100px] shrink-0 items-center justify-center overflow-hidden rounded-xl bg-black ring-1 ring-white/10 sm:w-56 lg:w-full"
         >
           {!ready && (
             <LoaderCircle
@@ -116,13 +111,8 @@ export function ListenPanel({
           )}
         </div>
 
-        <div
-          className={cn(
-            "flex min-w-0 flex-1 flex-col gap-3 sm:py-1 sm:pr-2 sm:pl-0 lg:p-1",
-            compact ? "py-1 pr-1" : "px-1 pb-1",
-          )}
-        >
-          <div className="min-w-0">
+        <div className="contents sm:flex sm:min-w-0 sm:flex-1 sm:flex-col sm:gap-3 sm:py-1 sm:pr-2 lg:p-1">
+          <div className="min-w-0 py-0.5 sm:py-0">
             <p className="line-clamp-2 text-base font-semibold leading-snug">
               {track.title}
             </p>
@@ -135,7 +125,16 @@ export function ListenPanel({
               </p>
             )}
           </div>
-          {children}
+          {children && (
+            <div
+              className={cn(
+                "col-span-2 flex min-w-0 flex-col gap-3 sm:col-auto",
+                controlsClassName,
+              )}
+            >
+              {children}
+            </div>
+          )}
         </div>
       </aside>
 
@@ -146,6 +145,8 @@ export function ListenPanel({
         getAnchor={() => anchorRef.current}
         // The editor is above the page, and so must the player be
         elevated
+        // The phone layout's 100px box
+        shrinkToFit
         getStart={clock.getStart}
         onReady={() => {
           setReady(true);

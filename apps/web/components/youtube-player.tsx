@@ -8,7 +8,7 @@ import {
   type YouTubeApiPlayer,
 } from "@/lib/youtube-player";
 
-// YouTube requires embedded players to be at least this big
+// YouTube asks for embedded players to be at least this big
 const MIN_SIZE_PX = 200;
 // Given up on when the player isn't usable by then (e.g. YouTube is blocked)
 const READY_TIMEOUT_MS = 12_000;
@@ -35,6 +35,9 @@ interface YouTubePlayerProps {
   getAnchor: () => Element | null;
   // Above the fullscreen player rather than just the page
   elevated: boolean;
+  // An anchor under the 200px minimum gets the player scaled down onto it,
+  // rather than a 200px player centred on it that overflows the anchor
+  shrinkToFit?: boolean;
   // Where a video that is being loaded starts, and whether it plays
   getStart: () => { positionMs: number; playing: boolean };
   onReady: () => void;
@@ -176,15 +179,29 @@ export function YouTubePlayer(props: YouTubePlayerProps) {
       if (!layer || !rect || rect.width === 0 || rect.height === 0) return;
       const width = Math.round(Math.max(MIN_SIZE_PX, rect.width));
       const height = Math.round(Math.max(MIN_SIZE_PX, rect.height));
-      const left = place(rect.left, rect.width, width, window.innerWidth);
-      const top = place(rect.top, rect.height, height, window.innerHeight);
-      const next = `${left},${top},${width},${height}`;
+      // Smaller than YouTube allows: the player keeps its real size, which it
+      // needs to start playing, and is scaled down onto the anchor
+      const shrink =
+        propsRef.current.shrinkToFit && (rect.width < width || rect.height < height);
+      const scaleX = shrink ? rect.width / width : 1;
+      const scaleY = shrink ? rect.height / height : 1;
+      const left = shrink
+        ? Math.round(rect.left)
+        : place(rect.left, rect.width, width, window.innerWidth);
+      const top = shrink
+        ? Math.round(rect.top)
+        : place(rect.top, rect.height, height, window.innerHeight);
+      const next = `${left},${top},${width},${height},${scaleX},${scaleY}`;
       if (next === last) return;
       last = next;
       layer.style.left = `${left}px`;
       layer.style.top = `${top}px`;
       layer.style.width = `${width}px`;
       layer.style.height = `${height}px`;
+      layer.style.transformOrigin = "top left";
+      layer.style.transform = shrink ? `scale(${scaleX}, ${scaleY})` : "";
+      // 12px once scaled, like the anchor beneath it
+      layer.style.borderRadius = shrink ? `${12 / scaleX}px / ${12 / scaleY}px` : "";
     };
     follow();
     return () => cancelAnimationFrame(frame);
