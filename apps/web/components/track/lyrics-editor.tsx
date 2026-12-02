@@ -4,7 +4,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
 import { DragDropContext, type DropResult } from "@hello-pangea/dnd";
-import { Info, Loader2, Redo2, RefreshCw, Undo2, X } from "lucide-react";
+import {
+  ArrowLeftRight,
+  Info,
+  Loader2,
+  Redo2,
+  RefreshCw,
+  Undo2,
+  X,
+} from "lucide-react";
 import { toast } from "sonner";
 import type {
   LyricsCandidate,
@@ -73,6 +81,9 @@ interface LyricsEditorProps {
 }
 
 type EditorTab = "lyrics" | "preview" | "ids";
+
+const ID_HINT =
+  "When you change or clear an ID, the old one is remembered as a wrong match and won't be linked to this track again. An empty ID can be searched for: pick the result that is the same recording, then save.";
 
 // Text fields keep the browser's own undo for the text being typed
 function isTextField(target: EventTarget | null): boolean {
@@ -431,9 +442,11 @@ export function LyricsEditor({
     }
   };
 
-  // Which annotation columns show on small screens (all show from `sm` up)
+  // Which annotation columns show on small screens (all show from `sm` up).
+  // It only hides, so each element keeps its own display: the header cell is
+  // a flex row, the droppable list a block that stacks its slots.
   const columnVisibility = (field: AnnotationField) =>
-    showRomaji && mobileColumn !== field ? "hidden sm:flex" : "";
+    showRomaji && mobileColumn !== field ? "max-sm:hidden" : "";
 
   const tabs = [
     ["lyrics", "Lyrics", false],
@@ -537,38 +550,19 @@ export function LyricsEditor({
         className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto px-4 [scrollbar-width:none] sm:gap-3 sm:px-6"
       >
         {tab === "ids" ? (
-          <p className="line-clamp-2 max-w-3xl text-xs text-white/50">
-            When you change or clear an ID, the old one is remembered as a wrong
-            match and won&apos;t be linked to this track again. An empty ID can be
-            searched for: pick the result that is the same recording, then save.
-          </p>
+          <>
+            <p className="line-clamp-2 max-w-3xl text-xs text-white/50 max-sm:hidden">
+              {ID_HINT}
+            </p>
+            {/* Two lines can't hold all of it on phones: it is under the list there */}
+            <p className="text-xs text-white/50 sm:hidden">
+              Fix or fill in this track&apos;s IDs, then save.
+            </p>
+          </>
         ) : (
           <>
             <div className="flex shrink-0 gap-1.5">{undoRedo}</div>
             {offsetField}
-            {tab === "lyrics" && showRomaji && (
-              <div
-                role="radiogroup"
-                aria-label="Column to show"
-                className="flex shrink-0 rounded-full bg-white/5 p-1 ring-1 ring-white/10 sm:hidden"
-              >
-                {(["translation", "romaji"] as const).map((field) => (
-                  <button
-                    key={field}
-                    type="button"
-                    role="radio"
-                    aria-checked={mobileColumn === field}
-                    onClick={() => setMobileColumn(field)}
-                    className={cn(
-                      "h-7 cursor-pointer rounded-full px-2.5 text-xs font-medium transition-colors",
-                      mobileColumn === field ? "bg-white/15 text-white" : "text-white/55",
-                    )}
-                  >
-                    {ANNOTATION_LABELS[field]}
-                  </button>
-                ))}
-              </div>
-            )}
             {tab === "lyrics" ? (
               <motion.button
                 type="button"
@@ -643,8 +637,26 @@ export function LyricsEditor({
                   columnVisibility(field),
                 )}
               >
-                <span className="truncate">{ANNOTATION_LABELS[field]}</span>
-                {field === "translation" && (
+                {showRomaji ? (
+                  <>
+                    <span className="truncate max-sm:hidden">{ANNOTATION_LABELS[field]}</span>
+                    {/* Phones show one of the two columns; the label swaps them */}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setMobileColumn(field === "translation" ? "romaji" : "translation")
+                      }
+                      aria-label={`Showing ${ANNOTATION_LABELS[field].toLowerCase()}. Show ${(field === "translation" ? ANNOTATION_LABELS.romaji : ANNOTATION_LABELS.translation).toLowerCase()} instead`}
+                      className="-my-1 -ml-1.5 inline-flex h-6 min-w-0 cursor-pointer items-center gap-1 rounded-full px-1.5 text-white/70 transition-colors hover:bg-white/10 hover:text-white sm:hidden"
+                    >
+                      <span className="truncate">{ANNOTATION_LABELS[field]}</span>
+                      <ArrowLeftRight className="size-3 shrink-0" />
+                    </button>
+                  </>
+                ) : (
+                  <span className="truncate">{ANNOTATION_LABELS[field]}</span>
+                )}
+                {(field === "translation" || showRomaji) && (
                   <button
                     type="button"
                     onClick={() => setHintOpen((prev) => !prev)}
@@ -655,6 +667,8 @@ export function LyricsEditor({
                     className={cn(
                       "-my-1 flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-white/40 transition-colors hover:bg-white/10 hover:text-white",
                       hintOpen && "bg-white/10 text-white",
+                      // From `sm` both columns show, and the first one has it
+                      field === "romaji" && "sm:hidden",
                     )}
                   >
                     <Info className="size-3.5" />
@@ -770,6 +784,7 @@ export function LyricsEditor({
               );
             })}
           </ul>
+          <p className="px-2 pb-2 text-xs text-white/45 sm:hidden">{ID_HINT}</p>
         </div>
       </div>
     );
