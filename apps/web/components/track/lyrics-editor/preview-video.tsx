@@ -58,6 +58,7 @@ export function ListenPanel({
   track,
   clock,
   onFail,
+  small = false,
   className,
   controlsClassName,
   children,
@@ -66,6 +67,8 @@ export function ListenPanel({
   clock: PreviewClock;
   // YouTube can't play this song here
   onFail: () => void;
+  // Keeps the player at 100px up to `lg`, rather than growing it from `sm`
+  small?: boolean;
   className?: string;
   // For the box around the children, such as to show them only from `lg`
   controlsClassName?: string;
@@ -93,16 +96,20 @@ export function ListenPanel({
         // would be 0 in a parent that shrinks to its content
         className={cn(
           // A grid on phones: the player and the details, then the controls
-          // across both. From `sm` the details and controls share a column.
+          // across both. From `sm` the details and controls share a column, and
+          // from `lg` the card is a column that fills the sidebar.
           // Concentric corners: the player inside rounds by `xl`, so the card is
-          // that plus its 12px of padding
-          "grid w-full grid-cols-[100px_minmax(0,1fr)] gap-x-3 gap-y-3 rounded-[calc(var(--radius-xl)+0.75rem)] bg-white/[0.04] p-3 ring-1 ring-white/10 sm:flex sm:flex-row sm:items-stretch sm:gap-4 lg:w-full lg:flex-1 lg:flex-col lg:gap-3",
+          // that plus its padding (10px, 12px from `sm`, 16px from `lg`).
+          "grid w-full grid-cols-[100px_minmax(0,1fr)] gap-x-3 gap-y-2.5 rounded-[calc(var(--radius-xl)+0.625rem)] bg-white/[0.04] p-2.5 ring-1 ring-white/10 sm:flex sm:flex-row sm:items-stretch sm:gap-4 sm:rounded-[calc(var(--radius-xl)+0.75rem)] sm:p-3 lg:w-full lg:flex-1 lg:flex-col lg:gap-5 lg:rounded-[calc(var(--radius-xl)+1rem)] lg:p-4",
           className,
         )}
       >
         <div
           ref={anchorRef}
-          className="relative flex aspect-square w-[100px] shrink-0 items-center justify-center overflow-hidden rounded-xl bg-black ring-1 ring-white/10 sm:w-56 lg:aspect-auto lg:min-h-[12.5rem] lg:w-full lg:flex-1"
+          className={cn(
+            "relative flex aspect-square w-[100px] shrink-0 items-center justify-center overflow-hidden rounded-xl bg-black ring-1 ring-white/10 lg:w-full",
+            small ? "sm:w-[100px]" : "sm:w-56",
+          )}
         >
           {!ready && (
             <LoaderCircle
@@ -113,9 +120,9 @@ export function ListenPanel({
           )}
         </div>
 
-        <div className="contents sm:flex sm:min-w-0 sm:flex-1 sm:flex-col sm:gap-3 sm:py-1 sm:pr-2 lg:flex-none lg:p-1">
-          <div className="min-w-0 py-0.5 sm:py-0">
-            <p className="line-clamp-2 text-base font-semibold leading-snug">
+        <div className="contents sm:flex sm:min-w-0 sm:flex-1 sm:flex-col sm:gap-3 sm:py-1 sm:pr-2 lg:gap-4 lg:px-1 lg:py-0">
+          <div className="min-w-0">
+            <p className="line-clamp-2 text-sm font-semibold leading-snug sm:text-base">
               {track.title}
             </p>
             <p className="mt-0.5 truncate text-sm text-white/60">
@@ -128,9 +135,11 @@ export function ListenPanel({
             )}
           </div>
           {children && (
+            // On wide screens the controls sit at the bottom of the card, and
+            // whatever height is left over is whitespace above them
             <div
               className={cn(
-                "col-span-2 flex min-w-0 flex-col gap-3 sm:col-auto",
+                "col-span-2 flex min-w-0 flex-col gap-2.5 sm:col-auto sm:gap-3 lg:mt-auto",
                 controlsClassName,
               )}
             >

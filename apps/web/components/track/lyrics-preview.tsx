@@ -89,6 +89,7 @@ export function LyricsPreview({
           <ListenPanel
             track={track}
             clock={clock}
+            small
             onFail={() => setListening(false)}
             // From `lg` the controls are in the card, as in the source
             // comparison; below that the bar over the lyrics has them

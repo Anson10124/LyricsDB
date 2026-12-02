@@ -252,7 +252,8 @@ function CandidateList({
     <p
       className={cn(
         "min-w-0 text-xs text-white/50",
-        !showVideo && "flex-1 basis-60",
+        // On phones the card is kept short, so the hint goes
+        showVideo ? "max-sm:hidden" : "flex-1 basis-60",
       )}
     >
       {showVideo
@@ -272,7 +273,7 @@ function CandidateList({
       )}
     >
       {showVideo ? (
-        <div className="px-4 pb-4 sm:px-6 max-lg:shrink-0 max-lg:border-b max-lg:border-white/10 lg:flex lg:w-[22rem] lg:shrink-0 lg:flex-col lg:overflow-y-auto lg:border-r lg:border-white/10 lg:py-4">
+        <div className="px-4 pt-2 pb-4 sm:px-6 max-lg:shrink-0 max-lg:border-b max-lg:border-white/10 lg:flex lg:w-[22rem] lg:shrink-0 lg:flex-col lg:overflow-y-auto lg:border-r lg:border-white/10 lg:py-4">
           <ListenPanel
             track={track}
             clock={clock}
