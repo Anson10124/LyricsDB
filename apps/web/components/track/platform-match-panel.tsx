@@ -20,7 +20,7 @@ import type {
 } from "@repo/types";
 import { CoverImage } from "@/components/cover-image";
 import { formatArtworkUrl } from "@/lib/artwork";
-import { press, spring } from "@/lib/motion";
+import { easeOutExpo, exit, press, spring } from "@/lib/motion";
 import { cn, formatDuration, uniqueArtists } from "@/lib/utils";
 
 export type PlatformSearchState =
@@ -99,7 +99,7 @@ function Cover({
   return (
     <div
       className={cn(
-        "relative shrink-0 overflow-hidden rounded-lg bg-white/5",
+        "relative shrink-0 overflow-hidden rounded-(--ed-nested-r) bg-white/5",
         className,
       )}
     >
@@ -157,11 +157,11 @@ function CompareStep({
 
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-sm font-semibold">Is this the same song?</p>
+      <p className="px-2 pt-1 pr-10 text-sm font-semibold">Is this the same song?</p>
 
       <div className="grid gap-2 @xl:grid-cols-2">
         {/* The song every ID should match; side by side once the panel is wide enough */}
-        <div className="flex min-w-0 gap-3 rounded-xl bg-white/[0.04] p-3 ring-1 ring-white/10">
+        <div className="flex min-w-0 gap-3 rounded-(--ed-inner-r) bg-white/[0.04] p-(--ed-card-pad) ring-1 ring-white/10">
           <Cover
             src={formatArtworkUrl(track.artwork, 200) || undefined}
             alt={track.album || track.title}
@@ -186,7 +186,7 @@ function CompareStep({
         </div>
 
         {/* The best result; fields that don't match are highlighted */}
-        <div className="flex min-w-0 gap-3 rounded-xl bg-white/[0.04] p-3 ring-1 ring-white/10">
+        <div className="flex min-w-0 gap-3 rounded-(--ed-inner-r) bg-white/[0.04] p-(--ed-card-pad) ring-1 ring-white/10">
           <Cover
             src={best.artworkUrl}
             alt={best.album || best.title}
@@ -236,7 +236,7 @@ function CompareStep({
             rel="noreferrer"
             aria-label={`Open this result on ${platformLabel}`}
             title={`Open on ${platformLabel}`}
-            className={cn(iconLink, "-mt-1 -mr-1 size-8")}
+            className={cn(iconLink, "size-8")}
           >
             <ExternalLink className="size-3.5" />
           </a>
@@ -244,21 +244,25 @@ function CompareStep({
       </div>
 
       {best.confident ? (
-        <p className="flex items-center gap-1.5 text-xs text-emerald-300">
+        <p className="flex items-center gap-1.5 px-2 text-xs text-emerald-300">
           <Check className="size-3.5 shrink-0" />
           Looks like the same recording ({Math.round(best.score * 100)}%
           similar).
         </p>
       ) : (
-        <p className="flex items-center gap-1.5 text-xs text-amber-300">
+        <p className="flex items-center gap-1.5 px-2 text-xs text-amber-300">
           <AlertTriangle className="size-3.5 shrink-0" />
           Not a confident match ({Math.round(best.score * 100)}% similar). Check
           the highlighted details before using it.
         </p>
       )}
-      {best.takenByTrackId && <TakenNote trackId={best.takenByTrackId} />}
+      {best.takenByTrackId && (
+        <div className="px-2">
+          <TakenNote trackId={best.takenByTrackId} />
+        </div>
+      )}
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2 px-2 pb-2">
         <motion.button
           type="button"
           whileTap={best.takenByTrackId ? undefined : press}
@@ -366,7 +370,7 @@ export function PlatformMatchPanel({
   if (state.status === "loading") {
     body = (
       <p
-        className="flex items-center gap-2 py-1 text-sm text-white/60"
+        className="flex items-center gap-2 p-2 pr-10 text-sm text-white/60"
         role="status"
       >
         <Loader2 className="size-4 animate-spin" />
@@ -375,7 +379,7 @@ export function PlatformMatchPanel({
     );
   } else if (state.status === "error") {
     body = (
-      <div className="flex flex-wrap items-center gap-3" role="alert">
+      <div className="flex flex-wrap items-center gap-3 p-2 pr-10" role="alert">
         <p className="flex items-center gap-1.5 text-sm text-red-200">
           <AlertTriangle className="size-4 shrink-0" />
           {state.message}
@@ -394,7 +398,7 @@ export function PlatformMatchPanel({
     );
   } else if (state.results.length === 0) {
     body = (
-      <p className="py-1 text-sm text-white/60">
+      <p className="p-2 pr-10 text-sm text-white/60">
         Nothing on {platformLabel} looks like this track. If it is there under
         another name, paste its ID in the box above.
       </p>
@@ -412,8 +416,8 @@ export function PlatformMatchPanel({
           onShowOthers={() => setStep("list")}
         />
       ) : (
-        <div className="flex flex-col gap-1">
-          <div className="flex items-center gap-2">
+        <div className="flex flex-col gap-1 px-2 pt-1 pb-2">
+          <div className="flex min-h-8 items-center gap-2 pr-8">
             <button
               type="button"
               onClick={() => setStep("compare")}
@@ -450,17 +454,18 @@ export function PlatformMatchPanel({
   }
 
   return (
+    // A short tween rather than a spring: the rows below move with the height,
+    // so it should settle quickly and without overshoot
     <motion.div
       initial={{ opacity: 0, height: 0 }}
-      animate={{ opacity: 1, height: "auto" }}
-      exit={{ opacity: 0, height: 0 }}
-      transition={spring.smooth}
+      animate={{ opacity: 1, height: "auto", transition: { duration: 0.24, ease: easeOutExpo } }}
+      exit={{ opacity: 0, height: 0, transition: exit }}
       className="overflow-hidden"
     >
       <div
         role="region"
         aria-label={`${platformLabel} search results`}
-        className="@container relative mt-3 rounded-2xl bg-black/25 p-3 pr-11 ring-1 ring-white/10 sm:p-4 sm:pr-12"
+        className="@container relative mt-3 rounded-(--ed-card-r) bg-black/25 p-(--ed-card-pad) ring-1 ring-white/10"
       >
         <button
           type="button"

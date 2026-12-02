@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
 import { DragDropContext, type DropResult } from "@hello-pangea/dnd";
-import { Loader2, Redo2, RefreshCw, Undo2, X } from "lucide-react";
+import { Info, Loader2, Redo2, RefreshCw, Undo2, X } from "lucide-react";
 import { toast } from "sonner";
 import type {
   LyricsCandidate,
@@ -47,7 +47,7 @@ import {
   LyricsSourcePicker,
   type LyricsCandidatesState,
 } from "@/components/track/lyrics-editor/lyrics-source-picker";
-import { rowStripes } from "@/components/track/lyrics-editor/row-layout";
+import { columns, rowStripes } from "@/components/track/lyrics-editor/row-layout";
 import { SongReference } from "@/components/track/lyrics-editor/song-reference";
 import { useEditorHistory } from "@/components/track/lyrics-editor/use-editor-history";
 import { providerLabel } from "@/components/stats/stats-format";
@@ -56,7 +56,7 @@ import {
   PlatformMatchPanel,
   type PlatformSearchState,
 } from "@/components/track/platform-match-panel";
-import { fade, press, spring } from "@/lib/motion";
+import { crossfade, easeOutExpo, exit, press, spring } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 interface LyricsEditorProps {
@@ -124,6 +124,8 @@ export function LyricsEditor({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<{ message: string; trackId?: string } | null>(null);
   const [dragging, setDragging] = useState(false);
+  // The explanation of dragging translations, behind an info button
+  const [hintOpen, setHintOpen] = useState(false);
   // Small screens show one annotation column at a time
   const [mobileColumn, setMobileColumn] = useState<AnnotationField>("translation");
 
@@ -431,20 +433,361 @@ export function LyricsEditor({
 
   // Which annotation columns show on small screens (all show from `sm` up)
   const columnVisibility = (field: AnnotationField) =>
-    showRomaji && mobileColumn !== field ? "hidden sm:block" : "";
+    showRomaji && mobileColumn !== field ? "hidden sm:flex" : "";
+
+  const tabs = [
+    ["lyrics", "Lyrics", false],
+    ["preview", "Preview", !lyrics && rows.length === 0],
+    ["ids", "Platform IDs", false],
+  ] as const;
+
+  // In the header from `lg`, in a row of its own below that. Each copy has its
+  // own pill, which slides to the tab chosen.
+  const tabList = (pillId: string, className: string) => (
+    <div
+      role="tablist"
+      aria-label="Editor section"
+      className={cn("flex rounded-full bg-white/5 p-1 ring-1 ring-white/10", className)}
+    >
+      {tabs.map(([key, label, disabled]) => (
+        <button
+          key={key}
+          type="button"
+          role="tab"
+          aria-selected={tab === key}
+          disabled={disabled}
+          onClick={() => setTab(key)}
+          className={cn(
+            "relative h-8 flex-1 cursor-pointer rounded-full px-4 text-sm font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-40",
+            tab === key ? "text-white" : "text-white/55 hover:text-white",
+          )}
+        >
+          {tab === key && (
+            <motion.span
+              layoutId={pillId}
+              transition={spring.snappy}
+              className="absolute inset-0 rounded-full bg-white/15"
+            />
+          )}
+          <span className="relative">
+            {label}
+            {key === "ids" && idsChanged && (
+              <span className="ml-1.5 inline-block size-1.5 rounded-full bg-primary align-middle" />
+            )}
+          </span>
+        </button>
+      ))}
+    </div>
+  );
+
+  const iconButton =
+    "flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-white/10 text-white/70 transition-colors hover:bg-white/20 hover:text-white disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-white/10 disabled:hover:text-white/70";
+
+  const undoRedo = (
+    [
+      ["Undo", "Ctrl+Z", Undo2, undo, canUndo],
+      ["Redo", "Ctrl+Shift+Z", Redo2, redo, canRedo],
+    ] as const
+  ).map(([label, shortcut, Icon, action, enabled]) => (
+    <motion.button
+      key={label}
+      type="button"
+      whileTap={enabled ? press : undefined}
+      transition={spring.snappy}
+      onClick={action}
+      disabled={!enabled}
+      aria-label={label}
+      aria-keyshortcuts={shortcut.replace("Ctrl", "Control")}
+      title={`${label} (${shortcut})`}
+      className={iconButton}
+    >
+      <Icon className="size-4" />
+    </motion.button>
+  ));
+
+  const offsetField = rows.length > 0 && (
+    <label className="flex shrink-0 items-center gap-2 text-sm">
+      <span className="font-semibold">Offset</span>
+      <input
+        value={offsetDraft}
+        onChange={(e) => setOffsetDraft(e.target.value)}
+        onBlur={commitOffset}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") e.currentTarget.blur();
+        }}
+        inputMode="numeric"
+        aria-describedby="offset-hint"
+        className="h-9 w-20 rounded-(--ed-control-r) bg-white/5 px-3 font-mono text-sm tabular-nums ring-1 ring-white/10 transition-[background-color,box-shadow] focus:bg-white/[0.07] focus:ring-white/30 focus:outline-none"
+      />
+      <span id="offset-hint" className="text-xs whitespace-nowrap text-white/45">
+        ms<span className="max-sm:sr-only"> · positive = later</span>
+      </span>
+    </label>
+  );
+
+  // The strip under the tabs. It is there on every tab, at one height, so
+  // switching never moves what is below it; only what is in it changes.
+  const toolbar = (
+    <div className="flex h-14 shrink-0 border-b border-white/10">
+      <motion.div
+        key={tab}
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={crossfade}
+        className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto px-4 [scrollbar-width:none] sm:gap-3 sm:px-6"
+      >
+        {tab === "ids" ? (
+          <p className="line-clamp-2 max-w-3xl text-xs text-white/50">
+            When you change or clear an ID, the old one is remembered as a wrong
+            match and won&apos;t be linked to this track again. An empty ID can be
+            searched for: pick the result that is the same recording, then save.
+          </p>
+        ) : (
+          <>
+            <div className="flex shrink-0 gap-1.5">{undoRedo}</div>
+            {offsetField}
+            {tab === "lyrics" && showRomaji && (
+              <div
+                role="radiogroup"
+                aria-label="Column to show"
+                className="flex shrink-0 rounded-full bg-white/5 p-1 ring-1 ring-white/10 sm:hidden"
+              >
+                {(["translation", "romaji"] as const).map((field) => (
+                  <button
+                    key={field}
+                    type="button"
+                    role="radio"
+                    aria-checked={mobileColumn === field}
+                    onClick={() => setMobileColumn(field)}
+                    className={cn(
+                      "h-7 cursor-pointer rounded-full px-2.5 text-xs font-medium transition-colors",
+                      mobileColumn === field ? "bg-white/15 text-white" : "text-white/55",
+                    )}
+                  >
+                    {ANNOTATION_LABELS[field]}
+                  </button>
+                ))}
+              </div>
+            )}
+            {tab === "lyrics" ? (
+              <motion.button
+                type="button"
+                whileTap={press}
+                transition={spring.snappy}
+                onClick={openPicker}
+                aria-label="Refetch"
+                title="Fetch this song's lyrics from every source and choose between them"
+                className="ml-auto inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-full bg-white/10 px-4 text-sm font-medium text-white/80 transition-colors hover:bg-white/20 hover:text-white max-sm:w-9 max-sm:px-0"
+              >
+                <RefreshCw className="size-4" />
+                <span className="max-sm:hidden">Refetch</span>
+              </motion.button>
+            ) : (
+              <p className="ml-auto shrink-0 text-xs text-white/45 max-md:hidden">
+                Click a line to jump there
+              </p>
+            )}
+          </>
+        )}
+      </motion.div>
+    </div>
+  );
+
+  let body: React.ReactNode;
+  if (tab === "preview") {
+    body =
+      rows.length === 0 ? (
+        <p className="py-16 text-center text-sm text-white/50">
+          Every line was deleted. Close the editor to start over.
+        </p>
+      ) : (
+        <LyricsPreview lyrics={editedPayload} track={track} />
+      );
+  } else if (tab === "lyrics" && !lyrics && rows.length === 0) {
+    body = (
+      <div className="flex flex-1 flex-col items-center justify-center gap-4 px-4 pb-16 text-center">
+        <p className="max-w-md text-sm text-white/60">
+          This track has no synced lyrics yet. Refetch to look for them in every
+          source.
+        </p>
+      </div>
+    );
+  } else if (tab === "lyrics") {
+    body = (
+      <>
+        {/* Column labels, laid out with the rows' own widths */}
+        <div className="flex shrink-0 gap-2 border-b border-white/10 px-3 py-2 text-xs font-semibold text-white/50 sm:px-5">
+          <div className="flex min-w-0 flex-[3] items-center gap-1 sm:gap-2">
+            <span className={cn("shrink-0 px-2 max-sm:flex-1", columns.time)}>
+              <span className="sm:hidden">Time · Lyrics</span>
+              <span className="max-sm:hidden">Time</span>
+            </span>
+            <span className="flex-1 px-2 max-sm:hidden">Lyrics</span>
+            <span className={cn("shrink-0 text-center max-sm:hidden", columns.toggle)}>
+              Duet
+            </span>
+            <span className={cn("shrink-0 text-center max-sm:hidden", columns.toggle)}>
+              BG
+            </span>
+            <span className={cn("shrink-0 max-sm:hidden", columns.remove)} />
+            <span className={cn("shrink-0 sm:hidden", columns.menu)} />
+          </div>
+          {(["translation", "romaji"] as const)
+            .filter((field) => field === "translation" || showRomaji)
+            .map((field) => (
+              <div
+                key={field}
+                className={cn(
+                  "flex min-w-0 flex-[2] items-center gap-1",
+                  columns.annotationInset,
+                  columnVisibility(field),
+                )}
+              >
+                <span className="truncate">{ANNOTATION_LABELS[field]}</span>
+                {field === "translation" && (
+                  <button
+                    type="button"
+                    onClick={() => setHintOpen((prev) => !prev)}
+                    aria-expanded={hintOpen}
+                    aria-controls="drag-hint"
+                    aria-label="How to move translations"
+                    title="How to move translations"
+                    className={cn(
+                      "-my-1 flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-white/40 transition-colors hover:bg-white/10 hover:text-white",
+                      hintOpen && "bg-white/10 text-white",
+                    )}
+                  >
+                    <Info className="size-3.5" />
+                  </button>
+                )}
+              </div>
+            ))}
+        </div>
+        {hintOpen && (
+          <p
+            id="drag-hint"
+            className="shrink-0 border-b border-white/10 bg-white/[0.03] px-4 py-2.5 text-xs text-white/55 sm:px-6"
+          >
+            Drag a translation or romaji by its handle to the line it belongs to.
+            The ones in between shift by one line, so a drift is fixed in one move.
+          </p>
+        )}
+
+        <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-6 sm:px-5">
+          {rows.length === 0 ? (
+            <p className="py-16 text-center text-sm text-white/50">
+              Every line was deleted. Close the editor to start over.
+            </p>
+          ) : (
+            <DragDropContext
+              onDragStart={() => setDragging(true)}
+              onDragEnd={handleDragEnd}
+            >
+              <div className="flex gap-2" style={rowStripes}>
+                <ol className="min-w-0 flex-[3]">
+                  {rows.map((row, index) => (
+                    <LineRow
+                      key={row.key}
+                      index={index}
+                      line={row.line}
+                      offset={offset}
+                      onStart={onStart}
+                      onText={onText}
+                      onDuet={onDuet}
+                      onBg={onBg}
+                      onRemove={onRemove}
+                    />
+                  ))}
+                </ol>
+                <AnnotationColumn
+                  field="translation"
+                  values={translations}
+                  className={columnVisibility("translation")}
+                  onChange={onAnnotation}
+                  onFocus={breakMerge}
+                />
+                {showRomaji && (
+                  <AnnotationColumn
+                    field="romaji"
+                    values={romaji}
+                    className={columnVisibility("romaji")}
+                    onChange={onAnnotation}
+                    onFocus={breakMerge}
+                  />
+                )}
+              </div>
+            </DragDropContext>
+          )}
+        </div>
+      </>
+    );
+  } else {
+    body = (
+      <div className="min-h-0 flex-1 overflow-y-auto p-(--ed-gutter)">
+        <div className="flex flex-col gap-(--ed-gutter) sm:flex-row sm:items-start">
+          <SongReference track={track} />
+
+          <ul className="min-w-0 flex-1 divide-y divide-white/[0.06] rounded-(--ed-card-r) bg-white/[0.03] px-3 ring-1 ring-white/10 sm:px-4">
+            {ID_FIELDS.map((config) => {
+              const search = searches[config.field];
+              const searchOpen = openSearch === config.field;
+              return (
+                <IdRow
+                  key={config.field}
+                  config={config}
+                  value={ids[config.field]}
+                  original={track[config.field] ?? ""}
+                  changed={config.field in idChanges}
+                  onChange={(value) =>
+                    setIds((prev) => ({ ...prev, [config.field]: value }))
+                  }
+                  onSearch={
+                    config.platform
+                      ? () =>
+                          searchOpen ? setOpenSearch(null) : searchPlatform(config)
+                      : undefined
+                  }
+                  searching={search?.status === "loading"}
+                  searchOpen={searchOpen}
+                >
+                  <AnimatePresence initial={false}>
+                    {searchOpen && search && (
+                      <PlatformMatchPanel
+                        key="results"
+                        track={track}
+                        platformLabel={config.label}
+                        state={search}
+                        onUse={(id) => {
+                          setIds((prev) => ({ ...prev, [config.field]: id }));
+                          setOpenSearch(null);
+                        }}
+                        onRetry={() => searchPlatform(config, true)}
+                        onClose={() => setOpenSearch(null)}
+                      />
+                    )}
+                  </AnimatePresence>
+                </IdRow>
+              );
+            })}
+          </ul>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <AnimatePresence>
       {open && (
         <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-6">
+          {/* No backdrop blur: the page behind is a live, blurred player, and
+              blurring it again every frame is what made opening stutter */}
           <motion.div
             key="backdrop"
             initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={fade}
+            animate={{ opacity: 1, transition: { duration: 0.2, ease: easeOutExpo } }}
+            exit={{ opacity: 0, transition: exit }}
             onClick={requestClose}
-            className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+            className="absolute inset-0 bg-black/70"
           />
 
           <motion.div
@@ -452,52 +795,32 @@ export function LyricsEditor({
             role="dialog"
             aria-modal="true"
             aria-label="Edit lyrics"
-            initial={{ opacity: 0, y: 40 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 40 }}
-            transition={spring.soft}
+            initial={{ opacity: 0, y: 24 }}
+            animate={{ opacity: 1, y: 0, transition: spring.smooth }}
+            exit={{ opacity: 0, y: 12, transition: exit }}
             // Solid background, no backdrop-filter: the drag-and-drop lists
-            // need fixed positioning relative to the viewport
-            className="relative flex h-[94dvh] w-full max-w-6xl flex-col overflow-hidden rounded-t-[28px] bg-zinc-900 text-white shadow-2xl ring-1 ring-white/10 sm:h-[88dvh] sm:rounded-[28px]"
+            // need fixed positioning relative to the viewport, which is also why
+            // the views inside only fade and the rise above settles to nothing
+            className="lyrics-editor relative flex h-[94dvh] w-full max-w-6xl flex-col overflow-hidden rounded-t-(--ed-r) bg-zinc-900 text-white shadow-2xl ring-1 ring-white/10 sm:h-[88dvh] sm:rounded-(--ed-r)"
           >
-            {/* Header */}
-            <div className="flex items-start justify-between gap-3 border-b border-white/10 px-4 pt-4 pb-3 sm:px-6">
+            {/* Header: one height on every tab */}
+            <div className="grid h-16 shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-white/10 px-4 sm:px-6 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] phone-wide:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
               <div className="min-w-0">
-                <h2 className="text-lg font-bold tracking-tight">Edit lyrics</h2>
+                <h2 className="text-lg leading-6 font-bold tracking-tight">Edit lyrics</h2>
                 <p className="truncate text-xs text-white/55">
                   {track.title} · {track.artists?.join(", ")}
                 </p>
               </div>
-              <div className="flex shrink-0 items-center gap-2">
-                {editing &&
-                  (
-                    [
-                      ["Undo", "Ctrl+Z", Undo2, undo, canUndo],
-                      ["Redo", "Ctrl+Shift+Z", Redo2, redo, canRedo],
-                    ] as const
-                  ).map(([label, shortcut, Icon, action, enabled]) => (
-                    <motion.button
-                      key={label}
-                      type="button"
-                      whileTap={enabled ? press : undefined}
-                      transition={spring.snappy}
-                      onClick={action}
-                      disabled={!enabled}
-                      aria-label={label}
-                      aria-keyshortcuts={shortcut.replace("Ctrl", "Control")}
-                      title={`${label} (${shortcut})`}
-                      className="flex size-9 cursor-pointer items-center justify-center rounded-full bg-white/10 text-white/70 transition-colors hover:bg-white/20 hover:text-white disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-white/10 disabled:hover:text-white/70"
-                    >
-                      <Icon className="size-4" />
-                    </motion.button>
-                  ))}
+              {/* Phones on their side are short, so the tabs stay in the header there too */}
+              {tabList("editor-tab-wide", "max-lg:hidden phone-wide:flex")}
+              <div className="flex items-center justify-end gap-2">
                 <motion.button
                   type="button"
                   whileTap={press}
                   transition={spring.snappy}
                   onClick={handleSave}
                   disabled={!dirty || saving}
-                  className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-semibold text-black transition-colors hover:bg-white/90 disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+                  className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-full bg-white px-4 text-sm font-semibold text-black transition-colors hover:bg-white/90 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   {saving && <Loader2 className="size-4 animate-spin" />}
                   {saving ? "Saving…" : "Save"}
@@ -508,114 +831,22 @@ export function LyricsEditor({
                   transition={spring.snappy}
                   onClick={requestClose}
                   aria-label="Close editor"
-                  className="flex size-9 items-center justify-center rounded-full bg-white/10 text-white/70 transition-colors hover:bg-white/20 hover:text-white cursor-pointer"
+                  className={iconButton}
                 >
                   <X className="size-4" />
                 </motion.button>
               </div>
             </div>
 
-            {/* Tabs and toolbar */}
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-6">
-              <div
-                role="tablist"
-                aria-label="Editor section"
-                className="flex gap-1 rounded-2xl bg-white/5 p-1 ring-1 ring-white/10"
-              >
-                {(
-                  [
-                    ["lyrics", "Lyrics", false],
-                    ["preview", "Preview", !lyrics && rows.length === 0],
-                    ["ids", "Platform IDs", false],
-                  ] as const
-                ).map(([key, label, disabled]) => (
-                  <button
-                    key={key}
-                    type="button"
-                    role="tab"
-                    aria-selected={tab === key}
-                    disabled={disabled}
-                    onClick={() => setTab(key)}
-                    className={cn(
-                      "rounded-xl px-3.5 py-1.5 text-sm font-medium transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-40",
-                      tab === key
-                        ? "bg-white/15 text-white"
-                        : "text-white/55 hover:text-white",
-                    )}
-                  >
-                    {label}
-                    {key === "ids" && idsChanged && (
-                      <span className="ml-1.5 inline-block size-1.5 rounded-full bg-primary align-middle" />
-                    )}
-                  </button>
-                ))}
-              </div>
-
-              {editing && rows.length > 0 && (
-                <label className="flex items-center gap-2 text-sm">
-                  <span className="font-semibold">Offset</span>
-                  <input
-                    value={offsetDraft}
-                    onChange={(e) => setOffsetDraft(e.target.value)}
-                    onBlur={commitOffset}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") e.currentTarget.blur();
-                    }}
-                    inputMode="numeric"
-                    aria-describedby="offset-hint"
-                    className="w-20 rounded-lg bg-white/5 px-2.5 py-1.5 font-mono text-sm tabular-nums ring-1 ring-white/10 focus:ring-white/30 focus:outline-none"
-                  />
-                  <span id="offset-hint" className="text-xs text-white/45">
-                    ms · positive = later
-                  </span>
-                </label>
-              )}
-
-              {tab === "lyrics" && !showPicker && (
-                <motion.button
-                  type="button"
-                  whileTap={press}
-                  transition={spring.snappy}
-                  onClick={openPicker}
-                  title="Fetch this song's lyrics from every source and choose between them"
-                  className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-white/10 px-3.5 py-2 text-sm font-medium text-white/80 transition-colors hover:bg-white/20 hover:text-white sm:ml-auto"
-                >
-                  <RefreshCw className="size-4" />
-                  Refetch
-                </motion.button>
-              )}
-
-              {tab === "lyrics" && !showPicker && showRomaji && (
-                <div
-                  role="radiogroup"
-                  aria-label="Column to show"
-                  className="flex gap-1 rounded-xl bg-white/5 p-0.5 ring-1 ring-white/10 sm:hidden"
-                >
-                  {(["translation", "romaji"] as const).map((field) => (
-                    <button
-                      key={field}
-                      type="button"
-                      role="radio"
-                      aria-checked={mobileColumn === field}
-                      onClick={() => setMobileColumn(field)}
-                      className={cn(
-                        "rounded-lg px-2.5 py-1 text-xs font-medium",
-                        mobileColumn === field
-                          ? "bg-white/15 text-white"
-                          : "text-white/55",
-                      )}
-                    >
-                      {ANNOTATION_LABELS[field]}
-                    </button>
-                  ))}
-                </div>
-              )}
+            {/* Below `lg` the tabs have a row of their own */}
+            <div className="shrink-0 border-b border-white/10 px-4 py-2 sm:px-6 lg:hidden phone-wide:hidden">
+              {tabList("editor-tab-narrow", "w-full sm:w-fit")}
             </div>
 
             {error && (
               <div
                 role="alert"
-                className="mx-4 mb-2 rounded-xl bg-red-500/15 px-3.5 py-2.5 text-sm text-red-200 ring-1 ring-red-400/25 sm:mx-6"
+                className="mx-4 mt-3 shrink-0 rounded-(--ed-control-r) bg-red-500/15 px-3.5 py-2.5 text-sm text-red-200 ring-1 ring-red-400/25 sm:mx-6"
               >
                 {error.message}{" "}
                 {error.trackId && (
@@ -629,165 +860,38 @@ export function LyricsEditor({
               </div>
             )}
 
-            {/* Body */}
-            {tab === "preview" ? (
-              <div className="min-h-0 flex-1 border-t border-white/10">
-                {rows.length === 0 ? (
-                  <p className="py-16 text-center text-sm text-white/50">
-                    Every line was deleted. Close the editor to start over.
-                  </p>
-                ) : (
-                  <LyricsPreview lyrics={editedPayload} track={track} />
-                )}
-              </div>
-            ) : showPicker ? (
-              <LyricsSourcePicker
-                track={track}
-                state={candidates}
-                current={editedPayload}
-                onUse={pickCandidate}
-                onRefetch={fetchCandidates}
-                onClose={() => setPickerOpen(false)}
-              />
-            ) : tab === "lyrics" && !lyrics && rows.length === 0 ? (
-              <div className="flex flex-1 flex-col items-center justify-center gap-4 border-t border-white/10 px-4 pb-16 text-center">
-                <p className="max-w-md text-sm text-white/60">
-                  This track has no synced lyrics yet. Refetch to look for them in
-                  every source.
-                </p>
-              </div>
-            ) : tab === "lyrics" ? (
-              <div className="flex min-h-0 flex-1 flex-col">
-                <div className="flex gap-2 border-y border-white/10 px-3 py-2 text-xs font-semibold text-white/50 sm:px-5">
-                  <div className="flex min-w-0 flex-[3] gap-1 sm:gap-2">
-                    <span className="w-[5.75rem] px-1.5 sm:w-[6.5rem] sm:px-2">Time</span>
-                    <span className="flex-1 px-2">Lyrics</span>
-                    <span className="w-9 text-center">Duet</span>
-                    <span className="w-9 text-center">BG</span>
-                    <span className="w-8" />
-                  </div>
-                  <span className={cn("min-w-0 flex-[2] pl-7", columnVisibility("translation"))}>
-                    Translation
-                  </span>
-                  {showRomaji && (
-                    <span className={cn("min-w-0 flex-[2] pl-7", columnVisibility("romaji"))}>
-                      Romaji
-                    </span>
-                  )}
-                </div>
-
-                <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-6 sm:px-5">
-                  {rows.length === 0 ? (
-                    <p className="py-16 text-center text-sm text-white/50">
-                      Every line was deleted. Close the editor to start over.
-                    </p>
-                  ) : (
-                    <DragDropContext
-                      onDragStart={() => setDragging(true)}
-                      onDragEnd={handleDragEnd}
-                    >
-                      <div className="flex gap-2" style={rowStripes}>
-                        <ol className="min-w-0 flex-[3]">
-                          {rows.map((row, index) => (
-                            <LineRow
-                              key={row.key}
-                              index={index}
-                              line={row.line}
-                              offset={offset}
-                              onStart={onStart}
-                              onText={onText}
-                              onDuet={onDuet}
-                              onBg={onBg}
-                              onRemove={onRemove}
-                            />
-                          ))}
-                        </ol>
-                        <AnnotationColumn
-                          field="translation"
-                          values={translations}
-                          className={columnVisibility("translation")}
-                          onChange={onAnnotation}
-                          onFocus={breakMerge}
-                        />
-                        {showRomaji && (
-                          <AnnotationColumn
-                            field="romaji"
-                            values={romaji}
-                            className={columnVisibility("romaji")}
-                            onChange={onAnnotation}
-                            onFocus={breakMerge}
-                          />
-                        )}
-                      </div>
-                    </DragDropContext>
-                  )}
-                </div>
-                <p className="border-t border-white/10 px-4 py-2.5 text-xs text-white/45 sm:px-6">
-                  Drag a translation or romaji by its handle to the line it
-                  belongs to. The ones in between shift by one line, so a drift
-                  is fixed in one move.
-                </p>
-              </div>
+            {/* The sources take the toolbar's place with a bar of their own,
+                the same height. Views fade in place: opacity only, see above. */}
+            {showPicker ? (
+              <motion.div
+                key="picker"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={crossfade}
+                className="flex min-h-0 flex-1 flex-col"
+              >
+                <LyricsSourcePicker
+                  track={track}
+                  state={candidates}
+                  current={editedPayload}
+                  onUse={pickCandidate}
+                  onRefetch={fetchCandidates}
+                  onClose={() => setPickerOpen(false)}
+                />
+              </motion.div>
             ) : (
-              <div className="min-h-0 flex-1 overflow-y-auto border-t border-white/10 px-4 pt-5 pb-6 sm:px-6">
-                <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:gap-6">
-                  <SongReference track={track} />
-
-                  <div className="min-w-0 flex-1">
-                    <ul className="divide-y divide-white/[0.06] rounded-2xl bg-white/[0.03] px-3 ring-1 ring-white/10 sm:px-4">
-                      {ID_FIELDS.map((config) => {
-                        const search = searches[config.field];
-                        const searchOpen = openSearch === config.field;
-                        return (
-                          <IdRow
-                            key={config.field}
-                            config={config}
-                            value={ids[config.field]}
-                            original={track[config.field] ?? ""}
-                            changed={config.field in idChanges}
-                            onChange={(value) =>
-                              setIds((prev) => ({ ...prev, [config.field]: value }))
-                            }
-                            onSearch={
-                              config.platform
-                                ? () =>
-                                    searchOpen
-                                      ? setOpenSearch(null)
-                                      : searchPlatform(config)
-                                : undefined
-                            }
-                            searching={search?.status === "loading"}
-                            searchOpen={searchOpen}
-                          >
-                            <AnimatePresence initial={false}>
-                              {searchOpen && search && (
-                                <PlatformMatchPanel
-                                  key="results"
-                                  track={track}
-                                  platformLabel={config.label}
-                                  state={search}
-                                  onUse={(id) => {
-                                    setIds((prev) => ({ ...prev, [config.field]: id }));
-                                    setOpenSearch(null);
-                                  }}
-                                  onRetry={() => searchPlatform(config, true)}
-                                  onClose={() => setOpenSearch(null)}
-                                />
-                              )}
-                            </AnimatePresence>
-                          </IdRow>
-                        );
-                      })}
-                    </ul>
-                    <p className="mt-3 max-w-2xl text-xs text-white/45">
-                      When you change or clear an ID, the old one is remembered
-                      as a wrong match and won&apos;t be linked to this track
-                      again. An empty ID can be searched for: pick the result
-                      that is the same recording, then save.
-                    </p>
-                  </div>
-                </div>
-              </div>
+              <>
+                {toolbar}
+                <motion.div
+                  key={tab}
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  transition={crossfade}
+                  className="flex min-h-0 flex-1 flex-col"
+                >
+                  {body}
+                </motion.div>
+              </>
             )}
           </motion.div>
         </div>

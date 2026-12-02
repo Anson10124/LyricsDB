@@ -6,6 +6,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   Check,
+  Info,
   Loader2,
   Pause,
   Play,
@@ -59,7 +60,7 @@ function Badge({
   return (
     <span
       className={cn(
-        "rounded-md bg-white/10 px-1.5 py-0.5 text-[11px] font-medium text-white/70",
+        "rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-medium text-white/70",
         className,
       )}
     >
@@ -85,13 +86,14 @@ function CandidateRow({
   return (
     <li
       className={cn(
-        // Concentric corners: what the preview inside rounds by (`xl`, then `lg`
-        // from `sm`) plus the padding (12px, then 16px)
-        "grid gap-x-5 gap-y-3 rounded-[calc(var(--radius-xl)+0.75rem)] bg-white/[0.04] p-3 ring-1 ring-white/10 sm:grid-cols-[minmax(0,16rem)_minmax(0,1fr)] sm:rounded-[calc(var(--radius-lg)+1rem)] sm:p-4",
+        // Concentric corners, from the outside in: the card rounds by the
+        // dialog's radius minus the gutter, the preview by the card's minus its
+        // padding. The details have padding of their own.
+        "grid gap-x-3 gap-y-1 rounded-(--ed-card-r) bg-white/[0.04] p-(--ed-card-pad) ring-1 ring-white/10 transition-shadow sm:grid-cols-[minmax(0,16rem)_minmax(0,1fr)]",
         inUse && "ring-emerald-300/40",
       )}
     >
-      <div className="flex min-w-0 flex-col gap-2">
+      <div className="flex min-w-0 flex-col gap-2 p-2">
         <div className="flex items-center gap-2.5">
           <span className="w-5 shrink-0 text-sm font-bold text-white/40 tabular-nums">
             {rank}
@@ -130,7 +132,10 @@ function CandidateRow({
           className={cn(
             pillButton,
             "w-fit sm:mt-auto",
-            inUse ? "text-emerald-300" : "hover:bg-white hover:text-black",
+            // Done, not unavailable: keep it readable
+            inUse
+              ? "bg-emerald-400/10 text-emerald-300 disabled:cursor-default disabled:opacity-100"
+              : "hover:bg-white hover:text-black",
           )}
         >
           {inUse && <Check className="size-3.5" />}
@@ -147,16 +152,67 @@ function CandidateRow({
   );
 }
 
+// The bar under the editor's tabs while the sources are shown, the same height
+// as the editor's own toolbar so nothing moves when it takes its place
+function PickerBar({
+  title,
+  onClose,
+  onRefetch,
+  children,
+}: {
+  title: string;
+  onClose: () => void;
+  // Offered once there are results to search again for
+  onRefetch?: () => void;
+  // The previews' transport, between the title and the refresh button
+  children?: React.ReactNode;
+}) {
+  return (
+    <div className="flex h-14 shrink-0 items-center gap-2 border-b border-white/10 px-4 sm:gap-3 sm:px-6">
+      <button
+        type="button"
+        onClick={onClose}
+        aria-label="Back to the lyrics"
+        className={cn(pillButton, "max-sm:w-8 max-sm:justify-center max-sm:px-0")}
+      >
+        <ArrowLeft className="size-3.5" />
+        <span className="max-sm:hidden">Back</span>
+      </button>
+      <h3 className="min-w-0 shrink truncate text-sm font-semibold max-sm:hidden">
+        {title}
+      </h3>
+      <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
+        {children}
+      </div>
+      {onRefetch && (
+        <button
+          type="button"
+          onClick={onRefetch}
+          aria-label="Search all sources again"
+          title="Search all sources again"
+          className={cn(pillButton, "w-8 justify-center px-0")}
+        >
+          <RotateCw className="size-3.5" />
+        </button>
+      )}
+    </div>
+  );
+}
+
 function CandidateList({
   track,
   candidates,
   current,
   onUse,
+  onRefetch,
+  onClose,
 }: {
   track: SanitizedTrack<TrackRecord>;
   candidates: LyricsCandidate[];
   current: SyncedLyricsPayload;
   onUse: (candidate: LyricsCandidate) => void;
+  onRefetch: () => void;
+  onClose: () => void;
 }) {
   const { startMs, endMs } = useMemo(() => {
     const starts = candidates.flatMap(({ lyrics }) =>
@@ -185,25 +241,33 @@ function CandidateList({
   );
 
   const progress = Math.min(100, (position / Math.max(1, endMs)) * 100);
+  const hintText = showVideo
+    ? "Every preview follows the song on YouTube. Click a line to jump there in all of them."
+    : "Every preview follows the same clock, without sound. Click a line to jump there in all of them.";
 
-  const listenButton = videoId ? (
-    <ListenButton
-      listening={listening}
-      onClick={() => setListening((prev) => !prev)}
-      label
-      className="h-8 px-3 text-xs font-semibold"
-    />
-  ) : null;
+  const listenButton = (inBar: boolean) =>
+    videoId ? (
+      <ListenButton
+        listening={listening}
+        onClick={() => setListening((prev) => !prev)}
+        label
+        className={cn(
+          "h-8 shrink-0 px-3 text-xs font-semibold",
+          // Icon only in the bar on phones, where the width goes to the scrubber
+          inBar && "max-sm:w-8 max-sm:px-0 max-sm:[&>span]:hidden",
+        )}
+      />
+    ) : null;
 
   const transport = (
-    <div className={cn("flex items-center gap-x-3", showVideo && "w-full")}>
+    <div className="flex min-w-0 flex-1 items-center gap-x-3">
       <motion.button
         type="button"
         whileTap={press}
         transition={spring.snappy}
         onClick={clock.togglePlay}
         aria-label={playing ? "Pause previews" : "Play all previews"}
-        className="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-white text-black transition-colors hover:bg-white/90"
+        className="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-white text-black transition-colors hover:bg-white/90"
       >
         {playing ? (
           <Pause className="size-4 fill-current" />
@@ -211,19 +275,9 @@ function CandidateList({
           <Play className="size-4 translate-x-px fill-current" />
         )}
       </motion.button>
-      <div
-        className={cn(
-          "flex items-center gap-2 text-[11px] font-medium text-white/70 tabular-nums",
-          showVideo && "min-w-0 flex-1",
-        )}
-      >
-        <span className="w-8 text-right">{formatDuration(position)}</span>
-        <div
-          className={cn(
-            "relative flex h-6 items-center rounded has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-white/50",
-            showVideo ? "min-w-0 flex-1" : "w-28 sm:w-48",
-          )}
-        >
+      <div className="flex min-w-0 flex-1 items-center gap-2 text-[11px] font-medium text-white/70 tabular-nums">
+        <span className="w-8 shrink-0 text-right">{formatDuration(position)}</span>
+        <div className="relative flex h-6 min-w-0 flex-1 items-center rounded-full has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-white/50">
           <div className="h-1 w-full overflow-hidden rounded-full bg-white/20">
             <div
               className="h-full rounded-full bg-white/90"
@@ -242,73 +296,80 @@ function CandidateList({
             className="absolute inset-0 h-full w-full cursor-pointer appearance-none opacity-0"
           />
         </div>
-        <span className="w-8">{formatDuration(endMs)}</span>
+        <span className="w-8 shrink-0">{formatDuration(endMs)}</span>
       </div>
-      {!showVideo && listenButton}
     </div>
   );
 
-  const hint = (
-    <p
-      className={cn(
-        "min-w-0 text-xs text-white/50",
-        // On phones the card is kept short, so the hint goes
-        showVideo ? "max-sm:hidden" : "flex-1 basis-60",
-      )}
-    >
-      {showVideo
-        ? "Every preview follows the song on YouTube. Click a line to jump there in all of them."
-        : "Every preview follows the same clock, without sound. Click a line to jump there in all of them."}
-    </p>
-  );
+  const title = `${candidates.length} ${candidates.length === 1 ? "result" : "results"}, best first`;
 
   return (
-    // With the video, wide screens give it and the song's details a column of
-    // their own, so the list keeps its whole height. Narrower screens scroll
-    // the card and the list together.
-    <div
-      className={cn(
-        "flex min-h-0 flex-1 flex-col",
-        showVideo && "max-lg:overflow-y-auto lg:flex-row",
-      )}
-    >
-      {showVideo ? (
-        <div className="px-4 pt-2 pb-4 sm:px-6 max-lg:shrink-0 max-lg:border-b max-lg:border-white/10 lg:flex lg:w-[22rem] lg:shrink-0 lg:flex-col lg:overflow-y-auto lg:border-r lg:border-white/10 lg:py-4">
-          <ListenPanel
-            track={track}
-            clock={clock}
-            onFail={() => setListening(false)}
-          >
-            {transport}
-            {listenButton}
-            {hint}
-          </ListenPanel>
-        </div>
-      ) : (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-white/10 px-4 pb-3 sm:px-6">
-          {transport}
-          {hint}
-        </div>
-      )}
+    <>
+      <PickerBar title={title} onClose={onClose} onRefetch={onRefetch}>
+        {/* With the video, the transport is in its card instead */}
+        {!showVideo && (
+          <>
+            <div className="flex min-w-0 flex-1 items-center gap-2 sm:max-w-96 sm:gap-3">
+              {transport}
+              {listenButton(true)}
+            </div>
+            <p className="min-w-0 flex-1 truncate text-xs text-white/50 max-xl:hidden">
+              {hintText}
+            </p>
+            <span
+              title={hintText}
+              aria-label={hintText}
+              role="img"
+              className="ml-auto flex size-8 shrink-0 items-center justify-center text-white/40 max-sm:hidden xl:hidden"
+            >
+              <Info className="size-4" />
+            </span>
+          </>
+        )}
+      </PickerBar>
 
-      <ol
+      {/* With the video, wide screens give it and the song's details a column
+          of their own, so the list keeps its whole height. Narrower screens
+          scroll the card and the list together. */}
+      <div
         className={cn(
-          "flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-4 sm:px-6",
-          showVideo && "max-lg:flex-none max-lg:overflow-visible",
+          "flex min-h-0 flex-1 flex-col",
+          showVideo && "max-lg:overflow-y-auto lg:flex-row",
         )}
       >
-        {candidates.map((candidate, i) => (
-          <CandidateRow
-            key={candidate.id}
-            candidate={candidate}
-            rank={i + 1}
-            clock={clock}
-            inUse={keys[i] === currentKey}
-            onUse={onUse}
-          />
-        ))}
-      </ol>
-    </div>
+        {showVideo && (
+          <div className="p-(--ed-gutter) max-lg:shrink-0 max-lg:pb-0 lg:flex lg:w-[22rem] lg:shrink-0 lg:flex-col lg:overflow-y-auto lg:pr-0">
+            <ListenPanel
+              track={track}
+              clock={clock}
+              onFail={() => setListening(false)}
+            >
+              {transport}
+              {listenButton(false)}
+              <p className="min-w-0 text-xs text-white/50 max-sm:hidden">{hintText}</p>
+            </ListenPanel>
+          </div>
+        )}
+
+        <ol
+          className={cn(
+            "flex min-h-0 flex-1 flex-col gap-(--ed-gutter) overflow-y-auto p-(--ed-gutter)",
+            showVideo && "max-lg:flex-none max-lg:overflow-visible",
+          )}
+        >
+          {candidates.map((candidate, i) => (
+            <CandidateRow
+              key={candidate.id}
+              candidate={candidate}
+              rank={i + 1}
+              clock={clock}
+              inUse={keys[i] === currentKey}
+              onUse={onUse}
+            />
+          ))}
+        </ol>
+      </div>
+    </>
   );
 }
 
@@ -328,67 +389,55 @@ export function LyricsSourcePicker({
   return (
     <section
       aria-label="Lyrics from every source"
-      className="flex min-h-0 flex-1 flex-col border-t border-white/10"
+      className="flex min-h-0 flex-1 flex-col"
     >
-      <div className="flex items-center gap-3 px-4 py-3 sm:px-6 border-b border-white/10">
-        <button type="button" onClick={onClose} className={pillButton}>
-          <ArrowLeft className="size-3.5" />
-          Back
-        </button>
-        <h3 className="min-w-0 flex-1 truncate text-sm font-semibold">
-          {state.status === "done" && state.candidates.length > 0
-            ? `${state.candidates.length} ${state.candidates.length === 1 ? "result" : "results"}, best first`
-            : "Refetch lyrics"}
-        </h3>
-        {state.status === "done" && (
-          <button
-            type="button"
-            onClick={onRefetch}
-            aria-label="Search all sources again"
-            title="Search all sources again"
-            className={pillButton}
-          >
-            <RotateCw className="size-3.5" />
-          </button>
-        )}
-      </div>
-
-      {state.status === "loading" ? (
-        <p
-          role="status"
-          className="flex flex-1 items-center justify-center gap-2 px-4 pb-16 text-sm text-white/60"
-        >
-          <Loader2 className="size-4 animate-spin" />
-          Asking every lyrics source. This can take up to 20 seconds…
-        </p>
-      ) : state.status === "error" ? (
-        <div
-          role="alert"
-          className="flex flex-1 flex-col items-center justify-center gap-3 px-4 pb-16 text-center"
-        >
-          <p className="flex items-center gap-1.5 text-sm text-red-200">
-            <AlertTriangle className="size-4 shrink-0" />
-            {state.message}
-          </p>
-          {state.canRetry && (
-            <button type="button" onClick={onRefetch} className={pillButton}>
-              <RotateCw className="size-3.5" />
-              Try again
-            </button>
-          )}
-        </div>
-      ) : state.candidates.length === 0 ? (
-        <p className="m-auto max-w-md px-4 pb-16 text-center text-sm text-white/60">
-          No source has synced lyrics for this song right now. If a platform ID is
-          missing or wrong, fix it under Platform IDs, save, and try again.
-        </p>
-      ) : (
+      {state.status === "done" && state.candidates.length > 0 ? (
         <CandidateList
           track={track}
           candidates={state.candidates}
           current={current}
           onUse={onUse}
+          onRefetch={onRefetch}
+          onClose={onClose}
         />
+      ) : (
+        <>
+          <PickerBar
+            title="Refetch lyrics"
+            onClose={onClose}
+            onRefetch={state.status === "done" ? onRefetch : undefined}
+          />
+          {state.status === "loading" ? (
+            <p
+              role="status"
+              className="flex flex-1 items-center justify-center gap-2 px-4 pb-16 text-sm text-white/60"
+            >
+              <Loader2 className="size-4 animate-spin" />
+              Asking every lyrics source. This can take up to 20 seconds…
+            </p>
+          ) : state.status === "error" ? (
+            <div
+              role="alert"
+              className="flex flex-1 flex-col items-center justify-center gap-3 px-4 pb-16 text-center"
+            >
+              <p className="flex items-center gap-1.5 text-sm text-red-200">
+                <AlertTriangle className="size-4 shrink-0" />
+                {state.message}
+              </p>
+              {state.canRetry && (
+                <button type="button" onClick={onRefetch} className={pillButton}>
+                  <RotateCw className="size-3.5" />
+                  Try again
+                </button>
+              )}
+            </div>
+          ) : (
+            <p className="m-auto max-w-md px-4 pb-16 text-center text-sm text-white/60">
+              No source has synced lyrics for this song right now. If a platform ID
+              is missing or wrong, fix it under Platform IDs, save, and try again.
+            </p>
+          )}
+        </>
       )}
     </section>
   );
