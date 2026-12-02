@@ -330,7 +330,7 @@ export function LyricsSourcePicker({
       aria-label="Lyrics from every source"
       className="flex min-h-0 flex-1 flex-col border-t border-white/10"
     >
-      <div className="flex items-center gap-3 px-4 py-3 sm:px-6">
+      <div className="flex items-center gap-3 px-4 py-3 sm:px-6 border-b border-white/10">
         <button type="button" onClick={onClose} className={pillButton}>
           <ArrowLeft className="size-3.5" />
           Back
