@@ -50,7 +50,7 @@ export function IdRow({
             {label}
           </label>
           {changed && (
-            <span className="rounded bg-primary/15 px-1.5 py-0.5 text-[10px] font-medium text-primary">
+            <span className="rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-medium text-primary">
               {id ? "changed" : "will be removed"}
             </span>
           )}
@@ -65,7 +65,7 @@ export function IdRow({
             spellCheck={false}
             autoComplete="off"
             className={cn(
-              "min-w-0 flex-1 rounded-xl bg-white/5 px-3 py-2 font-mono text-sm ring-1 ring-white/10 placeholder:text-white/20 focus:ring-white/30 focus:outline-none",
+              "h-9 min-w-0 flex-1 rounded-(--ed-control-r) bg-white/5 px-3 font-mono text-sm ring-1 ring-white/10 transition-[box-shadow,background-color] placeholder:text-white/20 focus:bg-white/[0.07] focus:ring-white/30 focus:outline-none",
               changed && "ring-primary/40",
             )}
           />

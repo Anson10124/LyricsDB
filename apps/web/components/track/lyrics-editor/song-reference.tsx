@@ -15,14 +15,16 @@ export function SongReference({ track }: { track: SanitizedTrack<TrackRecord> })
   return (
     <aside
       aria-label="The song these IDs should point to"
-      className="flex items-center gap-3 rounded-2xl bg-white/[0.03] p-3 ring-1 ring-white/10 sm:sticky sm:top-0 sm:w-56 sm:shrink-0 sm:flex-col sm:items-stretch"
+      className="flex gap-3 rounded-(--ed-card-r) bg-white/[0.03] p-(--ed-card-pad) ring-1 ring-white/10 sm:sticky sm:top-0 sm:w-56 sm:shrink-0 sm:flex-col sm:gap-2"
     >
-      <div className="relative size-14 shrink-0 overflow-hidden rounded-xl bg-white/5 sm:aspect-square sm:h-auto sm:w-full">
+      {/* On phones the cover is as tall as the card's three lines of text, so
+          the padding is the same all round and its corners nest in the card's */}
+      <div className="relative size-[4.375rem] shrink-0 overflow-hidden rounded-(--ed-inner-r) bg-white/5 sm:aspect-square sm:size-auto sm:w-full">
         {coverUrl ? (
           <CoverImage
             src={coverUrl}
             alt={track.album || track.title}
-            sizes="(min-width: 640px) 224px, 56px"
+            sizes="(min-width: 640px) 224px, 70px"
           />
         ) : (
           <div className="flex size-full items-center justify-center text-white/30">
@@ -30,7 +32,7 @@ export function SongReference({ track }: { track: SanitizedTrack<TrackRecord> })
           </div>
         )}
       </div>
-      <div className="min-w-0 flex-1 sm:px-1 sm:pb-1">
+      <div className="min-w-0 flex-1 self-center py-1 sm:self-auto sm:px-2 sm:pt-0 sm:pb-2">
         <p className="truncate font-semibold sm:line-clamp-2 sm:whitespace-normal">
           {track.title}
         </p>

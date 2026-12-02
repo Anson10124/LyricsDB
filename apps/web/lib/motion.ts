@@ -18,6 +18,12 @@ export const easeOutExpo = [0.16, 1, 0.3, 1] as const;
 
 export const fade: Transition = { duration: 0.5, ease: easeOutExpo };
 
+// Leaving is quicker than arriving, and accelerates away
+export const exit: Transition = { duration: 0.18, ease: [0.4, 0, 1, 1] };
+
+// Swapping one view for another in place: opacity only, so nothing moves
+export const crossfade: Transition = { duration: 0.15, ease: easeOutExpo };
+
 /** Parent that reveals its children one after another */
 export const stagger = (step = 0.06, delay = 0): Variants => ({
   hidden: {},

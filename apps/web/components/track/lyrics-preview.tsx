@@ -84,8 +84,9 @@ export function LyricsPreview({
   return (
     <div className="flex h-full w-full select-none flex-col font-[family-name:var(--font-inter)] text-white lg:flex-row">
       {showVideo && (
-        // Above the lyrics on narrow screens, beside them on wide ones
-        <div className="flex shrink-0 px-4 pt-4 lg:w-[20.5rem] lg:p-6 lg:pr-0">
+        // Above the lyrics on narrow screens, beside them on wide ones. One
+        // gutter from the dialog's edge, so the card's corner nests in its corner.
+        <div className="flex shrink-0 p-(--ed-gutter) pb-0 lg:w-[20rem] lg:pr-0 lg:pb-(--ed-gutter)">
           <ListenPanel
             track={track}
             clock={clock}
