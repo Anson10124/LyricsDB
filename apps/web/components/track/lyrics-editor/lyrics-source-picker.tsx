@@ -22,7 +22,6 @@ import { lineStart, payloadEndMs, toEditableLines } from "@repo/lyrics/editor";
 import { providerLabel } from "@/components/stats/stats-format";
 import { CandidatePreview } from "@/components/track/lyrics-editor/candidate-preview";
 import {
-  ListenButton,
   ListenPanel,
 } from "@/components/track/lyrics-editor/preview-video";
 import {
@@ -227,12 +226,14 @@ function CandidateList({
     };
   }, [candidates, track.durationMs]);
 
-  const clock = usePreviewClock(startMs, endMs);
-  const { position, playing } = clock;
-  // The song on YouTube takes over as the clock, so the sources can be judged by ear
-  const [listening, setListening] = useState(false);
   const videoId = track.youtubeId;
-  const showVideo = listening && Boolean(videoId);
+  // The song on YouTube is the clock, so the sources can be judged by ear. It
+  // waits for play; without a video the previews play silently on their own.
+  const clock = usePreviewClock(startMs, endMs, { autoPlay: !videoId });
+  const { position, playing } = clock;
+  // YouTube couldn't play the song, so the previews go back to their own timer
+  const [videoFailed, setVideoFailed] = useState(false);
+  const showVideo = Boolean(videoId) && !videoFailed;
 
   const currentKey = useMemo(() => JSON.stringify(current), [current]);
   const keys = useMemo(
@@ -244,20 +245,6 @@ function CandidateList({
   const hintText = showVideo
     ? "Every preview follows the song on YouTube. Click a line to jump there in all of them."
     : "Every preview follows the same clock, without sound. Click a line to jump there in all of them.";
-
-  const listenButton = (inBar: boolean) =>
-    videoId ? (
-      <ListenButton
-        listening={listening}
-        onClick={() => setListening((prev) => !prev)}
-        label
-        className={cn(
-          "h-8 shrink-0 px-3 text-xs font-semibold",
-          // Icon only in the bar on phones, where the width goes to the scrubber
-          inBar && "max-sm:w-8 max-sm:px-0 max-sm:[&>span]:hidden",
-        )}
-      />
-    ) : null;
 
   const transport = (
     <div className="flex min-w-0 flex-1 items-center gap-x-3">
@@ -311,7 +298,6 @@ function CandidateList({
           <>
             <div className="flex min-w-0 flex-1 items-center gap-2 sm:max-w-96 sm:gap-3">
               {transport}
-              {listenButton(true)}
             </div>
             <p className="min-w-0 flex-1 truncate text-xs text-white/50 max-xl:hidden">
               {hintText}
@@ -342,10 +328,9 @@ function CandidateList({
             <ListenPanel
               track={track}
               clock={clock}
-              onFail={() => setListening(false)}
+              onFail={() => setVideoFailed(true)}
             >
               {transport}
-              {listenButton(false)}
               <p className="min-w-0 text-xs text-white/50 max-sm:hidden">{hintText}</p>
             </ListenPanel>
           </div>

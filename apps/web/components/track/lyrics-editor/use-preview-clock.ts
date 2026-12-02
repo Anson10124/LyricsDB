@@ -20,14 +20,19 @@ export interface PreviewVideoDriver {
 }
 
 /**
- * A playback position for lyrics previews. It plays from `startMs` on its own,
- * silently, and several previews can follow the same one to be compared. A video
- * can take over as the clock (see `attachVideo`), which makes the previews follow
- * the song itself.
+ * A playback position for lyrics previews. It plays from `startMs`, silently, and
+ * several previews can follow the same one to be compared. A video can take over
+ * as the clock (see `attachVideo`), which makes the previews follow the song
+ * itself. With `autoPlay` off it waits at `startMs` for the visitor to press play,
+ * so a song on YouTube doesn't start by itself.
  */
-export function usePreviewClock(startMs: number, endMs: number) {
+export function usePreviewClock(
+  startMs: number,
+  endMs: number,
+  { autoPlay = true }: { autoPlay?: boolean } = {},
+) {
   const [position, setPosition] = useState(startMs);
-  const [playing, setPlaying] = useState(true);
+  const [playing, setPlaying] = useState(autoPlay);
   const [seeking, setSeeking] = useState(false);
   // Set while a video is ready and is the clock, and the timer below rests
   const [driven, setDriven] = useState(false);

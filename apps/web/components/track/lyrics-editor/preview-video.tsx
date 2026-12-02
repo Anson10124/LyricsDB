@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Headphones, LoaderCircle } from "lucide-react";
+import { LoaderCircle } from "lucide-react";
 import { toast } from "sonner";
 import type { SanitizedTrack, TrackRecord } from "@repo/types";
 import {
@@ -12,40 +12,6 @@ import { cn, formatDuration, uniqueArtists } from "@/lib/utils";
 import type { usePreviewClock } from "./use-preview-clock";
 
 type PreviewClock = ReturnType<typeof usePreviewClock>;
-
-export function ListenButton({
-  listening,
-  onClick,
-  label = false,
-  className,
-}: {
-  listening: boolean;
-  onClick: () => void;
-  // Shows the words next to the icon
-  label?: boolean;
-  className?: string;
-}) {
-  const text = listening ? "Stop listening" : "Listen on YouTube";
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={listening}
-      aria-label={label ? undefined : text}
-      title={text}
-      className={cn(
-        "inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full transition-colors",
-        listening
-          ? "bg-white text-black hover:bg-white/90"
-          : "bg-white/10 text-white/85 hover:bg-white/20 hover:text-white",
-        className,
-      )}
-    >
-      <Headphones className="size-4" />
-      {label && <span>{listening ? "Listening" : "Listen"}</span>}
-    </button>
-  );
-}
 
 /**
  * The song on YouTube, in view, as the clock of a preview, with what song it is

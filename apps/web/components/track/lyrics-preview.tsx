@@ -8,10 +8,7 @@ import type {
   SyncedLyricsPayload,
   TrackRecord,
 } from "@repo/types";
-import {
-  ListenButton,
-  ListenPanel,
-} from "@/components/track/lyrics-editor/preview-video";
+import { ListenPanel } from "@/components/track/lyrics-editor/preview-video";
 import {
   PREVIEW_LEAD_IN_MS,
   usePreviewClock,
@@ -36,8 +33,9 @@ function formatTime(ms: number) {
   return `${minutes}:${seconds.toString().padStart(2, "0")}`;
 }
 
-// A lyrics-only player for checking an edit before it is saved. It is silent
-// until the visitor listens on YouTube, which makes the song the clock.
+// A lyrics-only player for checking an edit before it is saved. With a YouTube
+// video the song is the clock, waiting for the visitor to press play; without
+// one the lyrics play silently on their own.
 export function LyricsPreview({
   lyrics,
   track,
@@ -47,7 +45,9 @@ export function LyricsPreview({
 }) {
   const trackDurationMs = track.durationMs;
   const videoId = track.youtubeId;
-  const [listening, setListening] = useState(false);
+  // YouTube couldn't play the song, so the preview goes back to its own timer
+  const [videoFailed, setVideoFailed] = useState(false);
+  const showVideo = Boolean(videoId) && !videoFailed;
   const lyricLines = useMemo(() => convertCompactToAmllLines(lyrics), [lyrics]);
   const firstStart = lyricLines[0]?.startTime ?? 0;
   const lastEnd = lyricLines.reduce((max, line) => Math.max(max, line.endTime), 0);
@@ -57,6 +57,7 @@ export function LyricsPreview({
   const clock = usePreviewClock(
     Math.max(0, firstStart - PREVIEW_LEAD_IN_MS),
     durationMs,
+    { autoPlay: !videoId },
   );
   const {
     position: currentTime,
@@ -78,9 +79,6 @@ export function LyricsPreview({
 
   const progress = Math.min(100, (currentTime / durationMs) * 100);
 
-  const showVideo = listening && Boolean(videoId);
-  const toggleListening = () => setListening((prev) => !prev);
-
   return (
     <div className="flex h-full w-full select-none flex-col font-[family-name:var(--font-inter)] text-white lg:flex-row">
       {showVideo && (
@@ -91,7 +89,7 @@ export function LyricsPreview({
             track={track}
             clock={clock}
             small
-            onFail={() => setListening(false)}
+            onFail={() => setVideoFailed(true)}
             // From `lg` the controls are in the card, as in the source
             // comparison; below that the bar over the lyrics has them
             controlsClassName="max-lg:hidden"
@@ -133,12 +131,6 @@ export function LyricsPreview({
                 <span className="w-8">{formatTime(durationMs)}</span>
               </div>
             </div>
-            <ListenButton
-              listening={listening}
-              onClick={toggleListening}
-              label
-              className="h-8 px-3 text-xs font-semibold"
-            />
             <p className="text-xs text-white/50">
               The preview follows the song on YouTube. Click a line to jump there.
             </p>
@@ -205,13 +197,6 @@ export function LyricsPreview({
             </div>
             <span className="w-8">{formatTime(durationMs)}</span>
           </div>
-          {videoId && (
-            <ListenButton
-              listening={listening}
-              onClick={toggleListening}
-              className="size-10"
-            />
-          )}
         </div>
       </div>
     </div>
