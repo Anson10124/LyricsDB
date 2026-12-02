@@ -85,7 +85,7 @@ export function LyricsPreview({
     <div className="flex h-full w-full select-none flex-col font-[family-name:var(--font-inter)] text-white lg:flex-row">
       {showVideo && (
         // Above the lyrics on narrow screens, beside them on wide ones
-        <div className="flex shrink-0 px-4 pt-4 lg:items-start lg:px-0 lg:pt-8 lg:pl-8">
+        <div className="flex shrink-0 px-4 pt-4 lg:w-[20.5rem] lg:p-6 lg:pr-0">
           <ListenPanel
             track={track}
             clock={clock}

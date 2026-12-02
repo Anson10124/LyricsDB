@@ -85,7 +85,9 @@ function CandidateRow({
   return (
     <li
       className={cn(
-        "grid gap-x-5 gap-y-3 rounded-2xl bg-white/[0.04] p-3 ring-1 ring-white/10 sm:grid-cols-[minmax(0,16rem)_minmax(0,1fr)] sm:p-4",
+        // Concentric corners: what the preview inside rounds by (`xl`, then `lg`
+        // from `sm`) plus the padding (12px, then 16px)
+        "grid gap-x-5 gap-y-3 rounded-[calc(var(--radius-xl)+0.75rem)] bg-white/[0.04] p-3 ring-1 ring-white/10 sm:grid-cols-[minmax(0,16rem)_minmax(0,1fr)] sm:rounded-[calc(var(--radius-lg)+1rem)] sm:p-4",
         inUse && "ring-emerald-300/40",
       )}
     >
@@ -270,7 +272,7 @@ function CandidateList({
       )}
     >
       {showVideo ? (
-        <div className="px-4 pb-4 sm:px-6 max-lg:shrink-0 max-lg:border-b max-lg:border-white/10 lg:w-[23.5rem] lg:shrink-0 lg:overflow-y-auto lg:border-r lg:border-white/10 lg:pb-2">
+        <div className="px-4 pb-4 sm:px-6 max-lg:shrink-0 max-lg:border-b max-lg:border-white/10 lg:flex lg:w-[22rem] lg:shrink-0 lg:flex-col lg:overflow-y-auto lg:border-r lg:border-white/10 lg:py-4">
           <ListenPanel
             track={track}
             clock={clock}

@@ -94,13 +94,15 @@ export function ListenPanel({
         className={cn(
           // A grid on phones: the player and the details, then the controls
           // across both. From `sm` the details and controls share a column.
-          "grid w-full grid-cols-[100px_minmax(0,1fr)] gap-x-3 gap-y-3 rounded-2xl bg-white/[0.04] p-3 ring-1 ring-white/10 sm:flex sm:flex-row sm:items-stretch sm:gap-4 lg:w-80 lg:flex-col lg:gap-3",
+          // Concentric corners: the player inside rounds by `xl`, so the card is
+          // that plus its 12px of padding
+          "grid w-full grid-cols-[100px_minmax(0,1fr)] gap-x-3 gap-y-3 rounded-[calc(var(--radius-xl)+0.75rem)] bg-white/[0.04] p-3 ring-1 ring-white/10 sm:flex sm:flex-row sm:items-stretch sm:gap-4 lg:w-full lg:flex-1 lg:flex-col lg:gap-3",
           className,
         )}
       >
         <div
           ref={anchorRef}
-          className="relative flex aspect-square w-[100px] shrink-0 items-center justify-center overflow-hidden rounded-xl bg-black ring-1 ring-white/10 sm:w-56 lg:w-full"
+          className="relative flex aspect-square w-[100px] shrink-0 items-center justify-center overflow-hidden rounded-xl bg-black ring-1 ring-white/10 sm:w-56 lg:aspect-auto lg:min-h-[12.5rem] lg:w-full lg:flex-1"
         >
           {!ready && (
             <LoaderCircle
@@ -111,7 +113,7 @@ export function ListenPanel({
           )}
         </div>
 
-        <div className="contents sm:flex sm:min-w-0 sm:flex-1 sm:flex-col sm:gap-3 sm:py-1 sm:pr-2 lg:p-1">
+        <div className="contents sm:flex sm:min-w-0 sm:flex-1 sm:flex-col sm:gap-3 sm:py-1 sm:pr-2 lg:flex-none lg:p-1">
           <div className="min-w-0 py-0.5 sm:py-0">
             <p className="line-clamp-2 text-base font-semibold leading-snug">
               {track.title}
@@ -145,8 +147,8 @@ export function ListenPanel({
         getAnchor={() => anchorRef.current}
         // The editor is above the page, and so must the player be
         elevated
-        // The phone layout's 100px box
-        shrinkToFit
+        // The card's own box, which is 100px on phones
+        matchAnchor
         getStart={clock.getStart}
         onReady={() => {
           setReady(true);

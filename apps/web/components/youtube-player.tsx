@@ -35,9 +35,10 @@ interface YouTubePlayerProps {
   getAnchor: () => Element | null;
   // Above the fullscreen player rather than just the page
   elevated: boolean;
-  // An anchor under the 200px minimum gets the player scaled down onto it,
-  // rather than a 200px player centred on it that overflows the anchor
-  shrinkToFit?: boolean;
+  // Fits the player exactly onto its anchor: with the anchor's corners, and
+  // scaled down onto one under the 200px minimum rather than centred on it as
+  // a 200px player that overflows it
+  matchAnchor?: boolean;
   // Where a video that is being loaded starts, and whether it plays
   getStart: () => { positionMs: number; playing: boolean };
   onReady: () => void;
@@ -175,14 +176,17 @@ export function YouTubePlayer(props: YouTubePlayerProps) {
     const follow = () => {
       frame = requestAnimationFrame(follow);
       const layer = layerRef.current;
-      const rect = propsRef.current.getAnchor()?.getBoundingClientRect();
-      if (!layer || !rect || rect.width === 0 || rect.height === 0) return;
+      const anchor = propsRef.current.getAnchor();
+      const rect = anchor?.getBoundingClientRect();
+      if (!layer || !anchor || !rect || rect.width === 0 || rect.height === 0) {
+        return;
+      }
+      const matchAnchor = propsRef.current.matchAnchor;
       const width = Math.round(Math.max(MIN_SIZE_PX, rect.width));
       const height = Math.round(Math.max(MIN_SIZE_PX, rect.height));
       // Smaller than YouTube allows: the player keeps its real size, which it
       // needs to start playing, and is scaled down onto the anchor
-      const shrink =
-        propsRef.current.shrinkToFit && (rect.width < width || rect.height < height);
+      const shrink = matchAnchor && (rect.width < width || rect.height < height);
       const scaleX = shrink ? rect.width / width : 1;
       const scaleY = shrink ? rect.height / height : 1;
       const left = shrink
@@ -200,8 +204,13 @@ export function YouTubePlayer(props: YouTubePlayerProps) {
       layer.style.height = `${height}px`;
       layer.style.transformOrigin = "top left";
       layer.style.transform = shrink ? `scale(${scaleX}, ${scaleY})` : "";
-      // 12px once scaled, like the anchor beneath it
-      layer.style.borderRadius = shrink ? `${12 / scaleX}px / ${12 / scaleY}px` : "";
+      if (matchAnchor) {
+        // The anchor's corners, which the player's own classes don't know. Once
+        // scaled they are divided by the scale to come out the same.
+        const radius =
+          parseFloat(getComputedStyle(anchor).borderTopLeftRadius) || 0;
+        layer.style.borderRadius = `${radius / scaleX}px / ${radius / scaleY}px`;
+      }
     };
     follow();
     return () => cancelAnimationFrame(frame);

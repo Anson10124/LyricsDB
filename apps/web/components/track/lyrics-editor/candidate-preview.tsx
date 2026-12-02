@@ -114,7 +114,7 @@ export function CandidatePreview({
     <div
       aria-hidden
       // The current line stays in the middle however tall the others are
-      className="grid h-44 min-w-0 grid-rows-[minmax(0,1fr)_auto_minmax(0,1fr)] gap-y-2.5 overflow-hidden rounded-xl bg-black/30 px-4 select-none ring-1 ring-white/5"
+      className="grid h-44 min-w-0 grid-rows-[minmax(0,1fr)_auto_minmax(0,1fr)] gap-y-2.5 overflow-hidden rounded-xl bg-black/30 sm:rounded-lg px-4 select-none ring-1 ring-white/5"
     >
       {[current - 1, current, current + 1].map((index) => {
         const group = groups[index];
