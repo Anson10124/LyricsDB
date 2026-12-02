@@ -273,6 +273,20 @@ body {
 }
 
 /*
+ * Site shape: the lyrics editor's steps (28 → 20 → 12 → 4, 8px apart) for the
+ * rest of the app. What a surface holds rounds by the surface's radius minus
+ * the gutter between them, so keep that gutter at 8px (`p-(--site-gutter)`).
+ * Pills inside pills use `rounded-full` with equal gaps on every side instead.
+ */
+:root {
+  --site-r: 28px; /* large surfaces: sheets, the track cover */
+  --site-gutter: 8px; /* between a surface's edge and the rows inside it */
+  --site-card-r: 20px; /* cards, menus, the search results */
+  --site-row-r: calc(var(--site-card-r) - var(--site-gutter)); /* 12px: rows, menu items */
+  --site-thumb-r: calc(var(--site-row-r) - var(--site-gutter)); /* 4px: a cover in a row */
+}
+
+/*
  * Lyrics editor shape and spacing, worked out from the outside in so every
  * corner nests: a card's radius is the dialog's minus the gutter between them,
  * and what a card holds rounds by the card's radius minus its padding. Use these

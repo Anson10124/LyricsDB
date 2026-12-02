@@ -202,7 +202,7 @@ export function InputBar({
           layout
           transition={{ type: "spring", stiffness: 400, damping: 30 }}
           className={cn(
-            "relative flex items-center gap-2.5 rounded-2xl border px-4 py-3 transition-all duration-300 shadow-sm",
+            "relative flex items-center gap-2.5 rounded-full border py-3 pr-3 pl-4 transition-all duration-300 shadow-sm",
             isFocused || isOpen
               ? "border-primary/50 bg-background/95 ring-2 ring-primary/20 shadow-lg"
               : "border-border/70 bg-card/80 hover:border-border hover:bg-card/95",
@@ -265,7 +265,7 @@ export function InputBar({
                   animate={{ scale: 1, opacity: 1, x: 0 }}
                   exit={{ scale: 0.8, opacity: 0, x: 8 }}
                   transition={{ type: "spring", stiffness: 500, damping: 30 }}
-                  className="flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-1.5 text-xs font-semibold text-primary-foreground shadow-sm hover:bg-primary/90 transition-colors disabled:opacity-50 cursor-pointer"
+                  className="flex items-center gap-1.5 rounded-full bg-primary px-3.5 py-1.5 text-xs font-semibold text-primary-foreground shadow-sm hover:bg-primary/90 transition-colors disabled:opacity-50 cursor-pointer"
                 >
                   {isUrl ? (
                     <>
@@ -293,7 +293,7 @@ export function InputBar({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -6, scale: 0.98 }}
             transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
-            className="absolute left-4 right-4 top-[calc(100%+8px)] overflow-hidden rounded-2xl border border-border/80 bg-card/95 backdrop-blur-xl shadow-2xl"
+            className="absolute left-4 right-4 top-[calc(100%+8px)] overflow-hidden rounded-(--site-card-r) border border-border/80 bg-card/95 backdrop-blur-xl shadow-2xl"
           >
             <div className="flex items-center justify-between border-b border-border/50 px-3.5 py-2 text-[11px] font-medium text-muted-foreground">
               <span className="flex items-center gap-1.5">
@@ -306,7 +306,7 @@ export function InputBar({
               )}
             </div>
 
-            <div className="max-h-[min(340px,45vh)] overflow-y-auto p-1.5 flex flex-col gap-1">
+            <div className="max-h-[min(340px,45vh)] overflow-y-auto p-(--site-gutter) flex flex-col gap-1">
               {isSearching && results.length === 0 && (
                 <div className="flex items-center justify-center gap-2.5 py-8 text-sm text-muted-foreground">
                   <Loader2 className="size-4 animate-spin text-primary" />
@@ -339,7 +339,7 @@ export function InputBar({
                     onClick={() => handlePickTrack(track)}
                     onMouseEnter={() => setSelectedIndex(idx)}
                     className={cn(
-                      "group flex items-center justify-between gap-3 rounded-xl p-2 text-left transition-colors cursor-pointer",
+                      "group flex items-center justify-between gap-3 rounded-(--site-row-r) p-(--site-gutter) text-left transition-colors cursor-pointer",
                       isSelected
                         ? "bg-muted/80 ring-1 ring-primary/30"
                         : "hover:bg-muted/60",
@@ -347,7 +347,7 @@ export function InputBar({
                   >
                     <div className="flex items-center gap-3 min-w-0 flex-1">
                       {/* Album Cover Thumbnail */}
-                      <div className="relative size-11 shrink-0 overflow-hidden rounded-lg bg-muted border border-border/50">
+                      <div className="relative size-11 shrink-0 overflow-hidden rounded-(--site-thumb-r) bg-muted border border-border/50">
                         {coverUrl ? (
                           <CoverImage
                             src={coverUrl}

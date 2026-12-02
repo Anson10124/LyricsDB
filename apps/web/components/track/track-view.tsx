@@ -85,7 +85,7 @@ function PlatformLinks({ track }: { track: SanitizedTrack<TrackRecord> }) {
 }
 
 const menuItem =
-  "flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-white/90 transition-colors hover:bg-white/10 focus-visible:bg-white/10 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50";
+  "flex w-full items-center gap-3 rounded-(--site-row-r) px-3 py-2.5 text-left text-sm font-medium text-white/90 transition-colors hover:bg-white/10 focus-visible:bg-white/10 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50";
 
 /** Phones: what doesn't fit next to the title, behind one button */
 function MoreMenu({
@@ -161,7 +161,7 @@ function MoreMenu({
             exit={{ opacity: 0, scale: 0.96 }}
             transition={spring.snappy}
             // Opens over the lyrics, never over the YouTube player
-            className="absolute top-full right-0 mt-2 max-h-[calc(100svh-21.5rem)] w-56 origin-top-right overflow-y-auto rounded-2xl phone-wide:max-h-none bg-neutral-900/90 p-1.5 shadow-2xl shadow-black/50 ring-1 ring-white/15 backdrop-blur-2xl phone-wide:top-auto phone-wide:right-auto phone-wide:bottom-0 phone-wide:left-full phone-wide:mt-0 phone-wide:ml-3 phone-wide:origin-bottom-left"
+            className="absolute top-full right-0 mt-2 max-h-[calc(100svh-21.5rem)] w-56 origin-top-right overflow-y-auto rounded-(--site-card-r) phone-wide:max-h-none bg-neutral-900/90 p-(--site-gutter) shadow-2xl shadow-black/50 ring-1 ring-white/15 backdrop-blur-2xl phone-wide:top-auto phone-wide:right-auto phone-wide:bottom-0 phone-wide:left-full phone-wide:mt-0 phone-wide:ml-3 phone-wide:origin-bottom-left"
           >
             {canMark && (
               <button
@@ -396,7 +396,7 @@ export function TrackView({
                 y: 0,
               }}
               transition={{ ...spring.soft, opacity: { duration: 0.6 } }}
-              className={`relative shrink-0 overflow-hidden rounded-xl bg-white/10 shadow-2xl shadow-black/40 ring-1 ring-white/10 lg:rounded-2xl phone:col-span-2 phone:size-[clamp(200px,27svh,260px)] phone:justify-self-center phone:rounded-2xl ${
+              className={`relative shrink-0 overflow-hidden rounded-(--site-card-r) bg-white/10 shadow-2xl shadow-black/40 ring-1 ring-white/10 lg:rounded-(--site-r) phone:col-span-2 phone:size-[clamp(200px,27svh,260px)] phone:justify-self-center phone:rounded-(--site-r) ${
                 showVideo
                   ? "size-[200px] lg:size-[clamp(225px,calc(100svh-21rem),400px)]"
                   : "aspect-square w-24 sm:w-32 lg:w-full"

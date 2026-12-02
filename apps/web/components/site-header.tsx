@@ -33,7 +33,7 @@ export function SiteHeader({ tone = "default" }: SiteHeaderProps) {
     >
       <div
         className={cn(
-          "flex w-full max-w-6xl items-center justify-between rounded-2xl px-3 py-2 transition-[background-color,box-shadow,backdrop-filter] duration-500",
+          "flex w-full max-w-6xl items-center justify-between rounded-full px-3 py-2 transition-[background-color,box-shadow,backdrop-filter] duration-500",
           scrolled &&
             (overlay
               ? "bg-black/25 shadow-lg shadow-black/10 backdrop-blur-xl"

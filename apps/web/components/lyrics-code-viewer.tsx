@@ -269,14 +269,14 @@ export function LyricsCodeViewer({
   return (
     <div
       className={cn(
-        "group relative flex h-[520px] w-full flex-col rounded-2xl border border-border/70 bg-zinc-950/90 text-zinc-100 shadow-xl backdrop-blur-md overflow-hidden",
+        "group relative flex h-[520px] w-full flex-col rounded-(--site-card-r) border border-border/70 bg-zinc-950/90 text-zinc-100 shadow-xl backdrop-blur-md overflow-hidden",
         className,
       )}
     >
       {/* Top Header Bar */}
-      <div className="flex shrink-0 items-center justify-between border-b border-white/10 bg-white/[0.03] px-4 py-2.5 text-xs">
+      <div className="flex shrink-0 items-center justify-between border-b border-white/10 bg-white/[0.03] p-(--site-gutter) text-xs">
         <div className="flex items-center gap-2.5">
-          <div className="flex items-center gap-1.5 rounded-lg bg-white/10 px-2 py-1 font-mono text-[11px] font-semibold text-primary">
+          <div className="flex items-center gap-1.5 rounded-(--site-row-r) bg-white/10 px-2 py-1 font-mono text-[11px] font-semibold text-primary">
             <FileCode className="size-3.5" />
             <span>{formatLabel}</span>
           </div>
@@ -293,7 +293,7 @@ export function LyricsCodeViewer({
           <button
             type="button"
             onClick={() => setWrapLines((w) => !w)}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 rounded-(--site-row-r) px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
               wrapLines
                 ? "bg-primary/20 text-primary border border-primary/30"
                 : "text-zinc-400 hover:text-zinc-200 hover:bg-white/5"
@@ -309,7 +309,7 @@ export function LyricsCodeViewer({
           <button
             type="button"
             onClick={handleCopy}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-medium text-zinc-300 hover:bg-white/10 hover:text-white transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-(--site-row-r) border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-medium text-zinc-300 hover:bg-white/10 hover:text-white transition-colors cursor-pointer"
             title="Copy lyrics"
           >
             {copied ? (
@@ -328,7 +328,7 @@ export function LyricsCodeViewer({
           <button
             type="button"
             onClick={handleDownload}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-medium text-zinc-300 hover:bg-white/10 hover:text-white transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-(--site-row-r) border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-medium text-zinc-300 hover:bg-white/10 hover:text-white transition-colors cursor-pointer"
             title="Download lyrics file"
           >
             <Download className="size-3.5" />
@@ -344,7 +344,7 @@ export function LyricsCodeViewer({
             {tokenizedLines.map((tokens, lineIdx) => (
               <tr
                 key={lineIdx}
-                className="hover:bg-white/[0.04] transition-colors rounded-sm group/line"
+                className="hover:bg-white/[0.04] transition-colors group/line"
               >
                 {/* Line numbers gutter */}
                 <td

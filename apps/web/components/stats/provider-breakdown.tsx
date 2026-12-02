@@ -26,7 +26,7 @@ export function ProviderBreakdown({
   const maxTotal = providers[0]?.total ?? 0;
 
   return (
-    <Card className="h-full">
+    <Card className="h-full pb-(--site-gutter)">
       <CardHeader>
         <CardTitle>Lyrics providers</CardTitle>
         <CardDescription>Share of tracks with lyrics, by source</CardDescription>
@@ -49,12 +49,12 @@ export function ProviderBreakdown({
             No lyrics cached yet
           </p>
         ) : (
-          <ul className="flex flex-col gap-1">
+          <ul className="-mx-(--site-gutter) flex flex-col gap-1">
             {providers.map((p) => (
               <li
                 key={p.provider}
                 tabIndex={0}
-                className="group relative grid grid-cols-[5.5rem_1fr_auto] items-center gap-3 rounded-md px-1.5 py-1.5 outline-none hover:bg-muted/60 focus-visible:bg-muted/60 sm:grid-cols-[7rem_1fr_auto]"
+                className="group relative grid grid-cols-[5.5rem_1fr_auto] items-center gap-3 rounded-(--site-row-r) px-(--site-gutter) py-1.5 outline-none hover:bg-muted/60 focus-visible:bg-muted/60 sm:grid-cols-[7rem_1fr_auto]"
               >
                 <span className="truncate text-sm">{providerLabel(p.provider)}</span>
                 <div className="h-2.5">

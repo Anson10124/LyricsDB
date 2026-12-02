@@ -65,11 +65,11 @@ function ApiSnippet({ trackId }: { trackId: string }) {
   };
 
   return (
-    <div className="flex h-full flex-col gap-4 overflow-y-auto rounded-2xl bg-zinc-950/90 p-5 text-zinc-100 ring-1 ring-white/10">
+    <div className="flex h-full flex-col gap-4 overflow-y-auto rounded-(--site-card-r) bg-zinc-950/90 p-5 text-zinc-100 ring-1 ring-white/10">
       {snippets.map((snippet) => (
         <div key={snippet.label} className="flex flex-col gap-2">
           <p className="text-xs font-medium text-zinc-400">{snippet.label}</p>
-          <div className="flex items-center gap-2 rounded-xl bg-white/5 p-1 pl-3 ring-1 ring-white/10">
+          <div className="flex items-center gap-2 rounded-full bg-white/5 p-1 pl-3 ring-1 ring-white/10">
             <code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap py-2 font-mono text-xs">
               {snippet.command}
             </code>
@@ -79,7 +79,7 @@ function ApiSnippet({ trackId }: { trackId: string }) {
               transition={spring.snappy}
               onClick={() => copy(snippet.command)}
               aria-label={`Copy ${snippet.label} command`}
-              className="flex size-8 shrink-0 items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-white/10 hover:text-white cursor-pointer"
+              className="flex size-8 shrink-0 items-center justify-center rounded-full text-zinc-400 transition-colors hover:bg-white/10 hover:text-white cursor-pointer"
             >
               {copied === snippet.command ? (
                 <Check className="size-4 text-emerald-400" />
@@ -192,7 +192,7 @@ export function ExportSheet({
             dragConstraints={{ top: 0, bottom: 0 }}
             dragElastic={{ top: 0.05, bottom: 0.8 }}
             onDragEnd={handleDragEnd}
-            className="relative flex h-[86dvh] w-full max-w-4xl flex-col rounded-t-[28px] bg-zinc-900/85 text-white shadow-2xl ring-1 ring-white/10 backdrop-blur-2xl"
+            className="relative flex h-[86dvh] w-full max-w-4xl flex-col rounded-t-(--site-r) bg-zinc-900/85 text-white shadow-2xl ring-1 ring-white/10 backdrop-blur-2xl"
           >
             {/* Grab area: dragging here pulls the sheet down */}
             <div
@@ -229,7 +229,7 @@ export function ExportSheet({
               <div
                 role="tablist"
                 aria-label="Format"
-                className="flex gap-1 overflow-x-auto rounded-2xl bg-white/5 p-1 ring-1 ring-white/10"
+                className="flex gap-1 overflow-x-auto rounded-full bg-white/5 p-1 ring-1 ring-white/10"
               >
                 {TABS.map((item) => {
                   const disabled = item.needsLyrics && !hasLyrics;
@@ -243,7 +243,7 @@ export function ExportSheet({
                       disabled={disabled}
                       onClick={() => setTab(item.key)}
                       className={cn(
-                        "relative shrink-0 rounded-xl px-3.5 py-1.5 text-xs font-semibold tracking-wide transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-35",
+                        "relative shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold tracking-wide transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-35",
                         selected
                           ? "text-black"
                           : "text-white/65 hover:text-white",
@@ -253,7 +253,7 @@ export function ExportSheet({
                         <motion.span
                           layoutId="export-sheet-tab"
                           transition={spring.snappy}
-                          className="absolute inset-0 rounded-xl bg-white shadow-sm"
+                          className="absolute inset-0 rounded-full bg-white shadow-sm"
                         />
                       )}
                       <span className="relative">{item.label}</span>

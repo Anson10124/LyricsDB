@@ -46,7 +46,7 @@ export function RecentlyAdded({
   now: number;
 }) {
   return (
-    <Card>
+    <Card className="pb-(--site-gutter)">
       <CardHeader>
         <CardTitle>Recently added</CardTitle>
         <CardDescription>The newest tracks in the cache</CardDescription>
@@ -55,16 +55,16 @@ export function RecentlyAdded({
         {tracks.length === 0 ? (
           <p className="text-sm text-muted-foreground">No tracks yet</p>
         ) : (
-          <ul className="-mx-2 flex flex-col">
+          <ul className="-mx-(--site-gutter) flex flex-col">
             {tracks.map((track) => {
               const coverUrl = formatArtworkUrl(track.artwork, 120);
               return (
                 <li key={track.id}>
                   <Link
                     href={`/track/${track.id}`}
-                    className="flex items-center gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-muted/60"
+                    className="flex items-center gap-3 rounded-(--site-row-r) p-(--site-gutter) transition-colors hover:bg-muted/60"
                   >
-                    <div className="relative size-10 shrink-0 overflow-hidden rounded-md border border-border/50 bg-muted">
+                    <div className="relative size-10 shrink-0 overflow-hidden rounded-(--site-thumb-r) border border-border/50 bg-muted">
                       {coverUrl ? (
                         <CoverImage
                           src={coverUrl}
