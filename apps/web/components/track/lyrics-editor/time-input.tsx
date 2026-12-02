@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { columns } from "@/components/track/lyrics-editor/row-layout";
 import { formatTime, parseTime } from "@/components/track/lyrics-editor/time";
+import { cn } from "@/lib/utils";
 
 export function TimeInput({
   value,
@@ -37,7 +39,13 @@ export function TimeInput({
       }}
       aria-label={label}
       inputMode="decimal"
-      className="w-[5.75rem] shrink-0 rounded-lg bg-transparent px-1.5 py-1.5 font-mono text-[13px] font-semibold tabular-nums text-white/90 ring-1 ring-transparent transition hover:ring-white/15 focus:bg-white/5 focus:ring-white/30 focus:outline-none sm:w-[6.5rem] sm:px-2 sm:text-sm"
+      // Phones: a small label-sized box over the lyric. From `sm` a full-height
+      // box in its own column.
+      className={cn(
+        "h-6 w-[5.5rem] shrink-0 rounded-[calc(var(--ed-control-r)-2px)] bg-transparent px-2 font-mono text-[11px] font-semibold text-white/55 tabular-nums ring-1 ring-transparent transition-[background-color,box-shadow,color] hover:ring-white/15 focus:bg-white/5 focus:text-white focus:ring-white/30 focus:outline-none",
+        "sm:h-9 sm:rounded-(--ed-control-r) sm:text-sm sm:text-white/90",
+        columns.time,
+      )}
     />
   );
 }

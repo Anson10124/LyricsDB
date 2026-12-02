@@ -34,7 +34,7 @@ export function AnnotationChip({
     >
       <div
         className={cn(
-          "flex min-w-0 flex-1 items-center gap-0.5 rounded-lg py-0.5 pr-1 transition-colors",
+          "flex h-8 min-w-0 flex-1 items-center gap-0.5 rounded-(--ed-control-r) pr-0.5 transition-colors sm:h-9",
           dragging
             ? "bg-zinc-800 shadow-2xl ring-1 ring-primary/60"
             : "hover:bg-white/5",
@@ -44,7 +44,7 @@ export function AnnotationChip({
           {...provided.dragHandleProps}
           aria-label={`Move the ${label.toLowerCase()} of line ${index + 1}. Press space to pick it up, arrow keys to move it, space to drop it.`}
           title={`Drag to move this ${label.toLowerCase()} to another line`}
-          className="flex h-8 w-6 shrink-0 cursor-grab items-center justify-center rounded text-white/30 hover:text-white/70 active:cursor-grabbing"
+          className="flex h-full w-6 shrink-0 cursor-grab items-center justify-center text-white/30 transition-colors hover:text-white/70 active:cursor-grabbing"
         >
           <GripVertical className="size-4" />
         </span>
@@ -60,7 +60,8 @@ export function AnnotationChip({
           title={value}
           aria-label={`${label} of line ${index + 1}`}
           className={cn(
-            "min-w-0 flex-1 truncate rounded-md bg-transparent px-1.5 py-1.5 text-sm text-white/70 placeholder:text-white/15 focus:bg-white/5 focus:text-white focus:outline-none",
+            // Nested in the chip: its radius less the chip's 2px inset
+            "h-[calc(100%-4px)] min-w-0 flex-1 truncate rounded-[calc(var(--ed-control-r)-2px)] bg-transparent px-1.5 text-sm text-white/70 transition-[background-color,color] placeholder:text-white/15 focus:bg-white/5 focus:text-white focus:outline-none",
             field === "romaji" && "italic",
           )}
         />

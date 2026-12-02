@@ -4,7 +4,8 @@ import { memo, useEffect, useState } from "react";
 import { Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { lineStart, lineText, type EditableLine } from "@repo/lyrics/editor";
-import { rowHeight } from "@/components/track/lyrics-editor/row-layout";
+import { columns, rowHeight } from "@/components/track/lyrics-editor/row-layout";
+import { RowMenu } from "@/components/track/lyrics-editor/row-menu";
 import { TimeInput } from "@/components/track/lyrics-editor/time-input";
 import { cn } from "@/lib/utils";
 
@@ -20,7 +21,11 @@ interface LineRowProps {
 }
 
 const checkboxClass =
-  "size-4 cursor-pointer appearance-none rounded-full ring-2 ring-white/25 transition checked:bg-primary checked:ring-primary";
+  "size-4 cursor-pointer appearance-none rounded-full ring-2 ring-white/25 transition-[background-color,box-shadow] checked:bg-primary checked:ring-primary";
+
+// Phones only: shows a toggle that is on, since the toggles are in the menu
+const chipClass =
+  "rounded-full bg-primary/15 px-1.5 py-px text-[10px] font-semibold text-primary sm:hidden";
 
 export const LineRow = memo(function LineRow({
   index,
@@ -46,28 +51,45 @@ export const LineRow = memo(function LineRow({
   };
 
   return (
-    <li style={rowHeight} className="flex items-center gap-1 pr-1 sm:gap-2">
-      <TimeInput
-        value={lineStart(line) + offset}
-        onCommit={(ms) => onStart(index, ms - offset)}
-        label={`Start time of line ${index + 1}`}
-      />
-      <input
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={commitText}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") e.currentTarget.blur();
-        }}
-        title={draft}
-        aria-label={`Lyrics of line ${index + 1}`}
-        className={cn(
-          "min-w-0 flex-1 truncate rounded-lg bg-transparent px-2 py-1.5 text-[15px] font-semibold text-white ring-1 ring-transparent transition hover:ring-white/15 focus:bg-white/5 focus:ring-white/30 focus:outline-none",
-          line.bg && "text-white/70",
-        )}
+    <li style={rowHeight} className="flex items-center gap-1 sm:gap-2">
+      {/* Phones stack the time over the lyric; from `sm` they sit side by side */}
+      <div className="flex min-w-0 flex-1 flex-col justify-center sm:flex-row sm:items-center sm:gap-2">
+        <div className="flex items-center gap-1">
+          <TimeInput
+            value={lineStart(line) + offset}
+            onCommit={(ms) => onStart(index, ms - offset)}
+            label={`Start time of line ${index + 1}`}
+          />
+          {/* On phones the toggles are in the menu, so their state shows here */}
+          {line.duet && <span className={chipClass}>Duet</span>}
+          {line.bg && <span className={chipClass}>BG</span>}
+        </div>
+        <input
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={commitText}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") e.currentTarget.blur();
+          }}
+          title={draft}
+          aria-label={`Lyrics of line ${index + 1}`}
+          className={cn(
+            "h-8 min-w-0 flex-1 truncate rounded-(--ed-control-r) bg-transparent px-2 text-[15px] font-semibold text-white ring-1 ring-transparent transition-[background-color,box-shadow] hover:ring-white/15 focus:bg-white/5 focus:ring-white/30 focus:outline-none sm:h-9",
+            line.bg && "text-white/70",
+          )}
+        />
+      </div>
+      <RowMenu
+        index={index}
+        duet={line.duet}
+        bg={line.bg}
+        onDuet={onDuet}
+        onBg={onBg}
+        onRemove={onRemove}
+        className="sm:hidden"
       />
       <label
-        className="flex w-9 shrink-0 cursor-pointer justify-center"
+        className={cn("flex shrink-0 cursor-pointer justify-center max-sm:hidden", columns.toggle)}
         title="Sung by the second singer (shown on the other side)"
       >
         <input
@@ -79,7 +101,7 @@ export const LineRow = memo(function LineRow({
         />
       </label>
       <label
-        className="flex w-9 shrink-0 cursor-pointer justify-center"
+        className={cn("flex shrink-0 cursor-pointer justify-center max-sm:hidden", columns.toggle)}
         title="Background vocals (shown smaller, under the main line)"
       >
         <input
@@ -95,7 +117,10 @@ export const LineRow = memo(function LineRow({
         onClick={() => onRemove(index)}
         aria-label={`Delete line ${index + 1}`}
         title="Delete line"
-        className="flex size-8 shrink-0 items-center justify-center rounded-full text-white/35 transition-colors hover:bg-red-500/15 hover:text-red-300"
+        className={cn(
+          "flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-white/35 transition-colors hover:bg-red-500/15 hover:text-red-300 max-sm:hidden",
+          columns.remove,
+        )}
       >
         <Trash2 className="size-4" />
       </button>

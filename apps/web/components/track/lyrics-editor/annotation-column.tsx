@@ -28,7 +28,7 @@ export const AnnotationColumn = memo(function AnnotationColumn({
           ref={provided.innerRef}
           {...provided.droppableProps}
           className={cn(
-            "min-w-0 flex-[2] rounded-lg transition-colors",
+            "min-w-0 flex-[2] rounded-(--ed-control-r) transition-colors",
             snapshot.isDraggingOver && "bg-primary/5",
             className,
           )}
