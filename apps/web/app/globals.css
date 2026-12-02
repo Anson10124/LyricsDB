@@ -99,7 +99,9 @@ body {
   --sync-line: var(--chart-5);
   --sync-plain: oklch(0.708 0 0);
   --sync-none: oklch(0.87 0 0);
-  --radius: 0.875rem;
+  /* Base of Tailwind's radius scale (lg = 10px, xl = 14px), shared with the
+     docs (fumadocs) and shadcn components */
+  --radius: 0.625rem;
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
   --sidebar-primary: oklch(0.68 0.165 75.834);
