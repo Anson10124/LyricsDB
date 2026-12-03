@@ -1775,7 +1775,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/SanitizedTrackDto"
+                    "$ref": "#/components/schemas/TrackMetadataDto"
                   }
                 }
               }
@@ -1822,7 +1822,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/SanitizedTrackDto"
+                    "$ref": "#/components/schemas/TrackMetadataDto"
                   }
                 }
               }
@@ -1857,7 +1857,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SanitizedTrackDto"
+                  "$ref": "#/components/schemas/TrackMetadataDto"
                 }
               }
             }
@@ -1901,7 +1901,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SanitizedTrackDto"
+                  "$ref": "#/components/schemas/TrackMetadataDto"
                 }
               }
             }
@@ -2563,7 +2563,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SanitizedTrackDto"
+                  "$ref": "#/components/schemas/TrackMetadataDto"
                 }
               }
             }
@@ -2627,7 +2627,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SanitizedTrackDto"
+                  "$ref": "#/components/schemas/TrackMetadataDto"
                 }
               }
             }
@@ -2691,7 +2691,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SanitizedTrackDto"
+                  "$ref": "#/components/schemas/TrackMetadataDto"
                 }
               }
             }
@@ -2775,7 +2775,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SanitizedTrackDto"
+                  "$ref": "#/components/schemas/TrackMetadataDto"
                 }
               }
             }
@@ -3976,6 +3976,55 @@
           "url"
         ]
       },
+      "TrackCanvasDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "example": "https://canvaz.scdn.co/upload/licensor/5bSw7fRotCnRCcO9br14W5/video/60e9129aa6d14c5ea2ccb3626a692bb1.cnvs.mp4",
+            "description": "Public URL of the Canvas file (doesn't expire)"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "video",
+              "image"
+            ],
+            "example": "video",
+            "description": "A looping video (.mp4), or rarely a still image"
+          }
+        },
+        "required": [
+          "url",
+          "type"
+        ]
+      },
+      "TrackArtworkDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "example": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/81/c5/0a/81c50ade-412c-9cde-2fc1-90864c8417ab/075679562494.jpg/1000x1000bb.jpg"
+          },
+          "templateUrl": {
+            "type": "string",
+            "example": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/81/c5/0a/81c50ade-412c-9cde-2fc1-90864c8417ab/075679562494.jpg/{w}x{h}bb.jpg"
+          },
+          "canvas": {
+            "nullable": true,
+            "description": "The track's Spotify Canvas (the looping video Spotify shows instead of the cover art), or null when none is known. Responses never wait for Spotify: a track that hasn't been checked is looked up in the background, so its Canvas appears on a later request. Only the track routes include it.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TrackCanvasDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "canvas"
+        ]
+      },
       "TrackWithSourceDto": {
         "type": "object",
         "properties": {
@@ -4053,9 +4102,14 @@
             "description": "Track duration in milliseconds"
           },
           "artwork": {
+            "description": "Rich artwork metadata object including parametric templateUrl, width, height, color palettes, motion video streams, and the Spotify Canvas",
+            "nullable": true,
             "type": "object",
-            "description": "Rich artwork metadata object including parametric templateUrl, width, height, color palettes, and motion video streams",
-            "nullable": true
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TrackArtworkDto"
+              }
+            ]
           },
           "lyricsType": {
             "type": "string",
@@ -4148,7 +4202,7 @@
           }
         }
       },
-      "SanitizedTrackDto": {
+      "TrackMetadataDto": {
         "type": "object",
         "properties": {
           "id": {
@@ -4225,9 +4279,14 @@
             "description": "Track duration in milliseconds"
           },
           "artwork": {
+            "description": "Rich artwork metadata object including parametric templateUrl, width, height, color palettes, motion video streams, and the Spotify Canvas",
+            "nullable": true,
             "type": "object",
-            "description": "Rich artwork metadata object including parametric templateUrl, width, height, color palettes, and motion video streams",
-            "nullable": true
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TrackArtworkDto"
+              }
+            ]
           },
           "lyricsType": {
             "type": "string",
@@ -4924,6 +4983,147 @@
             "example": 74500
           }
         }
+      },
+      "SanitizedTrackDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "791f8b9b-9593-46ce-9852-b1801d88a5d1",
+            "description": "Unique database identifier (UUID v4)"
+          },
+          "isrc": {
+            "type": "object",
+            "example": "USQX92504224",
+            "description": "International Standard Recording Code (ISRC)",
+            "nullable": true
+          },
+          "spotifyId": {
+            "type": "object",
+            "example": "4cOdK2wGLETKBW3PvgPWqT",
+            "description": "Spotify track identifier",
+            "nullable": true
+          },
+          "appleMusicId": {
+            "type": "object",
+            "example": "1559523359",
+            "description": "Apple Music song identifier",
+            "nullable": true
+          },
+          "deezerId": {
+            "type": "object",
+            "example": "3537337561",
+            "description": "Deezer track identifier",
+            "nullable": true
+          },
+          "neteaseId": {
+            "type": "object",
+            "example": "2755500197",
+            "description": "NetEase Cloud Music song identifier",
+            "nullable": true
+          },
+          "qqMusicId": {
+            "type": "object",
+            "example": "000f1Vqw2ACkez",
+            "description": "QQ Music song mid/identifier",
+            "nullable": true
+          },
+          "youtubeId": {
+            "type": "object",
+            "example": "lYBUbBu4W08",
+            "description": "YouTube Music song identifier (never a music video)",
+            "nullable": true
+          },
+          "title": {
+            "type": "string",
+            "example": "Never Gonna Give You Up",
+            "description": "Track song title"
+          },
+          "artists": {
+            "example": [
+              "Rick Astley"
+            ],
+            "description": "List of primary and featured artist names",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "album": {
+            "type": "object",
+            "example": "Whenever You Need Somebody",
+            "description": "Album or release name",
+            "nullable": true
+          },
+          "durationMs": {
+            "type": "number",
+            "example": 213573,
+            "description": "Track duration in milliseconds"
+          },
+          "artwork": {
+            "type": "object",
+            "description": "Rich artwork metadata object including parametric templateUrl, width, height, color palettes, and motion video streams",
+            "nullable": true
+          },
+          "lyricsType": {
+            "type": "string",
+            "example": "word",
+            "enum": [
+              "word",
+              "line",
+              "plain",
+              null
+            ],
+            "description": "Precision level of available synchronized lyrics",
+            "nullable": true
+          },
+          "lyricsProvider": {
+            "type": "object",
+            "example": "amll-db",
+            "description": "Upstream lyrics provider source (amll-db, apple-music, qqmusic, deezer, netease, musixmatch, lrclib)",
+            "nullable": true
+          },
+          "isVerified": {
+            "type": "boolean",
+            "example": true,
+            "description": "Indicates whether track metadata and platform links have been manually verified"
+          },
+          "hasLyrics": {
+            "type": "boolean",
+            "example": true,
+            "description": "Whether synchronized or plain text lyrics exist in the database for this track"
+          },
+          "hasTranslation": {
+            "type": "boolean",
+            "example": true,
+            "description": "Whether translated lyrics (e.g. Chinese translation) are available for this track"
+          },
+          "hasRomaji": {
+            "type": "boolean",
+            "example": true,
+            "description": "Whether romanized lyrics (e.g. Romaji / Pinyin) are available for this track"
+          },
+          "createdAt": {
+            "type": "string",
+            "example": "2026-08-20T22:31:20.790Z",
+            "description": "Timestamp when this track was first indexed into PostgreSQL"
+          },
+          "updatedAt": {
+            "type": "string",
+            "example": "2026-08-20T22:31:20.790Z",
+            "description": "Timestamp when this track was last synchronized"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "artists",
+          "durationMs",
+          "isVerified",
+          "hasLyrics",
+          "createdAt",
+          "updatedAt"
+        ]
       },
       "AudioMatchCandidateDto": {
         "type": "object",
