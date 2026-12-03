@@ -1,5 +1,6 @@
 import { createHmac } from "node:crypto";
 import { HttpClient } from "./http.js";
+import { SpotifyCanvasError } from "./spotify-canvas.js";
 
 export const DEFAULT_SPOTIFY_SECRET =
   process.env.SPOTIFY_TOTP_SECRET || "{iOFn;4}<1PFYKPV?5{%u14]M>/V0hDH";
@@ -204,8 +205,9 @@ export async function fetchSpotifyUserToken(options: {
     throw new Error("Failed to fetch logged-in Spotify token");
   }
   if (res.isAnonymous) {
-    throw new Error(
+    throw new SpotifyCanvasError(
       "Spotify returned an anonymous token: the sp_dc cookie is expired or logged out",
+      401,
     );
   }
   return res;

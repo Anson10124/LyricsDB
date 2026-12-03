@@ -117,3 +117,34 @@ describe("Canvas stored in tracks.artwork", () => {
     }
   });
 });
+
+// Last in the file: the pause is process-wide and stays on
+describe("Canvas lookups after Spotify refuses one", () => {
+  it("drops queued and later lookups, returning what is stored", async (t) => {
+    const saved = process.env.SPOTIFY_SP_DC;
+    process.env.SPOTIFY_SP_DC = "test-cookie";
+    const fetchMock = t.mock.method(globalThis, "fetch", async () =>
+      new globalThis.Response("", { status: 429, headers: { "retry-after": "600" } }),
+    );
+    t.mock.method(globalThis.console, "warn", () => {});
+    // A stored, unexpired token, so no login request is made
+    const row = { token: "test-token", expireAt: new Date(Date.now() + 3600_000) };
+    const db = {
+      select: () => ({ from: () => ({ where: () => ({ limit: async () => [row] }) }) }),
+      execute: async () => [],
+    };
+    try {
+      const ask = (spotifyId) => getSpotifyCanvas({ spotifyId }, { db });
+      const results = await Promise.all([
+        ask("3OHfY25tqY28d16oZczHc8"),
+        ask("7qiZfU4dY1lWllzX7mPBI3"),
+      ]);
+      assert.deepEqual(results, [null, null]);
+      assert.equal(await ask("0VjIjW4GlUZAMYd2vXMi3b"), null);
+      assert.equal(fetchMock.mock.callCount(), 1);
+    } finally {
+      if (saved === undefined) delete process.env.SPOTIFY_SP_DC;
+      else process.env.SPOTIFY_SP_DC = saved;
+    }
+  });
+});

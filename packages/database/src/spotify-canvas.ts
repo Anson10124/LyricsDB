@@ -23,6 +23,24 @@ export const CANVAS_NONE_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
 // process, so a burst of page views can't hammer the account
 const ON_MISS_MIN_GAP_MS = 1000;
 
+// How long cache-on-miss lookups stop after Spotify refuses one, so page views
+// can't keep hitting a rate-limited or logged-out account
+export const CANVAS_RATE_LIMIT_PAUSE_MS = 5 * 60 * 1000;
+export const CANVAS_AUTH_PAUSE_MS = 60 * 60 * 1000;
+
+let pausedUntil = 0;
+
+function pauseAfter(err: unknown): void {
+  if (!(err instanceof SpotifyCanvasError)) return;
+  let pause = 0;
+  if (err.status === 429) {
+    pause = Math.max(err.retryAfterMs ?? 0, CANVAS_RATE_LIMIT_PAUSE_MS);
+  } else if (err.isAuthError) {
+    pause = CANVAS_AUTH_PAUSE_MS;
+  }
+  if (pause) pausedUntil = Math.max(pausedUntil, Date.now() + pause);
+}
+
 export type CanvasLookup = Map<string, SpotifyCanvas | null>;
 
 // "canvas" persisted-query hash, scraped again when Spotify rejects it
@@ -195,17 +213,21 @@ export async function getSpotifyCanvas(
   if (!spotifyId || !isSpotifyTrackId(spotifyId)) return null;
   if (isCanvasFresh(track.artwork?.canvas)) return stored;
   if (!isSpotifyUserTokenConfigured()) return stored;
+  if (Date.now() < pausedUntil) return stored;
 
   const pending = inFlight.get(spotifyId);
   if (pending) return pending;
 
   const client = options?.db || defaultDb;
   const lookup = spaced(async () => {
+    // Lookups queued before the pause began are dropped too
+    if (Date.now() < pausedUntil) return stored;
     const result = await lookupSpotifyCanvases([spotifyId], options);
     await saveSpotifyCanvases(result, client);
     return result.get(spotifyId) ?? null;
   })
     .catch((err) => {
+      pauseAfter(err);
       console.warn(
         `[spotify-canvas] Lookup failed for ${spotifyId}:`,
         err instanceof Error ? err.message : err,
