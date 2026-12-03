@@ -27,6 +27,7 @@ import type {
   SyncedLyricsPayload,
   TrackRecord,
 } from "@repo/types";
+import { isDrift, positionAt } from "@repo/embed-protocol";
 import { convertCompactToAmllLines } from "@/lib/lyrics-formatter";
 import {
   fetchTrackNeighbors,
@@ -84,6 +85,12 @@ interface AmllPlayerProps {
   // comes from syncTo. There is then no fullscreen, and clicking a lyric line
   // doesn't seek.
   controls?: React.ReactNode;
+  // Follow syncTo without play/pause and the seek bar even when there are no
+  // replacement controls (default: on when `controls` is given)
+  followOnly?: boolean;
+  // In follow-only mode a click on a lyric line asks for this position instead
+  // of seeking, so whoever keeps the clock can move there
+  onSeekRequest?: (positionMs: number) => void;
 }
 
 export interface PlayerSyncPoint {
@@ -199,8 +206,10 @@ export function AmllPlayer({
   videoCovered = false,
   allowTrackNavigation = true,
   controls,
+  followOnly: followOnlyProp,
+  onSeekRequest,
 }: AmllPlayerProps) {
-  const followOnly = Boolean(controls);
+  const followOnly = followOnlyProp ?? Boolean(controls);
   const [isPlaying, setIsPlaying] = useState(true);
   const [currentTime, setCurrentTime] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -525,13 +534,46 @@ export function AmllPlayer({
   }, [videoId, canPreviewNetease]);
 
   // Runs after the track-switch reset above, so a new song starts at the synced
-  // position rather than at 0
+  // position rather than at 0. A sync point that only corrects drift in the
+  // timer nudges it quietly, so frequent updates don't make the lyrics jump.
+  const syncedTrackIdRef = useRef<string | null>(null);
   useEffect(() => {
     if (!syncTo) return;
-    const elapsed = Math.max(0, performance.now() - syncTo.atPerfMs);
-    handleSeek(Math.min(durationMs, syncTo.positionMs + elapsed));
-    setIsPlaying(syncTo.playing ?? true);
-  }, [syncTo, durationMs, handleSeek]);
+    const now = performance.now();
+    const playing = syncTo.playing ?? true;
+    const reported = {
+      positionMs: Math.min(
+        durationMs,
+        positionAt(
+          { positionMs: syncTo.positionMs, atMs: syncTo.atPerfMs, playing },
+          now,
+        ),
+      ),
+      playing,
+    };
+    // The first sync point for a song always lands as a seek
+    const sameTrack = syncedTrackIdRef.current === track.id;
+    syncedTrackIdRef.current = track.id;
+    const timerStart = playbackStartTimeRef.current;
+    const local = {
+      positionMs:
+        isPlayingRef.current && timerStart !== null
+          ? playbackStartOffsetRef.current + now - timerStart
+          : currentTimeRef.current,
+      playing: isPlayingRef.current,
+    };
+    if (sameTrack && !videoIsClock && isDrift(local, reported)) {
+      if (playing) {
+        playbackStartTimeRef.current = now;
+        playbackStartOffsetRef.current = reported.positionMs;
+      } else {
+        setCurrentTime(reported.positionMs);
+      }
+      return;
+    }
+    handleSeek(reported.positionMs);
+    setIsPlaying(playing);
+  }, [syncTo, track.id, durationMs, handleSeek, videoIsClock]);
 
   // A freshly turned-on clip plays from its start unless the lyrics are
   // already inside it
@@ -580,13 +622,16 @@ export function AmllPlayer({
 
   const handleLineClick = useCallback(
     (event: LyricLineMouseEvent) => {
-      if (followOnly) return;
       const targetLine = lyricLines[event.lineIndex];
       if (targetLine?.startTime === undefined) return;
+      if (followOnly) {
+        onSeekRequest?.(targetLine.startTime);
+        return;
+      }
       handleSeek(targetLine.startTime);
       setIsPlaying(true);
     },
-    [lyricLines, handleSeek, followOnly],
+    [lyricLines, handleSeek, followOnly, onSeekRequest],
   );
 
   const handleOpenFullscreen = useCallback(() => {
@@ -690,6 +735,9 @@ export function AmllPlayer({
   }, [isPlaying, durationMs, handleSeek]);
 
   const progressPercent = Math.min(100, (currentTime / durationMs) * 100);
+  // A follow-only player with nothing to toggle shows no bar at all
+  const showBar =
+    !followOnly || Boolean(controls) || hasTranslation || hasRomaji || canPreview;
 
   if (!isClient) {
     return (
@@ -720,8 +768,9 @@ export function AmllPlayer({
           />
         </div>
 
+        {showBar && (
         <PlayerBar wide={!followOnly}>
-          {controls ?? (
+          {followOnly ? controls : controls ?? (
             <>
               <PillButton
                 label={isPlaying ? "Pause" : "Play"}
@@ -834,6 +883,7 @@ export function AmllPlayer({
             </div>
           )}
         </PlayerBar>
+        )}
       </div>
 
       {clip && (
