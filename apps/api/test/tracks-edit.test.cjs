@@ -88,8 +88,14 @@ function fakeDb({ track, selects = [] }) {
 const storage = { isConfigured: () => false, getLyrics: async () => null };
 const limiter = { consume: () => {}, tryConsume: () => true };
 
-function editService(db) {
-  return new TrackEditService(db, storage, limiter);
+// Records the Spotify IDs an edit asks to look up a Canvas for
+function fakeCanvas() {
+  const lookups = [];
+  return { lookups, refreshInBackground: (id) => lookups.push(id) };
+}
+
+function editService(db, canvas = fakeCanvas()) {
+  return new TrackEditService(db, storage, limiter, {}, canvas);
 }
 
 test("a lyrics edit saves a revision first, then the lyrics", async () => {
@@ -272,6 +278,25 @@ test("fixing an ID swaps the alias and remembers the wrong one", async () => {
     "7GhIk7Il098yCjg4BQjzvb",
   ]);
   assert.ok(db.log.some((e) => e.op === "delete" && e.table === trackPlatformIds));
+});
+
+test("a new Spotify ID gets its Canvas looked up in the background, other edits don't", async () => {
+  const canvas = fakeCanvas();
+  await editService(fakeDb({ track: baseTrack(), selects: [[], []] }), canvas)
+    .editTrack(TRACK_ID, { ids: { spotifyId: "7GhIk7Il098yCjg4BQjzvb" } });
+  assert.deepEqual(canvas.lookups, ["7GhIk7Il098yCjg4BQjzvb"]);
+
+  const lyricsOnly = fakeCanvas();
+  await editService(fakeDb({ track: baseTrack() }), lyricsOnly).editTrack(
+    TRACK_ID,
+    { lyrics: [[[1, 1000, 500, "Changed "]]] },
+  );
+  assert.deepEqual(lyricsOnly.lookups, []);
+
+  const removed = fakeCanvas();
+  await editService(fakeDb({ track: baseTrack(), selects: [[], []] }), removed)
+    .editTrack(TRACK_ID, { ids: { spotifyId: "" } });
+  assert.deepEqual(removed.lookups, [], "removing the Spotify ID looks nothing up");
 });
 
 test("an ID that belongs to another track is refused with that track's ID", async () => {

@@ -37,6 +37,7 @@ import { ResolverService } from "../resolver/resolver.service";
 import { StorageService } from "../storage/storage.service";
 import { PLATFORM_TRACK_FIELDS, type TrackIdField } from "./platform-ids";
 import { COMMUNITY_LYRICS_PROVIDER } from "./refresh-lock";
+import { CanvasService } from "./canvas.service";
 
 export interface TrackEditInput {
   // The track's updatedAt when the editor opened; a newer row means someone else saved first
@@ -89,6 +90,7 @@ export class TrackEditService {
     private readonly storageService: StorageService,
     private readonly ipRateLimiter: IpRateLimiterService,
     private readonly resolverService: ResolverService,
+    private readonly canvas: CanvasService,
   ) {}
 
   /**
@@ -168,8 +170,9 @@ export class TrackEditService {
       (update as Record<string, string | null>)[change.field] = change.to;
     }
 
+    let edited: Track;
     try {
-      return await this.db.transaction(async (tx) => {
+      edited = await this.db.transaction(async (tx) => {
         const [saved] = await tx
           .update(tracks)
           .set(update)
@@ -230,6 +233,12 @@ export class TrackEditService {
       }
       throw err;
     }
+
+    // A new Spotify ID gets its Canvas looked up in the background
+    if (idChanges.some((c) => c.platform === "spotify" && c.to)) {
+      this.canvas.refreshInBackground(edited.spotifyId);
+    }
+    return edited;
   }
 
   private async currentLyrics(

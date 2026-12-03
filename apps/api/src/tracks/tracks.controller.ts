@@ -38,7 +38,7 @@ import { LyricsCandidatesService } from "./lyrics-candidates.service";
 import {
   LyricsCandidatesResponseDto,
   PlatformSearchResponseDto,
-  SanitizedTrackDto,
+  TrackMetadataDto,
   TrackWithSourceDto,
   TrackNeighborsDto,
 } from "./dto/track-response.dto";
@@ -210,7 +210,7 @@ export class TracksController {
   private async trackWithSource(query: TrackQueryDto, clientIp: string) {
     const track = await this.tracksService.getOrSyncTrack(query, clientIp);
     const source = await this.tracksService.describeSource(query, track);
-    return { ...this.tracksService.sanitizeTrack(track), source };
+    return { ...(await this.tracksService.presentTrack(track)), source };
   }
 
   @ApiOperation({
@@ -231,7 +231,7 @@ export class TracksController {
     example: 20,
   })
   @ApiOkResponse({
-    type: [SanitizedTrackDto],
+    type: [TrackMetadataDto],
     description: "Array of matching tracks ordered by relevance",
   })
   @Get("tracks/search")
@@ -253,7 +253,7 @@ export class TracksController {
     example: "791f8b9b-9593-46ce-9852-b1801d88a5d1",
   })
   @ApiOkResponse({
-    type: SanitizedTrackDto,
+    type: TrackMetadataDto,
     description: "Track details",
   })
   @ApiNotFoundResponse({
@@ -266,7 +266,7 @@ export class TracksController {
     @ClientIp() clientIp: string,
   ) {
     const track = await this.tracksService.findById(id, clientIp);
-    return this.tracksService.sanitizeTrack(track);
+    return this.tracksService.presentTrack(track);
   }
 
   @ApiOperation({
@@ -454,7 +454,7 @@ export class TracksController {
   })
   @ApiBody({ type: VerifyTrackDto, required: false })
   @ApiOkResponse({
-    type: SanitizedTrackDto,
+    type: TrackMetadataDto,
     description: "Updated track with isVerified set to true",
   })
   @ApiForbiddenResponse({
@@ -479,7 +479,7 @@ export class TracksController {
       clientIp,
     );
     const track = await this.tracksService.markVerified(id, clientIp);
-    return this.tracksService.sanitizeTrack(track);
+    return this.tracksService.presentTrack(track);
   }
 
   @ApiOperation({
@@ -493,7 +493,7 @@ export class TracksController {
     example: "791f8b9b-9593-46ce-9852-b1801d88a5d1",
   })
   @ApiBody({ type: EditTrackDto })
-  @ApiOkResponse({ type: SanitizedTrackDto, description: "The updated track" })
+  @ApiOkResponse({ type: TrackMetadataDto, description: "The updated track" })
   @ApiBadRequestResponse({
     type: ErrorResponseDto,
     description: "Invalid lyrics or ID, or nothing changed",
@@ -529,7 +529,7 @@ export class TracksController {
       { baseUpdatedAt: dto.baseUpdatedAt, lyrics: dto.lyrics, ids: dto.ids },
       clientIp,
     );
-    return this.tracksService.sanitizeTrack(track);
+    return this.tracksService.presentTrack(track);
   }
 
   // ==========================================

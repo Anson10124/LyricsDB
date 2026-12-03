@@ -1,6 +1,22 @@
 import { ApiProperty } from "@nestjs/swagger";
 import { TrackSourceDto } from "../../resolver/dto/resolver-response.dto";
 
+export class TrackCanvasDto {
+  @ApiProperty({
+    example:
+      "https://canvaz.scdn.co/upload/licensor/5bSw7fRotCnRCcO9br14W5/video/60e9129aa6d14c5ea2ccb3626a692bb1.cnvs.mp4",
+    description: "Public URL of the Canvas file (doesn't expire)",
+  })
+  url!: string;
+
+  @ApiProperty({
+    enum: ["video", "image"],
+    example: "video",
+    description: "A looping video (.mp4), or rarely a still image",
+  })
+  type!: "video" | "image";
+}
+
 export class SanitizedTrackDto {
   @ApiProperty({
     example: "791f8b9b-9593-46ce-9852-b1801d88a5d1",
@@ -180,7 +196,19 @@ export class TrackNeighborsDto {
   next!: string | null;
 }
 
-export class TrackWithSourceDto extends SanitizedTrackDto {
+// A track as the track metadata routes send it (/tracks, /tracks/:id, search,
+// verify, edit): with its Spotify Canvas
+export class TrackMetadataDto extends SanitizedTrackDto {
+  @ApiProperty({
+    type: () => TrackCanvasDto,
+    nullable: true,
+    description:
+      "The track's Spotify Canvas (the looping video Spotify shows instead of the cover art), or null when none is known. Responses never wait for Spotify: a track with no stored result is looked up in the background, so its Canvas appears on a later request.",
+  })
+  canvas!: TrackCanvasDto | null;
+}
+
+export class TrackWithSourceDto extends TrackMetadataDto {
   @ApiProperty({
     type: () => TrackSourceDto,
     nullable: true,

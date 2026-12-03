@@ -44,6 +44,7 @@ import {
 } from "./platform-ids";
 import { PlatformIdService, toPlatformIdRef } from "./platform-id.service";
 import { TrackLyricsService } from "./track-lyrics.service";
+import { CanvasService } from "./canvas.service";
 
 // Postgres unique_violation, or a driver message saying the same
 function isUniqueViolation(err: unknown): boolean {
@@ -85,6 +86,7 @@ export class TrackSyncService {
     private readonly activityService: ActivityService,
     private readonly platformIds: PlatformIdService,
     private readonly trackLyrics: TrackLyricsService,
+    private readonly canvas: CanvasService,
   ) {}
 
   // Universal Read-Through Endpoint:
@@ -335,6 +337,9 @@ export class TrackSyncService {
         ),
       ),
     );
+    // A new or re-synced track with a Spotify ID gets its Canvas looked up in
+    // the background; the save never waits for it
+    this.canvas.refreshInBackground(saved.spotifyId);
     return saved;
   }
 

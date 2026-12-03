@@ -68,6 +68,13 @@ export interface GetLyricsOptions extends GetOrSyncTrackOptions {
   format?: string;
 }
 
+// A track's Spotify Canvas: the short looping video (or still image) Spotify
+// shows instead of the cover art. URLs are public and don't expire.
+export interface TrackCanvas {
+  url: string;
+  type: "video" | "image";
+}
+
 export type SanitizedTrack<T extends { lyrics?: unknown }> = Omit<
   T,
   "lyrics"
@@ -75,6 +82,8 @@ export type SanitizedTrack<T extends { lyrics?: unknown }> = Omit<
   hasLyrics: boolean;
   hasTranslation?: boolean;
   hasRomaji?: boolean;
+  // Set by the API's track responses: null when the track has no known Canvas
+  canvas?: TrackCanvas | null;
 };
 
 // Platforms the editor can search for a missing ID (names as in track_platform_ids)

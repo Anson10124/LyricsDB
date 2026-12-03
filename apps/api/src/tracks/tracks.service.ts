@@ -18,6 +18,7 @@ import { TrackLyricsService } from "./track-lyrics.service";
 import { TrackSyncService } from "./track-sync.service";
 import { TrackLookupService } from "./track-lookup.service";
 import { LyricsQueryService } from "./lyrics-query.service";
+import { CanvasService, type WithCanvas } from "./canvas.service";
 
 export type {
   GetOrSyncTrackOptions,
@@ -38,6 +39,7 @@ export class TracksService {
     private readonly trackSync: TrackSyncService,
     private readonly trackLookup: TrackLookupService,
     private readonly lyricsQuery: LyricsQueryService,
+    private readonly canvas: CanvasService,
   ) {}
 
   getOrSyncTrack(
@@ -74,6 +76,14 @@ export class TracksService {
     return this.trackLyrics.sanitizeTrack(track);
   }
 
+  // A track as API responses send it: sanitized, with its stored Spotify Canvas.
+  // A missing or outdated Canvas is looked up in the background, never awaited.
+  presentTrack<T extends Track>(
+    track: T,
+  ): Promise<WithCanvas<SanitizedTrack<T>>> {
+    return this.canvas.withCanvas(this.trackLyrics.sanitizeTrack(track));
+  }
+
   describeSource(
     options: GetOrSyncTrackOptions,
     track: Track,
@@ -108,12 +118,15 @@ export class TracksService {
     return this.lyricsQuery.getLyricsBySearch(query, format, clientIp);
   }
 
-  search(
+  // Search results carry stored Canvases only: one query, no Spotify lookups
+  async search(
     query: string,
     limit?: number,
     clientIp?: string,
-  ): Promise<Array<SanitizedTrack<Track>>> {
-    return this.trackLookup.search(query, limit, clientIp);
+  ): Promise<Array<WithCanvas<SanitizedTrack<Track>>>> {
+    return this.canvas.withStoredCanvases(
+      await this.trackLookup.search(query, limit, clientIp),
+    );
   }
 
   streamLyrics(
