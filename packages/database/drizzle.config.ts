@@ -18,7 +18,11 @@ for (const envPath of candidates) {
 }
 
 export default defineConfig({
-  schema: ["./src/schema/tracks.ts", "./src/schema/jwt.ts"],
+  schema: [
+    "./src/schema/tracks.ts",
+    "./src/schema/jwt.ts",
+    "./src/schema/requests.ts",
+  ],
   out: "./drizzle",
   dialect: "postgresql",
   dbCredentials: {

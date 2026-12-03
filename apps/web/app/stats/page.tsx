@@ -12,6 +12,7 @@ import { ProviderBreakdown } from "@/components/stats/provider-breakdown";
 import { TracksOverTimeChart } from "@/components/stats/tracks-over-time-chart";
 import { CoverageCard } from "@/components/stats/coverage-card";
 import { RecentlyAdded } from "@/components/stats/recently-added";
+import { RequestsCard } from "@/components/stats/requests-card";
 import { SiteHeader } from "@/components/site-header";
 
 const updatedAt = new Intl.DateTimeFormat("en-US", {
@@ -36,6 +37,7 @@ function LoadingSkeleton() {
         <Card className="h-80 animate-pulse md:col-span-2" />
       </div>
       <Card className="h-96 animate-pulse" />
+      <Card className="h-36 animate-pulse" />
     </div>
   );
 }
@@ -136,6 +138,7 @@ export default function StatsPage() {
               tracks={(stats.recentlyAdded ?? []).slice(0, 5)}
               now={stats.generatedAt}
             />
+            {stats.requests && <RequestsCard requests={stats.requests} />}
           </div>
         )}
       </div>

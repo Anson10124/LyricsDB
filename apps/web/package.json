@@ -18,6 +18,7 @@
     "@applemusic-like-lyrics/react-full": "^0.4.2",
     "@hello-pangea/dnd": "18.0.1",
     "@repo/audio-fingerprint": "workspace:*",
+    "@repo/embed-protocol": "workspace:*",
     "@repo/lyrics": "workspace:*",
     "@repo/music-resolver": "workspace:*",
     "@repo/types": "workspace:*",

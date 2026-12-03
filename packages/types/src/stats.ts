@@ -51,6 +51,21 @@ export interface LibraryRecentTrack {
   createdAt: number;
 }
 
+// Where an API request came from: the LyricsDB website, the browser
+// extension, or anything else calling the API directly
+export type RequestClient = "web" | "api" | "extension";
+
+export interface RequestClientStats {
+  client: RequestClient;
+  count: number;
+}
+
+export interface LibraryRequestStats {
+  total: number;
+  // Always all three clients, in the order web, api, extension
+  clients: RequestClientStats[];
+}
+
 export interface LibraryStats {
   generatedAt: number;
   totals: LibraryStatsTotals;
@@ -58,4 +73,5 @@ export interface LibraryStats {
   platforms: LibraryPlatformStats[];
   dailyAdded: LibraryDailyStats[];
   recentlyAdded: LibraryRecentTrack[];
+  requests: LibraryRequestStats;
 }

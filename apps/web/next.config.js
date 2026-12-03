@@ -20,6 +20,17 @@ const nextConfig = {
         source: '/api/search',
         headers: [{ key: 'Access-Control-Allow-Origin', value: '*' }],
       },
+      // The embeddable player may be framed by any site, and by the browser
+      // extension's own pages (a bare * doesn't cover extension schemes)
+      {
+        source: '/embed/:path*',
+        headers: [
+          {
+            key: 'Content-Security-Policy',
+            value: 'frame-ancestors * chrome-extension: moz-extension:',
+          },
+        ],
+      },
     ];
   },
   async rewrites() {

@@ -4783,6 +4783,51 @@
           "createdAt"
         ]
       },
+      "RequestClientStatsDto": {
+        "type": "object",
+        "properties": {
+          "client": {
+            "type": "string",
+            "description": "Where the requests came from: the LyricsDB website, direct API use, or the browser extension",
+            "enum": [
+              "web",
+              "api",
+              "extension"
+            ],
+            "example": "web"
+          },
+          "count": {
+            "type": "number",
+            "description": "Requests from this client",
+            "example": 48210
+          }
+        },
+        "required": [
+          "client",
+          "count"
+        ]
+      },
+      "LibraryRequestStatsDto": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "number",
+            "description": "API requests counted in total",
+            "example": 91544
+          },
+          "clients": {
+            "description": "Requests per client, always web, api and extension in that order",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RequestClientStatsDto"
+            }
+          }
+        },
+        "required": [
+          "total",
+          "clients"
+        ]
+      },
       "LibraryStatsResponseDto": {
         "type": "object",
         "properties": {
@@ -4820,6 +4865,14 @@
             "items": {
               "$ref": "#/components/schemas/LibraryRecentTrackDto"
             }
+          },
+          "requests": {
+            "description": "How many API requests have been served, by client",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LibraryRequestStatsDto"
+              }
+            ]
           }
         },
         "required": [
@@ -4828,7 +4881,8 @@
           "providers",
           "platforms",
           "dailyAdded",
-          "recentlyAdded"
+          "recentlyAdded",
+          "requests"
         ]
       },
       "MatchAudioDto": {

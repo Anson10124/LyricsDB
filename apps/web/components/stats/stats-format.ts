@@ -1,4 +1,4 @@
-import type { LibraryPlatform } from "@repo/types";
+import type { LibraryPlatform, RequestClient } from "@repo/types";
 
 export const SYNC_TYPES = [
   { key: "word", label: "Word-synced", color: "var(--sync-word)" },
@@ -30,6 +30,12 @@ export const PLATFORM_LABELS: Record<LibraryPlatform, string> = {
   netease: "NetEase",
   qqMusic: "QQ Music",
   youtube: "YouTube",
+};
+
+export const REQUEST_CLIENTS: Record<RequestClient, { label: string; color: string }> = {
+  web: { label: "Web app", color: "var(--client-web)" },
+  api: { label: "API", color: "var(--client-api)" },
+  extension: { label: "Browser extension", color: "var(--client-extension)" },
 };
 
 export function providerLabel(provider: string): string {

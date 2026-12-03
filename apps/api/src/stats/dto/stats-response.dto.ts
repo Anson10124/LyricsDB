@@ -5,8 +5,11 @@ import type {
   LibraryPlatformStats,
   LibraryProviderStats,
   LibraryRecentTrack,
+  LibraryRequestStats,
   LibraryStats,
   LibraryStatsTotals,
+  RequestClient,
+  RequestClientStats,
 } from "@repo/types";
 
 export class LibraryStatsTotalsDto implements LibraryStatsTotals {
@@ -113,6 +116,30 @@ export class LibraryRecentTrackDto implements LibraryRecentTrack {
   createdAt!: number;
 }
 
+export class RequestClientStatsDto implements RequestClientStats {
+  @ApiProperty({
+    description:
+      "Where the requests came from: the LyricsDB website, direct API use, or the browser extension",
+    enum: ["web", "api", "extension"],
+    example: "web",
+  })
+  client!: RequestClient;
+
+  @ApiProperty({ description: "Requests from this client", example: 48210 })
+  count!: number;
+}
+
+export class LibraryRequestStatsDto implements LibraryRequestStats {
+  @ApiProperty({ description: "API requests counted in total", example: 91544 })
+  total!: number;
+
+  @ApiProperty({
+    type: [RequestClientStatsDto],
+    description: "Requests per client, always web, api and extension in that order",
+  })
+  clients!: RequestClientStatsDto[];
+}
+
 export class LibraryStatsResponseDto implements LibraryStats {
   @ApiProperty({
     description: "UNIX millisecond timestamp when these stats were computed",
@@ -143,4 +170,10 @@ export class LibraryStatsResponseDto implements LibraryStats {
     description: "The 12 most recently added tracks, newest first",
   })
   recentlyAdded!: LibraryRecentTrackDto[];
+
+  @ApiProperty({
+    type: LibraryRequestStatsDto,
+    description: "How many API requests have been served, by client",
+  })
+  requests!: LibraryRequestStatsDto;
 }

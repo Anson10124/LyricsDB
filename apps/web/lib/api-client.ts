@@ -40,6 +40,27 @@ export function getApiBaseUrl(): string {
   );
 }
 
+// Tells the API which LyricsDB client a request comes from, for the request
+// counts on the stats page. The embed sets its own when the extension frames it.
+export const API_CLIENT_HEADER = "X-LyricsDB-Client";
+let apiClientTag = "web";
+
+// Browser only: on the server this module is shared by every request
+export function setApiClientTag(tag: string): void {
+  if (typeof window !== "undefined") apiClientTag = tag;
+}
+
+/**
+ * fetch() for API calls: the same, plus the client header. EventSource can't
+ * send headers; the API counts those requests as the web app when they come
+ * from this site.
+ */
+export function apiFetch(input: string, init: RequestInit = {}): Promise<Response> {
+  const headers = new Headers(init.headers);
+  headers.set(API_CLIENT_HEADER, apiClientTag);
+  return fetch(input, { ...init, headers });
+}
+
 /**
  * Builds the SSE URL for real-time lyrics resolution.
  */
@@ -81,7 +102,7 @@ export async function fetchTrackById(
   id: string,
 ): Promise<SanitizedTrack<TrackRecord>> {
   const apiBase = getApiBaseUrl();
-  const res = await fetch(`${apiBase}/api/tracks/${encodeURIComponent(id)}`);
+  const res = await apiFetch(`${apiBase}/api/tracks/${encodeURIComponent(id)}`);
   if (!res.ok) {
     if (res.status === 404) {
       throw new Error("Track not found");
@@ -101,7 +122,7 @@ export interface TrackNeighbors {
  */
 export async function fetchTrackNeighbors(id: string): Promise<TrackNeighbors> {
   const apiBase = getApiBaseUrl();
-  const res = await fetch(
+  const res = await apiFetch(
     `${apiBase}/api/tracks/${encodeURIComponent(id)}/neighbors`,
   );
   if (!res.ok) {
@@ -135,7 +156,7 @@ export async function fetchTrackPreview(
   signal?: AbortSignal,
 ): Promise<TrackPreview | null> {
   const apiBase = getApiBaseUrl();
-  const res = await fetch(
+  const res = await apiFetch(
     `${apiBase}/api/tracks/${encodeURIComponent(id)}/preview`,
     { signal },
   );
@@ -166,7 +187,7 @@ export async function markTrackVerified(
   turnstileToken?: string,
 ): Promise<SanitizedTrack<TrackRecord>> {
   const apiBase = getApiBaseUrl();
-  const res = await fetch(
+  const res = await apiFetch(
     `${apiBase}/api/tracks/${encodeURIComponent(id)}/verify`,
     {
       method: "POST",
@@ -222,7 +243,7 @@ export async function editTrack(
   turnstileToken?: string,
 ): Promise<SanitizedTrack<TrackRecord>> {
   const apiBase = getApiBaseUrl();
-  const res = await fetch(
+  const res = await apiFetch(
     `${apiBase}/api/tracks/${encodeURIComponent(id)}/edit`,
     {
       method: "POST",
@@ -267,7 +288,7 @@ export async function searchPlatformId(
   signal?: AbortSignal,
 ): Promise<PlatformSearchResponse> {
   const apiBase = getApiBaseUrl();
-  const res = await fetch(
+  const res = await apiFetch(
     `${apiBase}/api/tracks/${encodeURIComponent(trackId)}/platform-search?platform=${encodeURIComponent(platform)}`,
     { signal },
   );
@@ -310,7 +331,7 @@ export async function fetchLyricsCandidates(
   signal?: AbortSignal,
 ): Promise<LyricsCandidatesResponse> {
   const apiBase = getApiBaseUrl();
-  const res = await fetch(
+  const res = await apiFetch(
     `${apiBase}/api/tracks/${encodeURIComponent(trackId)}/lyrics-candidates`,
     { signal },
   );
@@ -369,7 +390,7 @@ export async function matchAudio(
   signal?: AbortSignal,
 ): Promise<AudioMatchResponse> {
   const apiBase = getApiBaseUrl();
-  const res = await fetch(`${apiBase}/api/match`, {
+  const res = await apiFetch(`${apiBase}/api/match`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -415,7 +436,7 @@ export async function fetchTurnstileConfig(): Promise<{
   siteKey: string | null;
 }> {
   const apiBase = getApiBaseUrl();
-  const res = await fetch(`${apiBase}/api/turnstile/config`);
+  const res = await apiFetch(`${apiBase}/api/turnstile/config`);
   if (!res.ok) {
     throw new Error("Failed to load verification config");
   }
@@ -430,7 +451,7 @@ export async function fetchTrackLyrics(
   format: string = "json",
 ): Promise<unknown> {
   const apiBase = getApiBaseUrl();
-  const res = await fetch(
+  const res = await apiFetch(
     `${apiBase}/api/tracks/${encodeURIComponent(id)}/lyrics?format=${encodeURIComponent(format)}`,
   );
   if (!res.ok) {
@@ -451,7 +472,7 @@ export async function fetchTrackLyrics(
  */
 export async function fetchLibraryStats(): Promise<LibraryStats> {
   const apiBase = getApiBaseUrl();
-  const res = await fetch(`${apiBase}/api/stats`);
+  const res = await apiFetch(`${apiBase}/api/stats`);
   if (!res.ok) {
     throw new Error("Failed to load stats");
   }

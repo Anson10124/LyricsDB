@@ -1,0 +1,83 @@
+name: Release Browser Extension
+
+# Push a tag such as extension-v0.1.0 (matching apps/extension/package.json)
+# to build the extension here, from that commit, and publish it as a GitHub
+# Release. The zip gets a build provenance attestation, so anyone can check it
+# was made by this workflow: gh attestation verify <zip> --repo <owner>/<repo>
+on:
+  push:
+    tags:
+      - "extension-v*"
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the release
+      id-token: write # sign the attestation
+      attestations: write # store the attestation
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check the tag matches the extension's version
+        id: version
+        run: |
+          version=$(node -p "require('./apps/extension/package.json').version")
+          if [ "$GITHUB_REF_NAME" != "extension-v$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME doesn't match apps/extension/package.json version $version (expected extension-v$version)"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Lint and type-check
+        run: pnpm turbo run lint check-types --filter=extension --ui=stream
+
+      - name: Build and zip
+        run: |
+          pnpm turbo run build --filter='extension^...' --ui=stream
+          pnpm --filter extension zip
+          mkdir dist
+          # A fixed name, so the newest release is always at
+          # releases/latest/download/lyricsdb-extension-chrome.zip
+          cp "apps/extension/.output/extension-${{ steps.version.outputs.version }}-chrome.zip" dist/lyricsdb-extension-chrome.zip
+          cd dist && sha256sum lyricsdb-extension-chrome.zip > lyricsdb-extension-chrome.zip.sha256
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/lyricsdb-extension-chrome.zip
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          cat > notes.md <<EOF
+          Built by GitHub Actions from ${GITHUB_SHA::7} ([workflow run](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID})).
+
+          **Install:** extract the zip, open \`chrome://extensions\`, turn on Developer mode, click **Load unpacked** and choose the extracted folder.
+
+          **Verify** the zip was built by this workflow:
+          \`\`\`
+          gh attestation verify lyricsdb-extension-chrome.zip --repo ${GITHUB_REPOSITORY}
+          \`\`\`
+          EOF
+          gh release create "$GITHUB_REF_NAME" \
+            --title "Browser extension v$VERSION" \
+            --notes-file notes.md \
+            dist/lyricsdb-extension-chrome.zip \
+            dist/lyricsdb-extension-chrome.zip.sha256
