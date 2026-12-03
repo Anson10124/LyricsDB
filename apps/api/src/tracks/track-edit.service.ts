@@ -13,6 +13,7 @@ import {
   eq,
   ne,
   PLATFORM_ID_COLUMNS,
+  sql,
   type PlatformIdKey,
   type Track,
   trackPlatformIds,
@@ -169,6 +170,12 @@ export class TrackEditService {
     for (const change of idChanges) {
       (update as Record<string, string | null>)[change.field] = change.to;
     }
+    // A stored Canvas belongs to the old Spotify ID: drop just that key
+    const spotifyChanged = idChanges.some((c) => c.platform === "spotify");
+    if (spotifyChanged) {
+      (update as Record<string, unknown>).artwork =
+        sql`nullif(coalesce(${tracks.artwork}, '{}'::jsonb) - 'canvas', '{}'::jsonb)`;
+    }
 
     let edited: Track;
     try {
@@ -235,9 +242,7 @@ export class TrackEditService {
     }
 
     // A new Spotify ID gets its Canvas looked up in the background
-    if (idChanges.some((c) => c.platform === "spotify" && c.to)) {
-      this.canvas.refreshInBackground(edited.spotifyId);
-    }
+    if (spotifyChanged) this.canvas.refreshInBackground(edited);
     return edited;
   }
 

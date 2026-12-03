@@ -16,6 +16,16 @@ export interface ArtworkMetadata {
   squareHlsUrl?: string;
   tallHlsUrl?: string;
   previewFrameUrl?: string;
+  // Spotify Canvas, as stored. Only the track API sends it, as TrackCanvas.
+  canvas?: StoredSpotifyCanvas;
+}
+
+// A Spotify Canvas lookup result kept in tracks.artwork. url null means
+// "checked, this track has no Canvas"; checkedAt (ISO) says when to re-check.
+export interface StoredSpotifyCanvas {
+  url: string | null;
+  type?: "video" | "image";
+  checkedAt: string;
 }
 
 export type AnimatedArtworkPayload = ArtworkMetadata;
@@ -82,8 +92,6 @@ export type SanitizedTrack<T extends { lyrics?: unknown }> = Omit<
   hasLyrics: boolean;
   hasTranslation?: boolean;
   hasRomaji?: boolean;
-  // Set by the API's track responses: null when the track has no known Canvas
-  canvas?: TrackCanvas | null;
 };
 
 // Platforms the editor can search for a missing ID (names as in track_platform_ids)

@@ -3,6 +3,7 @@ import { Track } from "@repo/database";
 import type { SanitizedTrack, SyncedLyricsPayload } from "@repo/types";
 
 import { StorageService } from "../storage/storage.service";
+import { artworkWithoutCanvas } from "./canvas.service";
 
 // Lyrics stored with a track, inline or in object storage
 @Injectable()
@@ -26,11 +27,14 @@ export class TrackLyricsService {
     );
   }
 
-  // Strip raw lyrics from track object for API responses
+  // Strip raw lyrics from track object for API responses. The stored Spotify
+  // Canvas is taken out of artwork too: only the track API sends it (see
+  // TracksService.presentTrack).
   public sanitizeTrack<T extends Track>(track: T): SanitizedTrack<T> {
     const { lyrics, ...rest } = track;
     return {
       ...rest,
+      artwork: artworkWithoutCanvas(track.artwork),
       hasLyrics: this.hasLyrics({
         lyrics,
         lyricsStoragePath: track.lyricsStoragePath,

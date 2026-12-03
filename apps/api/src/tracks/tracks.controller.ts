@@ -210,7 +210,7 @@ export class TracksController {
   private async trackWithSource(query: TrackQueryDto, clientIp: string) {
     const track = await this.tracksService.getOrSyncTrack(query, clientIp);
     const source = await this.tracksService.describeSource(query, track);
-    return { ...(await this.tracksService.presentTrack(track)), source };
+    return { ...this.tracksService.presentTrack(track), source };
   }
 
   @ApiOperation({

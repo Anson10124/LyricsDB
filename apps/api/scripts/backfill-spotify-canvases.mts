@@ -1,5 +1,5 @@
 // Looks up the Spotify Canvas of every track that has a Spotify ID and stores the
-// result (including "no Canvas") in spotify_canvases. Slow on purpose, so the
+// result (including "no Canvas") in tracks.artwork.canvas. Slow on purpose, so the
 // account behind SPOTIFY_SP_DC isn't flagged, and resumable: tracks already
 // checked are skipped, so stopping (Ctrl+C) and starting again carries on.
 //
@@ -12,7 +12,7 @@
 //   --limit=N         stop after N tracks (default: all)
 //   --delay=MS        pause between batches (default: 4000)
 //   --batch=N         tracks per request, at most 50 (default: 50)
-//   --recheck-days=N  also re-check rows older than N days
+//   --recheck-days=N  also re-check tracks checked more than N days ago
 //   --dry-run         look up and print, but don't write to the database
 import {
   db,
@@ -48,13 +48,13 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 // Keyset pagination on spotify_id, so rows written meanwhile don't shift pages
 async function nextBatch(after: string): Promise<string[]> {
   const due = recheckDays
-    ? sql`(c.spotify_id IS NULL OR c.checked_at < now() - make_interval(days => ${Number(recheckDays)}))`
-    : sql`c.spotify_id IS NULL`;
+    ? sql`(t.artwork->'canvas' IS NULL OR (t.artwork->'canvas'->>'checkedAt')::timestamptz < now() - make_interval(days => ${Number(recheckDays)}))`
+    : sql`t.artwork->'canvas' IS NULL`;
 
+  // spotify_id is unique, so no DISTINCT is needed
   const rows = await db.execute<{ spotify_id: string }>(sql`
-    SELECT DISTINCT t.spotify_id
+    SELECT t.spotify_id
     FROM tracks t
-    LEFT JOIN spotify_canvases c ON c.spotify_id = t.spotify_id
     WHERE t.spotify_id > ${after}
       AND t.spotify_id ~ '^[0-9A-Za-z]{22}$'
       AND ${due}
@@ -71,10 +71,9 @@ async function main(): Promise<void> {
   }
 
   const [{ remaining }] = await db.execute<{ remaining: number }>(sql`
-    SELECT count(DISTINCT t.spotify_id)::int AS remaining
+    SELECT count(*)::int AS remaining
     FROM tracks t
-    LEFT JOIN spotify_canvases c ON c.spotify_id = t.spotify_id
-    WHERE t.spotify_id ~ '^[0-9A-Za-z]{22}$' AND c.spotify_id IS NULL
+    WHERE t.spotify_id ~ '^[0-9A-Za-z]{22}$' AND t.artwork->'canvas' IS NULL
   `);
   console.log(
     `${remaining} tracks never checked. Batches of ${batchSize}, ${delayMs} ms apart${dryRun ? " (dry run)" : ""}.`,

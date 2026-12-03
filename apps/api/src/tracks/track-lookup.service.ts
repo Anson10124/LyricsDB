@@ -96,6 +96,16 @@ export class TrackLookupService {
     limit = 20,
     clientIp = "127.0.0.1",
   ): Promise<Array<SanitizedTrack<Track>>> {
+    const results = await this.searchRows(query, limit, clientIp);
+    return results.map((t) => this.trackLyrics.sanitizeTrack(t));
+  }
+
+  // The stored rows behind search()
+  async searchRows(
+    query: string,
+    limit = 20,
+    clientIp = "127.0.0.1",
+  ): Promise<Track[]> {
     if (!query || query.trim().length === 0) {
       return [];
     }
@@ -105,7 +115,7 @@ export class TrackLookupService {
     // Escape SQL LIKE wildcards (%, _, \) to prevent pattern injection and excessive table scans
     const escapedQuery = query.trim().replace(/[%_\\]/g, "\\$&");
     const searchTerm = `%${escapedQuery}%`;
-    const results = await this.db
+    return this.db
       .select()
       .from(tracks)
       .where(
@@ -116,8 +126,6 @@ export class TrackLookupService {
         ),
       )
       .limit(limit);
-
-    return results.map((t) => this.trackLyrics.sanitizeTrack(t));
   }
 
   // Flag a track's metadata and lyrics as confirmed correct by a human

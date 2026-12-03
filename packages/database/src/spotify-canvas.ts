@@ -1,4 +1,4 @@
-import { eq, inArray, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import {
   SpotifyCanvasError,
   fetchCanvasViaPathfinder,
@@ -13,7 +13,7 @@ import {
   isSpotifyUserTokenConfigured,
   refreshSpotifyUserToken,
 } from "./jwt-manager.js";
-import { spotifyCanvases, type SpotifyCanvasRow } from "./schema/canvases.js";
+import type { ArtworkMetadata, StoredSpotifyCanvas } from "@repo/types";
 
 // How long a lookup result stays good before it is checked again
 export const CANVAS_FOUND_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
@@ -98,7 +98,7 @@ async function lookupWithToken(
 }
 
 // Asks Spotify for the Canvas of each track ID (at most 50). Doesn't touch the
-// spotify_canvases table. Throws SpotifyCanvasError on auth or rate-limit errors.
+// stored artwork. Throws SpotifyCanvasError on auth or rate-limit errors.
 export async function lookupSpotifyCanvases(
   trackIds: string[],
   options?: { db?: DatabaseClient; timeout?: number },
@@ -118,61 +118,57 @@ export async function lookupSpotifyCanvases(
   }
 }
 
+// The stored form of a lookup result, kept in tracks.artwork.canvas
+export function toStoredCanvas(
+  canvas: SpotifyCanvas | null,
+  checkedAt = new Date(),
+): StoredSpotifyCanvas {
+  return canvas
+    ? { url: canvas.url, type: canvas.type, checkedAt: checkedAt.toISOString() }
+    : { url: null, checkedAt: checkedAt.toISOString() };
+}
+
+// Writes lookup results into tracks.artwork.canvas of the tracks with these
+// Spotify IDs, in one statement. jsonb_set changes only the canvas key, so
+// artwork written meanwhile isn't overwritten, and updated_at is left alone
+// (a Canvas lookup isn't an edit of the track).
 export async function saveSpotifyCanvases(
   lookup: CanvasLookup,
   dbClient?: DatabaseClient,
 ): Promise<void> {
   const client = dbClient || defaultDb;
   const now = new Date();
-  const rows = [...lookup].map(([spotifyId, canvas]) => ({
-    spotifyId,
-    canvasUrl: canvas?.url ?? null,
-    canvasType: canvas?.type ?? null,
-    canvasUri: canvas?.canvasUri ?? null,
-    checkedAt: now,
-  }));
-  if (rows.length === 0) return;
+  const values = [...lookup].map(
+    ([spotifyId, canvas]) =>
+      sql`(${spotifyId}, ${JSON.stringify(toStoredCanvas(canvas, now))}::jsonb)`,
+  );
+  if (values.length === 0) return;
 
-  await client
-    .insert(spotifyCanvases)
-    .values(rows)
-    .onConflictDoUpdate({
-      target: spotifyCanvases.spotifyId,
-      set: {
-        canvasUrl: sql`excluded.canvas_url`,
-        canvasType: sql`excluded.canvas_type`,
-        canvasUri: sql`excluded.canvas_uri`,
-        checkedAt: sql`excluded.checked_at`,
-      },
-    });
+  await client.execute(sql`
+    UPDATE tracks AS t
+    SET artwork = jsonb_set(COALESCE(t.artwork, '{}'::jsonb), '{canvas}', v.canvas)
+    FROM (VALUES ${sql.join(values, sql`, `)}) AS v(spotify_id, canvas)
+    WHERE t.spotify_id = v.spotify_id
+  `);
 }
 
-export async function getStoredSpotifyCanvases(
-  spotifyIds: string[],
-  dbClient?: DatabaseClient,
-): Promise<Map<string, SpotifyCanvasRow>> {
-  const client = dbClient || defaultDb;
-  const ids = [...new Set(spotifyIds)];
-  if (ids.length === 0) return new Map();
-  const rows = await client
-    .select()
-    .from(spotifyCanvases)
-    .where(inArray(spotifyCanvases.spotifyId, ids));
-  return new Map(rows.map((r) => [r.spotifyId, r]));
+export function isCanvasFresh(
+  canvas: StoredSpotifyCanvas | null | undefined,
+  now = Date.now(),
+): boolean {
+  if (!canvas?.checkedAt) return false;
+  const checked = new Date(canvas.checkedAt).getTime();
+  if (Number.isNaN(checked)) return false;
+  const maxAge = canvas.url ? CANVAS_FOUND_MAX_AGE_MS : CANVAS_NONE_MAX_AGE_MS;
+  return now - checked < maxAge;
 }
 
-export function isCanvasRowFresh(row: SpotifyCanvasRow, now = Date.now()) {
-  const maxAge = row.canvasUrl ? CANVAS_FOUND_MAX_AGE_MS : CANVAS_NONE_MAX_AGE_MS;
-  return now - new Date(row.checkedAt).getTime() < maxAge;
-}
-
-function rowToCanvas(row: SpotifyCanvasRow | undefined): SpotifyCanvas | null {
-  if (!row?.canvasUrl) return null;
-  return {
-    url: row.canvasUrl,
-    type: row.canvasType ?? "video",
-    canvasUri: row.canvasUri ?? undefined,
-  };
+export function canvasFromArtwork(
+  artwork: ArtworkMetadata | null | undefined,
+): SpotifyCanvas | null {
+  const stored = artwork?.canvas;
+  if (!stored?.url) return null;
+  return { url: stored.url, type: stored.type ?? "video" };
 }
 
 const inFlight = new Map<string, Promise<SpotifyCanvas | null>>();
@@ -186,27 +182,24 @@ function spaced<T>(task: () => Promise<T>): Promise<T> {
   return run;
 }
 
-// Cache-on-miss: the stored Canvas when it is fresh, otherwise one lookup that
-// is saved for next time. Falls back to whatever is stored (possibly stale)
-// when SPOTIFY_SP_DC isn't set or Spotify fails, so callers never see an error.
+// Cache-on-miss for one track: its stored Canvas when fresh, otherwise one
+// lookup that is saved into its artwork for next time. Falls back to what is
+// stored (possibly outdated) when SPOTIFY_SP_DC isn't set or Spotify fails, so
+// callers never see an error. Pass the track row the caller already has.
 export async function getSpotifyCanvas(
-  spotifyId: string,
+  track: { spotifyId?: string | null; artwork?: ArtworkMetadata | null },
   options?: { db?: DatabaseClient; timeout?: number },
 ): Promise<SpotifyCanvas | null> {
-  if (!isSpotifyTrackId(spotifyId)) return null;
-  const client = options?.db || defaultDb;
-
-  const [stored] = await client
-    .select()
-    .from(spotifyCanvases)
-    .where(eq(spotifyCanvases.spotifyId, spotifyId))
-    .limit(1);
-  if (stored && isCanvasRowFresh(stored)) return rowToCanvas(stored);
-  if (!isSpotifyUserTokenConfigured()) return rowToCanvas(stored);
+  const spotifyId = track.spotifyId;
+  const stored = canvasFromArtwork(track.artwork);
+  if (!spotifyId || !isSpotifyTrackId(spotifyId)) return null;
+  if (isCanvasFresh(track.artwork?.canvas)) return stored;
+  if (!isSpotifyUserTokenConfigured()) return stored;
 
   const pending = inFlight.get(spotifyId);
   if (pending) return pending;
 
+  const client = options?.db || defaultDb;
   const lookup = spaced(async () => {
     const result = await lookupSpotifyCanvases([spotifyId], options);
     await saveSpotifyCanvases(result, client);
@@ -217,7 +210,7 @@ export async function getSpotifyCanvas(
         `[spotify-canvas] Lookup failed for ${spotifyId}:`,
         err instanceof Error ? err.message : err,
       );
-      return rowToCanvas(stored);
+      return stored;
     })
     .finally(() => inFlight.delete(spotifyId));
 

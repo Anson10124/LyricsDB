@@ -196,16 +196,45 @@ export class TrackNeighborsDto {
   next!: string | null;
 }
 
-// A track as the track metadata routes send it (/tracks, /tracks/:id, search,
-// verify, edit): with its Spotify Canvas
-export class TrackMetadataDto extends SanitizedTrackDto {
+// Artwork as the track metadata routes send it, with the Spotify Canvas
+export class TrackArtworkDto {
+  // Plus the other artwork fields (sizes, colours, motion artwork)
+  [key: string]: unknown;
+
+  @ApiProperty({
+    required: false,
+    example:
+      "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/81/c5/0a/81c50ade-412c-9cde-2fc1-90864c8417ab/075679562494.jpg/1000x1000bb.jpg",
+  })
+  url?: string;
+
+  @ApiProperty({
+    required: false,
+    example:
+      "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/81/c5/0a/81c50ade-412c-9cde-2fc1-90864c8417ab/075679562494.jpg/{w}x{h}bb.jpg",
+  })
+  templateUrl?: string;
+
   @ApiProperty({
     type: () => TrackCanvasDto,
     nullable: true,
     description:
-      "The track's Spotify Canvas (the looping video Spotify shows instead of the cover art), or null when none is known. Responses never wait for Spotify: a track with no stored result is looked up in the background, so its Canvas appears on a later request.",
+      "The track's Spotify Canvas (the looping video Spotify shows instead of the cover art), or null when none is known. Responses never wait for Spotify: a track that hasn't been checked is looked up in the background, so its Canvas appears on a later request. Only the track routes include it.",
   })
   canvas!: TrackCanvasDto | null;
+}
+
+// A track as the track metadata routes send it (/tracks, /tracks/:id, search,
+// verify, edit): its artwork carries the Spotify Canvas
+export class TrackMetadataDto extends SanitizedTrackDto {
+  @ApiProperty({
+    type: () => TrackArtworkDto,
+    description:
+      "Rich artwork metadata object including parametric templateUrl, width, height, color palettes, motion video streams, and the Spotify Canvas",
+    required: false,
+    nullable: true,
+  })
+  declare artwork?: TrackArtworkDto | null;
 }
 
 export class TrackWithSourceDto extends TrackMetadataDto {

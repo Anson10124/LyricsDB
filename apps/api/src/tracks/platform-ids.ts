@@ -117,6 +117,27 @@ export type TrackDetails = Pick<
   "title" | "artists" | "album" | "durationMs" | "artwork"
 >;
 
+// Artwork that has an actual picture, not just a stored Spotify Canvas
+function hasArtworkImage(artwork: Track["artwork"] | undefined): boolean {
+  return Boolean(
+    artwork && Object.keys(artwork).some((key) => key !== "canvas"),
+  );
+}
+
+// The artwork to save, keeping the stored row's Canvas: re-resolving rewrites
+// the artwork, but the Canvas belongs to the row's Spotify ID, which a re-resolve
+// never changes (an existing row keeps its first-seen IDs)
+function artworkKeepingCanvas(
+  artwork: Track["artwork"] | undefined,
+  existing: Track | null | undefined,
+): Track["artwork"] {
+  const canvas = existing?.spotifyId ? existing.artwork?.canvas : undefined;
+  const picture = { ...(artwork ?? {}) };
+  delete picture.canvas;
+  if (canvas) return { ...picture, canvas };
+  return hasArtworkImage(artwork) ? picture : null;
+}
+
 // A stored row keeps the title, artists, album, duration and artwork it was first
 // saved with, so resolving it from another release doesn't flip what it shows.
 // Imported rows still waiting for platform metadata take the fresh values.
@@ -130,7 +151,10 @@ export function keepStoredDetails(
     artists: kept?.artists?.length ? kept.artists : fresh.artists,
     album: kept ? (kept.album ?? fresh.album) : fresh.album,
     durationMs: kept?.durationMs || fresh.durationMs || 0,
-    artwork: kept?.artwork || fresh.artwork || existing?.artwork || null,
+    artwork: artworkKeepingCanvas(
+      [kept?.artwork, fresh.artwork, existing?.artwork].find(hasArtworkImage),
+      existing,
+    ),
   };
 }
 

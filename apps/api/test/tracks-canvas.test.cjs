@@ -1,7 +1,8 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
-const { CanvasService } = require("../dist/tracks/canvas.service.js");
 const { TracksController } = require("../dist/tracks/tracks.controller.js");
+const { keepStoredDetails } = require("../dist/tracks/platform-ids.js");
+const { artworkWithoutCanvas } = require("../dist/tracks/canvas.service.js");
 const { createTracks } = require("./helpers/tracks.cjs");
 
 const TRACK_ID = "791f8b9b-9593-46ce-9852-b1801d88a5d1";
@@ -9,7 +10,18 @@ const SPOTIFY_ID = "3OHfY25tqY28d16oZczHc8";
 const VIDEO_URL =
   "https://canvaz.scdn.co/upload/licensor/5bSw7fRotCnRCcO9br14W5/video/60e9129aa6d14c5ea2ccb3626a692bb1.cnvs.mp4";
 const IMAGE_URL = "https://canvaz.scdn.co/upload/artist/abc/image/still.jpg";
+const COVER = {
+  url: "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/81/c5/0a/075679562494.jpg/1000x1000bb.jpg",
+  width: 1425,
+  height: 1425,
+  bgColor: "#122227",
+};
 const DAY = 24 * 60 * 60 * 1000;
+const ago = (ms) => new Date(Date.now() - ms).toISOString();
+
+function stored(overrides = {}) {
+  return { url: VIDEO_URL, type: "video", checkedAt: ago(0), ...overrides };
+}
 
 function baseTrack(overrides = {}) {
   return {
@@ -23,100 +35,96 @@ function baseTrack(overrides = {}) {
     lyricsStoragePath: null,
     lyricsType: "word",
     spotifyId: SPOTIFY_ID,
+    artwork: { ...COVER },
     ...overrides,
   };
 }
 
-function row(overrides = {}) {
-  return {
-    spotifyId: SPOTIFY_ID,
-    canvasUrl: VIDEO_URL,
-    canvasType: "video",
-    canvasUri: null,
-    checkedAt: new Date(),
-    createdAt: new Date(),
-    ...overrides,
-  };
-}
-
-// Track services over a db holding one track, with the spotify_canvases table
-// and Spotify faked: `rows` is what is stored, `lookup` records background lookups
-function setup({ track = baseTrack(), rows = [], lookup } = {}) {
+// Track services over a db holding these tracks, with Spotify faked:
+// `lookups` records the tracks a background lookup was started for
+function setup({ rows = [baseTrack()], lookup } = {}) {
   const db = {
     select: () => {
-      const q = {
-        from: () => q,
-        where: () => q,
-        limit: async () => [track],
-      };
+      const q = { from: () => q, where: () => q, limit: async () => rows };
       return q;
     },
   };
   const s = createTracks(db, {}, {}, { consume: () => {}, tryConsume: () => true }, {});
-  const reads = [];
   const lookups = [];
-  s.canvas.stored = async (ids) => {
-    reads.push(ids);
-    return new Map(rows.filter((r) => ids.includes(r.spotifyId)).map((r) => [r.spotifyId, r]));
-  };
-  s.canvas.lookup = (id) => {
-    lookups.push(id);
-    return lookup ? lookup(id) : Promise.resolve();
+  s.canvas.lookup = (track) => {
+    lookups.push(track.spotifyId);
+    return lookup ? lookup(track) : Promise.resolve();
   };
   const controller = new TracksController(s.tracks, {}, {}, {}, {});
-  return { s, controller, reads, lookups };
+  return { s, controller, lookups };
 }
 
-test("track responses carry canvas: null when nothing is stored", async () => {
-  const { controller } = setup();
+test("the track API sends artwork.canvas: null when no Canvas is stored", async () => {
+  const { controller } = setup({ lookup: () => new Promise(() => {}) });
   const body = await controller.getById(TRACK_ID, "203.0.113.7");
-  assert.equal(body.id, TRACK_ID);
-  assert.ok("canvas" in body, "the field is always there");
-  assert.equal(body.canvas, null);
+  assert.equal(body.artwork.url, COVER.url, "the rest of the artwork is unchanged");
+  assert.ok("canvas" in body.artwork);
+  assert.equal(body.artwork.canvas, null);
+  assert.equal(body.canvas, undefined, "no top-level canvas field");
   assert.equal(body.lyrics, undefined, "still sanitized");
 });
 
-test("a stored Canvas is returned as { url, type }", async () => {
-  const { controller, lookups } = setup({ rows: [row()] });
+test("a stored Canvas is sent as { url, type } without checkedAt", async () => {
+  const { controller, lookups } = setup({
+    rows: [baseTrack({ artwork: { ...COVER, canvas: stored() } })],
+  });
   const body = await controller.getById(TRACK_ID, "203.0.113.7");
-  assert.deepEqual(body.canvas, { url: VIDEO_URL, type: "video" });
-  assert.deepEqual(lookups, [], "a fresh row isn't looked up again");
+  assert.deepEqual(body.artwork.canvas, { url: VIDEO_URL, type: "video" });
+  assert.deepEqual(lookups, [], "a fresh Canvas isn't looked up again");
 });
 
 test("a still-image Canvas keeps its image type", async () => {
   const { controller } = setup({
-    rows: [row({ canvasUrl: IMAGE_URL, canvasType: "image" })],
+    rows: [baseTrack({ artwork: { ...COVER, canvas: stored({ url: IMAGE_URL, type: "image" }) } })],
   });
   const body = await controller.getById(TRACK_ID, "203.0.113.7");
-  assert.deepEqual(body.canvas, { url: IMAGE_URL, type: "image" });
+  assert.deepEqual(body.artwork.canvas, { url: IMAGE_URL, type: "image" });
 });
 
-test("a track with no Spotify ID has canvas: null and looks nothing up", async () => {
-  const { controller, reads, lookups } = setup({
-    track: baseTrack({ spotifyId: null }),
+test("'checked, no Canvas' is sent as null and not looked up again while fresh", async () => {
+  const { controller, lookups } = setup({
+    rows: [baseTrack({ artwork: { ...COVER, canvas: { url: null, checkedAt: ago(DAY) } } })],
   });
   const body = await controller.getById(TRACK_ID, "203.0.113.7");
-  assert.equal(body.canvas, null);
-  assert.deepEqual(reads, []);
+  assert.equal(body.artwork.canvas, null);
   assert.deepEqual(lookups, []);
 });
 
-test("a missing row starts a background lookup without delaying the response", async () => {
+test("a track with only a Canvas stored still gets an artwork object", async () => {
+  const { controller } = setup({ rows: [baseTrack({ artwork: { canvas: stored() } })] });
+  const body = await controller.getById(TRACK_ID, "203.0.113.7");
+  assert.deepEqual(body.artwork, { canvas: { url: VIDEO_URL, type: "video" } });
+});
+
+test("a track with no Spotify ID and no artwork has artwork: null and looks nothing up", async () => {
+  const { controller, lookups } = setup({
+    rows: [baseTrack({ spotifyId: null, artwork: null })],
+  });
+  const body = await controller.getById(TRACK_ID, "203.0.113.7");
+  assert.equal(body.artwork, null);
+  assert.deepEqual(lookups, []);
+});
+
+test("a missing Canvas starts a background lookup without delaying the response", async () => {
   // Spotify never answers: the response must not wait for it
   const { controller, lookups } = setup({ lookup: () => new Promise(() => {}) });
   const body = await controller.getById(TRACK_ID, "203.0.113.7");
-  assert.equal(body.canvas, null);
+  assert.equal(body.artwork.canvas, null);
   assert.deepEqual(lookups, [SPOTIFY_ID]);
 });
 
-test("an outdated row is served as stored and refreshed in the background", async () => {
-  const stale = row({ checkedAt: new Date(Date.now() - 40 * DAY) });
+test("an outdated Canvas is sent as stored and refreshed in the background", async () => {
   const { controller, lookups } = setup({
-    rows: [stale],
+    rows: [baseTrack({ artwork: { ...COVER, canvas: stored({ checkedAt: ago(40 * DAY) }) } })],
     lookup: () => new Promise(() => {}),
   });
   const body = await controller.getById(TRACK_ID, "203.0.113.7");
-  assert.deepEqual(body.canvas, { url: VIDEO_URL, type: "video" });
+  assert.deepEqual(body.artwork.canvas, { url: VIDEO_URL, type: "video" });
   assert.deepEqual(lookups, [SPOTIFY_ID]);
 });
 
@@ -125,86 +133,106 @@ test("a failing background lookup doesn't fail the request or go unhandled", asy
     lookup: () => Promise.reject(new Error("Spotify answered HTTP 429")),
   });
   const body = await controller.getById(TRACK_ID, "203.0.113.7");
-  assert.equal(body.canvas, null);
+  assert.equal(body.artwork.canvas, null);
   assert.deepEqual(lookups, [SPOTIFY_ID]);
   // Let the rejection settle: an unhandled one would fail this test run
   await new Promise((resolve) => setImmediate(resolve));
 });
 
-test("search reads stored Canvases in one query and looks nothing up", async () => {
-  const other = baseTrack({ id: "other", spotifyId: "7qiZfU4dY1lWllzX7mPBI3" });
-  const none = baseTrack({ id: "none", spotifyId: null });
-  const db = {
-    select: () => {
-      const q = { from: () => q, where: () => q, limit: async () => [baseTrack(), other, none] };
-      return q;
-    },
-  };
-  const s = createTracks(db, {}, {}, { consume: () => {} }, {});
-  const reads = [];
-  const lookups = [];
-  s.canvas.stored = async (ids) => {
-    reads.push(ids);
-    return new Map([[SPOTIFY_ID, row()]]);
-  };
-  s.canvas.lookup = async (id) => lookups.push(id);
-
+test("search sends stored Canvases and looks nothing up", async () => {
+  const { s, lookups } = setup({
+    rows: [
+      baseTrack({ artwork: { ...COVER, canvas: stored() } }),
+      baseTrack({ id: "other", spotifyId: "7qiZfU4dY1lWllzX7mPBI3" }),
+      baseTrack({ id: "none", spotifyId: null, artwork: null }),
+    ],
+  });
   const results = await s.tracks.search("example", 20, "203.0.113.7");
   assert.deepEqual(
-    results.map((t) => t.canvas),
+    results.map((t) => t.artwork && t.artwork.canvas),
     [{ url: VIDEO_URL, type: "video" }, null, null],
   );
-  assert.equal(reads.length, 1, "one batched read");
   assert.deepEqual(lookups, [], "list endpoints only read stored data");
 });
 
-test("canvas is null instead of an error when the table can't be read", async () => {
-  // e.g. the API was deployed before migration 0010 created spotify_canvases
-  const broken = {
-    select: () => {
-      throw new Error('relation "spotify_canvases" does not exist');
-    },
-  };
-  const canvas = new CanvasService(broken);
-  assert.deepEqual(await canvas.stored([SPOTIFY_ID]), new Map());
-  canvas.lookup = async () => {};
-  assert.deepEqual(
-    await canvas.withCanvas({ id: TRACK_ID, spotifyId: SPOTIFY_ID }),
-    { id: TRACK_ID, spotifyId: SPOTIFY_ID, canvas: null },
+test("every other response has the Canvas taken out of artwork", async () => {
+  const { s } = setup();
+  const sanitized = s.tracks.sanitizeTrack(
+    baseTrack({ artwork: { ...COVER, canvas: stored() } }),
   );
+  assert.deepEqual(sanitized.artwork, COVER);
+  assert.equal(
+    s.tracks.sanitizeTrack(baseTrack({ artwork: { canvas: stored() } })).artwork,
+    null,
+    "artwork that only held a Canvas becomes null",
+  );
+  assert.deepEqual(artworkWithoutCanvas({ ...COVER, canvas: stored() }), COVER);
+  assert.equal(artworkWithoutCanvas(null), null);
 });
 
-test("lyrics responses stay lyrics only, with no Canvas", async () => {
-  const { s, reads, lookups } = setup({ rows: [row()] });
+test("lyrics responses stay lyrics only", async () => {
+  const { s, lookups } = setup({
+    rows: [baseTrack({ artwork: { ...COVER, canvas: stored() } })],
+  });
   const result = await s.tracks.getLyrics({ trackId: TRACK_ID, format: "json" });
   assert.ok(Array.isArray(result.content));
-  assert.equal(result.canvas, undefined);
-  assert.deepEqual(reads, [], "lyrics routes don't read Canvases");
+  assert.equal(JSON.stringify(result).includes("canvaz"), false);
   assert.deepEqual(lookups, []);
 });
 
-test("saving a track with a Spotify ID looks up its Canvas in the background", async () => {
-  const { s, lookups } = setup({ lookup: () => new Promise(() => {}) });
-  s.platformIds.dropIdsOwnedElsewhere = async (data) => data;
-  s.sync.safeSaveTrack = async (data) => ({ ...data, id: TRACK_ID });
-  s.platformIds.findPlatformIdOwners = async () => new Map();
-  s.platformIds.recordPlatformIds = async () => {};
+test("re-resolving keeps the stored Canvas while the artwork is rewritten", () => {
+  const canvas = stored();
+  const existing = baseTrack({ artwork: { ...COVER, canvas } });
+  const fresh = { url: "https://example.com/new.jpg" };
 
-  const saved = await s.sync.saveTrackWithPlatformIds(
-    { title: "Example", artists: ["Artist"], durationMs: 1, spotifyId: SPOTIFY_ID },
-    { spotifyId: SPOTIFY_ID },
+  // A settled row keeps its own artwork, Canvas included
+  assert.deepEqual(
+    keepStoredDetails(existing, { title: "x", artists: ["y"], durationMs: 1, artwork: fresh }).artwork,
+    { ...COVER, canvas },
   );
-  assert.equal(saved.id, TRACK_ID, "the save returns without waiting for Spotify");
-  assert.deepEqual(lookups, [SPOTIFY_ID]);
+  // An imported row being enriched takes the fresh picture but keeps the Canvas
+  assert.deepEqual(
+    keepStoredDetails(
+      { ...existing, needsEnrichment: true },
+      { title: "x", artists: ["y"], durationMs: 1, artwork: fresh },
+    ).artwork,
+    { ...fresh, canvas },
+  );
+  // A row with only a Canvas stored still picks up fresh artwork
+  assert.deepEqual(
+    keepStoredDetails(
+      baseTrack({ artwork: { canvas } }),
+      { title: "x", artists: ["y"], durationMs: 1, artwork: fresh },
+    ).artwork,
+    { ...fresh, canvas },
+  );
+  // A brand-new track has no Canvas to keep
+  assert.deepEqual(
+    keepStoredDetails(null, { title: "x", artists: ["y"], durationMs: 1, artwork: fresh }).artwork,
+    fresh,
+  );
+});
 
-  const noSpotify = setup();
-  noSpotify.s.platformIds.dropIdsOwnedElsewhere = async (data) => data;
-  noSpotify.s.sync.safeSaveTrack = async (data) => ({ ...data, id: TRACK_ID });
-  noSpotify.s.platformIds.findPlatformIdOwners = async () => new Map();
-  noSpotify.s.platformIds.recordPlatformIds = async () => {};
-  await noSpotify.s.sync.saveTrackWithPlatformIds(
-    { title: "Example", artists: ["Artist"], durationMs: 1, neteaseId: "1" },
-    { neteaseId: "1" },
+test("saving a track looks up its Canvas in the background unless it is fresh", async () => {
+  const saveWith = async (data) => {
+    const { s, lookups } = setup({ lookup: () => new Promise(() => {}) });
+    s.platformIds.dropIdsOwnedElsewhere = async (d) => d;
+    s.sync.safeSaveTrack = async (d) => ({ ...d, id: TRACK_ID });
+    s.platformIds.findPlatformIdOwners = async () => new Map();
+    s.platformIds.recordPlatformIds = async () => {};
+    const saved = await s.sync.saveTrackWithPlatformIds(
+      { title: "Example", artists: ["Artist"], durationMs: 1, ...data },
+      {},
+    );
+    assert.equal(saved.id, TRACK_ID, "the save returns without waiting for Spotify");
+    return lookups;
+  };
+
+  assert.deepEqual(await saveWith({ spotifyId: SPOTIFY_ID, artwork: COVER }), [SPOTIFY_ID]);
+  assert.deepEqual(
+    await saveWith({ spotifyId: SPOTIFY_ID, artwork: { ...COVER, canvas: stored() } }),
+    [],
+    "a re-sync that kept a fresh Canvas doesn't ask again",
   );
-  assert.deepEqual(noSpotify.lookups, []);
+  assert.deepEqual(await saveWith({ neteaseId: "1", artwork: COVER }), []);
 });

@@ -339,7 +339,7 @@ export class TrackSyncService {
     );
     // A new or re-synced track with a Spotify ID gets its Canvas looked up in
     // the background; the save never waits for it
-    this.canvas.refreshInBackground(saved.spotifyId);
+    this.canvas.refreshInBackground(saved);
     return saved;
   }
 

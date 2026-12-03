@@ -1,4 +1,5 @@
 import { Inject, Injectable, Optional } from "@nestjs/common";
+import { artworkWithoutCanvas } from "../tracks/canvas.service";
 import {
   count,
   DatabaseClient,
@@ -126,6 +127,8 @@ export class StatsService {
       dailyAdded: fillDailyRows(dailyRows, now),
       recentlyAdded: recentRows.map((row) => ({
         ...row,
+        // The Spotify Canvas is only sent by the track API
+        artwork: artworkWithoutCanvas(row.artwork),
         createdAt: new Date(row.createdAt).getTime(),
       })),
       requests: foldRequestRows(

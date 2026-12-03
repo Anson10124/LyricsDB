@@ -32,9 +32,8 @@ function createTracks(
   activityService = {},
 ) {
   const platformIds = guarded(new PlatformIdService(db));
-  // Stub `stored` / `lookup` to fake the spotify_canvases table and Spotify.
-  // Unstubbed, a read from a fake db fails and counts as "nothing stored", and
-  // lookup does nothing without SPOTIFY_SP_DC.
+  // Stub `lookup` to fake Spotify (the Canvas itself is read from the track's
+  // artwork). Unstubbed, lookup does nothing without SPOTIFY_SP_DC.
   const canvas = guarded(new CanvasService(db));
   const trackLyrics = new TrackLyricsService(storageService);
   const sync = guarded(
