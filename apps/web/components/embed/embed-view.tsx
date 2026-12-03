@@ -224,18 +224,22 @@ export function EmbedView({
 
       <div className="relative z-10 h-full w-full">
         {showLyrics ? (
-          <AmllPlayer
-            track={track}
-            rawLyrics={song.lyrics!}
-            syncTo={syncTo}
-            followOnly
-            onSeekRequest={handleSeekRequest}
-            allowPreview={false}
-            allowTrackNavigation={false}
-            onPlayingChange={setPlaying}
-            showTranslation={showTranslation}
-            showRomaji={showRomaji}
-          />
+          // The text is sized to the whole frame; on a wide one the lines
+          // keep to a centred column
+          <div className="mx-auto h-full w-full max-w-5xl">
+            <AmllPlayer
+              track={track}
+              rawLyrics={song.lyrics!}
+              syncTo={syncTo}
+              followOnly
+              onSeekRequest={handleSeekRequest}
+              allowPreview={false}
+              allowTrackNavigation={false}
+              onPlayingChange={setPlaying}
+              showTranslation={showTranslation}
+              showRomaji={showRomaji}
+            />
+          </div>
         ) : (
           <EmbedMessage state={state} song={song} />
         )}
