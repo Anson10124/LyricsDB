@@ -1,0 +1,68 @@
+---
+title: Embeddable Player
+description: Put LyricsDB's word-synced lyrics player on your own page in an iframe, and keep it in time with your music player through postMessage.
+---
+
+The embed is the LyricsDB lyrics player on its own, at `/embed`. Your page plays the music; the embed only draws the lyrics. Your page tells it **which song** is playing and **where playback is**, because an iframe can't hear your page's audio.
+
+## Quick start
+
+```html
+<iframe
+  id="lyrics"
+  src="https://lyricsdb.kollod.dev/embed?platform=spotify&id=4cOdK2wGLETKBW3PvgPWqT"
+  style="width: 100%; height: 480px; border: 0"
+></iframe>
+```
+
+With only the URL, the player runs on its own clock from the start of the song. To follow your own player, send it messages:
+
+```js
+const frame = document.getElementById("lyrics");
+const send = (message) =>
+  frame.contentWindow.postMessage({ source: "lyricsdb", v: 1, ...message }, "*");
+
+// Whenever the song changes
+send({ type: "track", platform: "spotify", id: "4cOdK2wGLETKBW3PvgPWqT" });
+
+// On play, pause and seek, and about twice a second while playing
+send({ type: "time", positionMs: audio.currentTime * 1000, playing: !audio.paused });
+```
+
+## URL parameters
+
+| Parameter | Meaning |
+| :--- | :--- |
+| `platform` + `id` | The song by platform ID: `apple`, `spotify`, `youtube`, `deezer`, `netease`, `qq` or `isrc`. |
+| `track` | The song by LyricsDB track UUID, instead of `platform` + `id`. |
+| `bg` | `cover` (default) draws a flowing gradient from the artwork; `transparent` shows your page through. |
+| `offset` | Milliseconds added to every position. Positive values show lyrics earlier. |
+
+## Messages
+
+Every message is an object with `source: "lyricsdb"`, `v: 1` and a `type`. The embed ignores anything else, and only listens to its parent window.
+
+### From your page to the embed
+
+| `type` | Fields | When |
+| :--- | :--- | :--- |
+| `track` | `platform`, `id`, optional `title`, `artist`, `durationMs` | The song changed. Sending the same song again does nothing. |
+| `clear` | | Nothing is playing, or it isn't a song (an ad, a podcast). |
+| `time` | `positionMs`, `playing` | On play, pause and seek, and every ~500 ms while playing. Small differences are smoothed out; bigger ones jump. |
+| `config` | optional `offsetMs`, `background` | Change the offset or background without reloading. |
+
+### From the embed to your page
+
+| `type` | Fields | Meaning |
+| :--- | :--- | :--- |
+| `ready` | | The embed has loaded. Send the current song and position. |
+| `status` | `state`, `platform`, `id`, optional `retryAfterSec`, `timingReliable` | `loading`, `ready`, `no-lyrics`, `not-found`, `rate-limited`, `error` or `idle`. Show your own lyrics when it isn't `loading` or `ready`. |
+| `seek` | `positionMs` | The listener clicked a lyric line. Move your player there. |
+
+`timingReliable: false` means the ID names a music video, whose intro can shift the timing; see [Supported Platforms](/docs/supported-platforms#music-videos).
+
+## Rate limits
+
+The embed looks songs up with the same limits as the API: songs already in LyricsDB are cheap, while a song LyricsDB has never seen counts against the slower limit for new lookups (see [Rate Limits](/docs/rate-limits)). Wait until a song has played for a moment before sending `track`, so skipping through a playlist doesn't look up every song. Answers are kept while the embed stays loaded, so going back to a song costs nothing.
+
+The TypeScript types and validators for these messages live in the `@repo/embed-protocol` package in the repository.
