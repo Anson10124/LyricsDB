@@ -32,5 +32,11 @@ export function createAppleMusicAdapter(): SiteAdapter {
       // Once mounted, amp-lyrics sits hidden next to the player's root
       return (lyrics?.parentElement as HTMLElement | null) ?? container;
     },
+    // The lyrics sidebar takes its height from the lyrics and sits in a
+    // scrolling box that stops short of the panel's bottom; the side panel
+    // around both is fixed to the window's full height
+    lyricsFrame: (host) =>
+      host.closest<HTMLElement>('[data-testid="side-panel"]') ??
+      host.closest<HTMLElement>('[data-testid="lyrics-fullscreen-modal"]'),
   };
 }

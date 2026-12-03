@@ -106,17 +106,16 @@ export function Popup() {
         </label>
         <p className="text-xs text-white/45">Positive values show lyrics earlier.</p>
 
-        <label className="flex items-center justify-between gap-3">
-          <span>Background</span>
-          <select
-            value={settings.background}
-            onChange={(event) => save({ background: event.target.value as EmbedBackground })}
-            className="rounded bg-white/10 px-2 py-1 ring-1 ring-white/15"
-          >
-            <option value="cover">Artwork colours</option>
-            <option value="transparent">The site&apos;s own</option>
-          </select>
-        </label>
+        <Toggle
+          label="Transparent background"
+          checked={settings.background === "transparent"}
+          onChange={(checked) =>
+            save({ background: (checked ? "transparent" : "cover") satisfies EmbedBackground })
+          }
+        />
+        <p className="-mt-1 text-xs text-white/45">
+          Shows the site&apos;s own background behind the lyrics instead of artwork colours.
+        </p>
       </section>
 
       <section className="flex flex-col gap-1">

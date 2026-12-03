@@ -30,4 +30,9 @@ export interface SiteAdapter {
   seek(positionMs: number): void;
   // The element holding the site's own lyrics while they are on screen
   findLyricsHost(): HTMLElement | null;
+  // Where the host has no height of its own once the site's lyrics are hidden:
+  // a positioned ancestor (fixed, absolute or relative) whose height doesn't
+  // depend on the lyrics. The player is laid over it, from the host's top-left
+  // corner down to its bottom edge.
+  lyricsFrame?(host: HTMLElement): HTMLElement | null;
 }

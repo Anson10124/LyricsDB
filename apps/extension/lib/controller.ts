@@ -90,6 +90,53 @@ export async function runController(adapter: SiteAdapter, ctx: ContentScriptCont
 
   const setShowing = (showing: boolean) => {
     mount?.host.classList.toggle("lyricsdb-active", showing);
+    fitHeight();
+  };
+
+  // Where the site's lyrics host has no height of its own, lay the player over
+  // the frame the adapter names: from the host's top-left corner down to the
+  // frame's bottom, positioned against the frame itself so a scrolling box in
+  // between can't cut it off
+  const fitHeight = () => {
+    if (!mount || !adapter.lyricsFrame) return;
+    const { root, host } = mount;
+    const frame = host.classList.contains("lyricsdb-active")
+      ? adapter.lyricsFrame(host)
+      : null;
+    const set = (name: string, value: string | null) => {
+      if (value === null) root.style.removeProperty(name);
+      else if (root.style.getPropertyValue(name) !== value) root.style.setProperty(name, value);
+    };
+    const reset = () => {
+      for (const name of ["position", "top", "left", "width", "bottom", "height", "min-height"]) {
+        set(name, null);
+      }
+    };
+    if (!frame) {
+      reset();
+      return;
+    }
+
+    set("position", "absolute");
+    if (root.offsetParent === frame) {
+      const f = frame.getBoundingClientRect();
+      const h = host.getBoundingClientRect();
+      set("top", `${Math.round(h.top - f.top - frame.clientTop)}px`);
+      set("left", `${Math.round(h.left - f.left - frame.clientLeft)}px`);
+      set("width", `${Math.round(h.width)}px`);
+      set("bottom", "0px");
+      set("height", "auto");
+      set("min-height", "0px");
+      return;
+    }
+
+    // Something positioned sits in between: stay in the flow and reach down
+    // to the frame's bottom (or the window's) instead
+    reset();
+    const bottom = Math.min(frame.getBoundingClientRect().bottom, window.innerHeight);
+    const height = Math.max(200, Math.round(bottom - root.getBoundingClientRect().top));
+    set("height", `${height}px`);
+    set("min-height", "0px");
   };
 
   const onEmbedMessage = (message: EmbedMessage) => {
@@ -168,6 +215,7 @@ export async function runController(adapter: SiteAdapter, ctx: ContentScriptCont
       unmount();
     }
     if (host && !mount) mountInto(host);
+    fitHeight();
 
     // Tell the embed about a new song once it has settled
     const track = adapter.getTrack();
@@ -193,6 +241,7 @@ export async function runController(adapter: SiteAdapter, ctx: ContentScriptCont
     sendTime();
   });
   const interval = ctx.setInterval(tick, TICK_MS);
+  ctx.addEventListener(window, "resize", fitHeight);
   tick();
 
   const stopWatching = watchSettings((next) => {

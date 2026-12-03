@@ -33,6 +33,13 @@ interface HostTime {
   atPerfMs: number;
 }
 
+// Lets the host page's own background show through. Browsers paint an opaque
+// backdrop behind a frame whose color-scheme differs from the page framing it,
+// and the theme sets "dark" on <html> inline, so the scheme is put back to the
+// default too (!important outranks the inline style).
+const TRANSPARENT_PAGE_CSS =
+  "html,body{background:transparent!important;color-scheme:normal!important}";
+
 function post(body: EmbedMessageBody) {
   if (window.parent === window) return;
   // Nothing in these messages is private, and any page may embed the player
@@ -78,19 +85,6 @@ export function EmbedView({
       playing: time.playing,
     };
   }, []);
-
-  // The host page's own background shows through when asked to
-  useEffect(() => {
-    if (background !== "transparent") return;
-    const root = document.documentElement;
-    const previous = [root.style.background, document.body.style.background];
-    root.style.background = "transparent";
-    document.body.style.background = "transparent";
-    return () => {
-      root.style.background = previous[0] ?? "";
-      document.body.style.background = previous[1] ?? "";
-    };
-  }, [background]);
 
   // Messages from the host page. Only the frame's parent is listened to.
   useEffect(() => {
@@ -198,6 +192,7 @@ export function EmbedView({
 
   return (
     <div className="fixed inset-0 overflow-hidden text-white">
+      {background === "transparent" && <style>{TRANSPARENT_PAGE_CSS}</style>}
       {background === "cover" && (
         <>
           <div aria-hidden className="fixed inset-0 bg-neutral-900" />
