@@ -1,5 +1,5 @@
 import { storage } from "#imports";
-import type { EmbedBackground } from "@repo/embed-protocol";
+import type { HostMessageBody } from "@repo/embed-protocol";
 import type { SiteKey } from "./sites";
 
 export const DEFAULT_SERVER_URL = "https://lyricsdb.kollod.dev";
@@ -10,14 +10,17 @@ export interface Settings {
   sites: Record<SiteKey, boolean>;
   // Added to every position, for audio that runs ahead of or behind the lyrics
   offsetMs: number;
-  background: EmbedBackground;
+  // Show translated and romanized lines where a song's lyrics have them
+  translation: boolean;
+  romanization: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   serverUrl: DEFAULT_SERVER_URL,
   sites: { appleMusic: true, spotify: true, youtubeMusic: true },
   offsetMs: 0,
-  background: "cover",
+  translation: false,
+  romanization: false,
 };
 
 export const settingsItem = storage.defineItem<Settings>("sync:settings", {
@@ -26,10 +29,26 @@ export const settingsItem = storage.defineItem<Settings>("sync:settings", {
 
 // Stored settings with anything missing (from an older version) filled in
 export function withDefaults(stored: Partial<Settings> | null | undefined): Settings {
+  // Older versions stored a background choice; the player is now always
+  // transparent, so it is dropped rather than saved back
+  const rest: Partial<Settings> & { background?: unknown } = { ...stored };
+  delete rest.background;
   return {
     ...DEFAULT_SETTINGS,
-    ...stored,
-    sites: { ...DEFAULT_SETTINGS.sites, ...stored?.sites },
+    ...rest,
+    sites: { ...DEFAULT_SETTINGS.sites, ...rest.sites },
+  };
+}
+
+// The config message for the embed. The background is always transparent so
+// the site's own lyrics backdrop shows through.
+export function embedConfig(settings: Settings): HostMessageBody {
+  return {
+    type: "config",
+    offsetMs: settings.offsetMs,
+    background: "transparent",
+    translation: settings.translation,
+    romanization: settings.romanization,
   };
 }
 

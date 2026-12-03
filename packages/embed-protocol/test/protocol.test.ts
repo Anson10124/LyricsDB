@@ -14,7 +14,13 @@ test("host messages built with hostMsg parse back", () => {
     hostMsg({ type: "track", platform: "apple", id: "1440818839" }),
     hostMsg({ type: "time", positionMs: 12_345, playing: true }),
     hostMsg({ type: "clear" }),
-    hostMsg({ type: "config", offsetMs: -300, background: "cover" }),
+    hostMsg({
+      type: "config",
+      offsetMs: -300,
+      background: "cover",
+      translation: true,
+      romanization: false,
+    }),
   ];
   for (const message of messages) {
     assert.deepEqual(parseHostMessage(message), message);

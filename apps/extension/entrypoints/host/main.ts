@@ -10,7 +10,7 @@ import {
   parseHostMessage,
   type HostMessage,
 } from "@repo/embed-protocol";
-import { loadSettings, serverOrigin } from "@/lib/settings";
+import { embedConfig, loadSettings, serverOrigin } from "@/lib/settings";
 import { relayPortName } from "@/lib/relay";
 
 const token = location.hash.slice(1);
@@ -73,16 +73,14 @@ async function start() {
   origin = serverOrigin(settings);
   // Settings from the content script may already be waiting; these are defaults
   if (!latest.has("config")) {
-    latest.set(
-      "config",
-      hostMsg({ type: "config", offsetMs: settings.offsetMs, background: settings.background }),
-    );
+    latest.set("config", hostMsg(embedConfig(settings)));
   }
 
   frame = document.createElement("iframe");
   frame.title = "LyricsDB lyrics";
   const src = new URL("/embed", origin);
-  src.searchParams.set("bg", settings.background);
+  // In the URL too, so the first paint is already transparent
+  src.searchParams.set("bg", "transparent");
   frame.src = src.toString();
   document.body.append(frame);
 }

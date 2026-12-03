@@ -8,7 +8,7 @@ import {
 } from "@repo/embed-protocol";
 import type { SiteAdapter, TrackInfo } from "./adapter";
 import { newRelayToken, relayPortName } from "./relay";
-import { loadSettings, watchSettings, type Settings } from "./settings";
+import { embedConfig, loadSettings, watchSettings, type Settings } from "./settings";
 
 // How often the page is checked for the lyrics panel and a new song
 const TICK_MS = 250;
@@ -75,7 +75,7 @@ export async function runController(adapter: SiteAdapter, ctx: ContentScriptCont
   };
 
   const sendConfig = () => {
-    send({ type: "config", offsetMs: settings.offsetMs, background: settings.background });
+    send(embedConfig(settings));
   };
 
   const sendTrack = () => {

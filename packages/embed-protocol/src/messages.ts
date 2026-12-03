@@ -65,6 +65,10 @@ export const configMessage = z.object({
   // "cover" draws a flowing gradient from the artwork; "transparent" shows the
   // host page through
   background: z.enum(EMBED_BACKGROUNDS).optional(),
+  // Show translated and romanized lines where the lyrics have them. Once the
+  // host sends one of these, the embed follows it and hides its own button.
+  translation: z.boolean().optional(),
+  romanization: z.boolean().optional(),
 });
 
 export const hostMessage = z.discriminatedUnion("type", [

@@ -70,6 +70,9 @@ export function EmbedView({
   const [syncTo, setSyncTo] = useState<PlayerSyncPoint | undefined>();
   const [background, setBackground] = useState(initialBackground);
   const [playing, setPlaying] = useState(false);
+  // Left undefined until the host sets them, so the player keeps its own buttons
+  const [showTranslation, setShowTranslation] = useState<boolean | undefined>();
+  const [showRomaji, setShowRomaji] = useState<boolean | undefined>();
 
   const offsetRef = useRef(initialOffsetMs);
   const hostTimeRef = useRef<HostTime | null>(null);
@@ -125,6 +128,12 @@ export function EmbedView({
             setSyncTo(syncFromHost());
           }
           if (message.background) setBackground(message.background);
+          if (message.translation !== undefined) {
+            setShowTranslation(message.translation);
+          }
+          if (message.romanization !== undefined) {
+            setShowRomaji(message.romanization);
+          }
           break;
         }
       }
@@ -218,6 +227,8 @@ export function EmbedView({
             allowPreview={false}
             allowTrackNavigation={false}
             onPlayingChange={setPlaying}
+            showTranslation={showTranslation}
+            showRomaji={showRomaji}
           />
         ) : (
           <EmbedMessage state={state} song={song} />

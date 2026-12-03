@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import type { EmbedBackground } from "@repo/embed-protocol";
 import {
   DEFAULT_SERVER_URL,
   loadSettings,
@@ -105,17 +104,21 @@ export function Popup() {
           </span>
         </label>
         <p className="text-xs text-white/45">Positive values show lyrics earlier.</p>
+      </section>
 
+      <section>
+        <h2 className="mb-1 text-xs font-medium uppercase tracking-wide text-white/50">Lyrics</h2>
         <Toggle
-          label="Transparent background"
-          checked={settings.background === "transparent"}
-          onChange={(checked) =>
-            save({ background: (checked ? "transparent" : "cover") satisfies EmbedBackground })
-          }
+          label="Show translation"
+          checked={settings.translation}
+          onChange={(checked) => save({ translation: checked })}
         />
-        <p className="-mt-1 text-xs text-white/45">
-          Shows the site&apos;s own background behind the lyrics instead of artwork colours.
-        </p>
+        <Toggle
+          label="Show romanization"
+          checked={settings.romanization}
+          onChange={(checked) => save({ romanization: checked })}
+        />
+        <p className="text-xs text-white/45">Shown for songs whose lyrics include them.</p>
       </section>
 
       <section className="flex flex-col gap-1">
