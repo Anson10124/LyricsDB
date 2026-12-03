@@ -56,7 +56,7 @@ export async function runController(adapter: SiteAdapter, ctx: ContentScriptCont
   let lastTimeSentAt = 0;
 
   const style = document.createElement("style");
-  style.textContent = STYLE;
+  style.textContent = STYLE + (adapter.style ?? "");
   (document.head ?? document.documentElement).append(style);
 
   const send = (body: HostMessageBody) => {
@@ -96,13 +96,15 @@ export async function runController(adapter: SiteAdapter, ctx: ContentScriptCont
   // Where the site's lyrics host has no height of its own, lay the player over
   // the frame the adapter names: from the host's top-left corner down to the
   // frame's bottom, positioned against the frame itself so a scrolling box in
-  // between can't cut it off
+  // between can't cut it off. Where the host scrolls its own lines, lay it
+  // over the host's box instead, positioned against the ancestor named.
   const fitHeight = () => {
-    if (!mount || !adapter.lyricsFrame) return;
+    if (!mount || (!adapter.lyricsFrame && !adapter.lyricsOverlay)) return;
     const { root, host } = mount;
-    const frame = host.classList.contains("lyricsdb-active")
-      ? adapter.lyricsFrame(host)
-      : null;
+    const active = host.classList.contains("lyricsdb-active");
+    const overlay = active ? (adapter.lyricsOverlay?.(host) ?? null) : null;
+    const frame = active && !overlay ? (adapter.lyricsFrame?.(host) ?? null) : null;
+    const anchor = overlay ?? frame;
     const set = (name: string, value: string | null) => {
       if (value === null) root.style.removeProperty(name);
       else if (root.style.getPropertyValue(name) !== value) root.style.setProperty(name, value);
@@ -112,31 +114,49 @@ export async function runController(adapter: SiteAdapter, ctx: ContentScriptCont
         set(name, null);
       }
     };
-    if (!frame) {
+    if (!anchor) {
       reset();
       return;
     }
 
     set("position", "absolute");
-    if (root.offsetParent === frame) {
-      const f = frame.getBoundingClientRect();
+    if (root.offsetParent === anchor) {
+      const a = anchor.getBoundingClientRect();
       const h = host.getBoundingClientRect();
-      set("top", `${Math.round(h.top - f.top - frame.clientTop)}px`);
-      set("left", `${Math.round(h.left - f.left - frame.clientLeft)}px`);
+      set("top", `${Math.round(h.top - a.top - anchor.clientTop)}px`);
+      set("left", `${Math.round(h.left - a.left - anchor.clientLeft)}px`);
       set("width", `${Math.round(h.width)}px`);
-      set("bottom", "0px");
-      set("height", "auto");
+      set("bottom", overlay ? "auto" : "0px");
+      set("height", overlay ? `${Math.round(h.height)}px` : "auto");
       set("min-height", "0px");
       return;
     }
 
+    reset();
+    if (overlay) return;
     // Something positioned sits in between: stay in the flow and reach down
     // to the frame's bottom (or the window's) instead
-    reset();
+    if (!frame) return;
     const bottom = Math.min(frame.getBoundingClientRect().bottom, window.innerHeight);
     const height = Math.max(200, Math.round(bottom - root.getBoundingClientRect().top));
     set("height", `${height}px`);
     set("min-height", "0px");
+  };
+
+  // Custom properties the adapter reads from the site's page, kept up to date
+  // on the player's root for the adapter's own CSS
+  let rootVarNames: string[] = [];
+  const applyRootVars = () => {
+    if (!mount || !adapter.rootVars) return;
+    const { root, host } = mount;
+    const vars = adapter.rootVars(host) ?? {};
+    for (const [name, value] of Object.entries(vars)) {
+      if (root.style.getPropertyValue(name) !== value) root.style.setProperty(name, value);
+    }
+    for (const name of rootVarNames) {
+      if (!(name in vars)) root.style.removeProperty(name);
+    }
+    rootVarNames = Object.keys(vars);
   };
 
   const onEmbedMessage = (message: EmbedMessage) => {
@@ -169,6 +189,7 @@ export async function runController(adapter: SiteAdapter, ctx: ContentScriptCont
     mount.root.remove();
     mount.host.classList.remove("lyricsdb-host", "lyricsdb-active");
     mount = null;
+    rootVarNames = [];
   };
 
   const mountInto = (host: HTMLElement) => {
@@ -216,6 +237,7 @@ export async function runController(adapter: SiteAdapter, ctx: ContentScriptCont
     }
     if (host && !mount) mountInto(host);
     fitHeight();
+    applyRootVars();
 
     // Tell the embed about a new song once it has settled
     const track = adapter.getTrack();

@@ -35,4 +35,14 @@ export interface SiteAdapter {
   // depend on the lyrics. The player is laid over it, from the host's top-left
   // corner down to its bottom edge.
   lyricsFrame?(host: HTMLElement): HTMLElement | null;
+  // Where the host scrolls its own content, so a player inside it would scroll
+  // away with the lines: a positioned ancestor (not the host) to lay the player
+  // over the host's own box against instead. Takes the place of lyricsFrame.
+  lyricsOverlay?(host: HTMLElement): HTMLElement | null;
+  // CSS custom properties for the player's root, read from the site's page
+  // (the colours of its lyrics view, say), for `style` to use
+  rootVars?(host: HTMLElement): Record<string, string> | null;
+  // CSS added to the page with the controller's own, for a lyrics host that
+  // needs more than hiding the site's lyrics and filling the space
+  style?: string;
 }
