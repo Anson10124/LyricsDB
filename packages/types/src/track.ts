@@ -16,6 +16,16 @@ export interface ArtworkMetadata {
   squareHlsUrl?: string;
   tallHlsUrl?: string;
   previewFrameUrl?: string;
+  // Spotify Canvas, as stored. Only the track API sends it, as TrackCanvas.
+  canvas?: StoredSpotifyCanvas;
+}
+
+// A Spotify Canvas lookup result kept in tracks.artwork. url null means
+// "checked, this track has no Canvas"; checkedAt (ISO) says when to re-check.
+export interface StoredSpotifyCanvas {
+  url: string | null;
+  type?: "video" | "image";
+  checkedAt: string;
 }
 
 export type AnimatedArtworkPayload = ArtworkMetadata;
@@ -66,6 +76,13 @@ export interface GetOrSyncTrackOptions {
 export interface GetLyricsOptions extends GetOrSyncTrackOptions {
   trackId?: string;
   format?: string;
+}
+
+// A track's Spotify Canvas: the short looping video (or still image) Spotify
+// shows instead of the cover art. URLs are public and don't expire.
+export interface TrackCanvas {
+  url: string;
+  type: "video" | "image";
 }
 
 export type SanitizedTrack<T extends { lyrics?: unknown }> = Omit<

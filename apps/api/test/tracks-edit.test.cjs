@@ -89,7 +89,7 @@ const storage = { isConfigured: () => false, getLyrics: async () => null };
 const limiter = { consume: () => {}, tryConsume: () => true };
 
 function editService(db) {
-  return new TrackEditService(db, storage, limiter);
+  return new TrackEditService(db, storage, limiter, {});
 }
 
 test("a lyrics edit saves a revision first, then the lyrics", async () => {
@@ -272,6 +272,38 @@ test("fixing an ID swaps the alias and remembers the wrong one", async () => {
     "7GhIk7Il098yCjg4BQjzvb",
   ]);
   assert.ok(db.log.some((e) => e.op === "delete" && e.table === trackPlatformIds));
+});
+
+test("a new Spotify ID clears the old Canvas and looks nothing up", async () => {
+  // drizzle-orm is a dependency of @repo/database, not of the API
+  const { PgDialect } = require(
+    require.resolve("drizzle-orm/pg-core", { paths: [require.resolve("@repo/database")] }),
+  );
+  const artworkSql = (db) => {
+    const update = db.log.find((entry) => entry.op === "update");
+    return update.values.artwork === undefined
+      ? undefined
+      : new PgDialect().sqlToQuery(update.values.artwork).sql;
+  };
+
+  // The new ID isn't looked up here (TrackEditService has no Canvas lookups):
+  // with the canvas key gone, the backfill script picks the track up
+  const changed = fakeDb({ track: baseTrack(), selects: [[], []] });
+  await editService(changed).editTrack(TRACK_ID, {
+    ids: { spotifyId: "7GhIk7Il098yCjg4BQjzvb" },
+  });
+  // Only the canvas key is dropped, the rest of the artwork stays
+  assert.match(artworkSql(changed), /- 'canvas'/);
+
+  const lyricsDb = fakeDb({ track: baseTrack() });
+  await editService(lyricsDb).editTrack(TRACK_ID, {
+    lyrics: [[[1, 1000, 500, "Changed "]]],
+  });
+  assert.equal(artworkSql(lyricsDb), undefined, "other edits leave artwork alone");
+
+  const removedDb = fakeDb({ track: baseTrack(), selects: [[], []] });
+  await editService(removedDb).editTrack(TRACK_ID, { ids: { spotifyId: "" } });
+  assert.match(artworkSql(removedDb), /- 'canvas'/, "removing the ID clears the old Canvas too");
 });
 
 test("an ID that belongs to another track is refused with that track's ID", async () => {

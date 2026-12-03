@@ -18,6 +18,7 @@ import { TrackLyricsService } from "./track-lyrics.service";
 import { TrackSyncService } from "./track-sync.service";
 import { TrackLookupService } from "./track-lookup.service";
 import { LyricsQueryService } from "./lyrics-query.service";
+import { CanvasService, type PresentedTrack } from "./canvas.service";
 
 export type {
   GetOrSyncTrackOptions,
@@ -38,6 +39,7 @@ export class TracksService {
     private readonly trackSync: TrackSyncService,
     private readonly trackLookup: TrackLookupService,
     private readonly lyricsQuery: LyricsQueryService,
+    private readonly canvas: CanvasService,
   ) {}
 
   getOrSyncTrack(
@@ -74,6 +76,12 @@ export class TracksService {
     return this.trackLyrics.sanitizeTrack(track);
   }
 
+  // A track as the track API sends it: sanitized, with its stored Spotify Canvas
+  // in artwork.canvas (null when none is stored). Never asks Spotify.
+  presentTrack<T extends Track>(track: T): PresentedTrack<T> {
+    return this.canvas.present(this.trackLyrics.sanitizeTrack(track), track);
+  }
+
   describeSource(
     options: GetOrSyncTrackOptions,
     track: Track,
@@ -108,12 +116,14 @@ export class TracksService {
     return this.lyricsQuery.getLyricsBySearch(query, format, clientIp);
   }
 
-  search(
+  // Search results carry their stored Canvas
+  async search(
     query: string,
     limit?: number,
     clientIp?: string,
-  ): Promise<Array<SanitizedTrack<Track>>> {
-    return this.trackLookup.search(query, limit, clientIp);
+  ): Promise<Array<PresentedTrack<Track>>> {
+    const rows = await this.trackLookup.searchRows(query, limit, clientIp);
+    return rows.map((t) => this.presentTrack(t));
   }
 
   streamLyrics(

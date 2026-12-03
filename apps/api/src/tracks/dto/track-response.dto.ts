@@ -1,6 +1,22 @@
 import { ApiProperty } from "@nestjs/swagger";
 import { TrackSourceDto } from "../../resolver/dto/resolver-response.dto";
 
+export class TrackCanvasDto {
+  @ApiProperty({
+    example:
+      "https://canvaz.scdn.co/upload/licensor/5bSw7fRotCnRCcO9br14W5/video/60e9129aa6d14c5ea2ccb3626a692bb1.cnvs.mp4",
+    description: "Public URL of the Canvas file (doesn't expire)",
+  })
+  url!: string;
+
+  @ApiProperty({
+    enum: ["video", "image"],
+    example: "video",
+    description: "A looping video (.mp4), or rarely a still image",
+  })
+  type!: "video" | "image";
+}
+
 export class SanitizedTrackDto {
   @ApiProperty({
     example: "791f8b9b-9593-46ce-9852-b1801d88a5d1",
@@ -180,7 +196,48 @@ export class TrackNeighborsDto {
   next!: string | null;
 }
 
-export class TrackWithSourceDto extends SanitizedTrackDto {
+// Artwork as the track metadata routes send it, with the Spotify Canvas
+export class TrackArtworkDto {
+  // Plus the other artwork fields (sizes, colours, motion artwork)
+  [key: string]: unknown;
+
+  @ApiProperty({
+    required: false,
+    example:
+      "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/81/c5/0a/81c50ade-412c-9cde-2fc1-90864c8417ab/075679562494.jpg/1000x1000bb.jpg",
+  })
+  url?: string;
+
+  @ApiProperty({
+    required: false,
+    example:
+      "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/81/c5/0a/81c50ade-412c-9cde-2fc1-90864c8417ab/075679562494.jpg/{w}x{h}bb.jpg",
+  })
+  templateUrl?: string;
+
+  @ApiProperty({
+    type: () => TrackCanvasDto,
+    nullable: true,
+    description:
+      "The track's Spotify Canvas (the looping video Spotify shows instead of the cover art), or null when none is known. A newly added track is looked up in the background, so its Canvas appears on a later request; responses never wait for Spotify. Only the track routes include it.",
+  })
+  canvas!: TrackCanvasDto | null;
+}
+
+// A track as the track metadata routes send it (/tracks, /tracks/:id, search,
+// verify, edit): its artwork carries the Spotify Canvas
+export class TrackMetadataDto extends SanitizedTrackDto {
+  @ApiProperty({
+    type: () => TrackArtworkDto,
+    description:
+      "Rich artwork metadata object including parametric templateUrl, width, height, color palettes, motion video streams, and the Spotify Canvas",
+    required: false,
+    nullable: true,
+  })
+  declare artwork?: TrackArtworkDto | null;
+}
+
+export class TrackWithSourceDto extends TrackMetadataDto {
   @ApiProperty({
     type: () => TrackSourceDto,
     nullable: true,

@@ -4,6 +4,7 @@ import {
   MUSIXMATCH_APP_ID,
   MUSIXMATCH_USER_AGENT,
   fetchAnonymousSpotifyToken,
+  fetchSpotifyUserToken,
   generateMusixmatchRandomId,
   isUsableMusixmatchToken,
   runWithoutAbortSignal,
@@ -200,6 +201,52 @@ export async function refreshSpotifyToken(
     token: await fetchAnonymousSpotifyToken(options),
     expireAt: new Date(Date.now() + SPOTIFY_TOKEN_CACHE_TTL_MS),
   }));
+}
+
+// Logged-in Spotify token for the account whose sp_dc cookie is in SPOTIFY_SP_DC.
+// Kept under its own provider key so the anonymous token that search uses is
+// unaffected if this account gets logged out or blocked. Only Canvas uses it.
+const SPOTIFY_USER_PROVIDER = "spotify-user";
+const SPOTIFY_USER_TOKEN_SAFETY_MS = 5 * 60 * 1000;
+
+export function isSpotifyUserTokenConfigured(): boolean {
+  return Boolean(process.env.SPOTIFY_SP_DC?.trim());
+}
+
+export async function getSpotifyUserToken(
+  dbClient?: DatabaseClient,
+  options?: { timeout?: number },
+): Promise<string> {
+  const client = dbClient || defaultDb;
+  return getStoredToken(SPOTIFY_USER_PROVIDER, client, () =>
+    refreshSpotifyUserToken(client, options),
+  );
+}
+
+export async function refreshSpotifyUserToken(
+  dbClient?: DatabaseClient,
+  options?: { timeout?: number },
+): Promise<string> {
+  const client = dbClient || defaultDb;
+  return refreshStoredToken(SPOTIFY_USER_PROVIDER, client, async () => {
+    const spDc = process.env.SPOTIFY_SP_DC?.trim();
+    if (!spDc) {
+      throw new Error("SPOTIFY_SP_DC is not set");
+    }
+    const { accessToken, expiresAt } = await fetchSpotifyUserToken({
+      spDc,
+      timeout: options?.timeout,
+    });
+    return {
+      token: accessToken,
+      expireAt: new Date(
+        Math.max(
+          Date.now() + 60_000,
+          expiresAt * 1000 - SPOTIFY_USER_TOKEN_SAFETY_MS,
+        ),
+      ),
+    };
+  });
 }
 
 // Tokens are tied to the app_id they were issued for. The key moved off the old

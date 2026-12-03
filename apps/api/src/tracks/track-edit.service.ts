@@ -13,6 +13,7 @@ import {
   eq,
   ne,
   PLATFORM_ID_COLUMNS,
+  sql,
   type PlatformIdKey,
   type Track,
   trackPlatformIds,
@@ -166,6 +167,12 @@ export class TrackEditService {
     }
     for (const change of idChanges) {
       (update as Record<string, string | null>)[change.field] = change.to;
+    }
+    // A stored Canvas belongs to the old Spotify ID: drop just that key. The new
+    // ID isn't looked up here; the backfill script picks the track up.
+    if (idChanges.some((c) => c.platform === "spotify")) {
+      (update as Record<string, unknown>).artwork =
+        sql`nullif(coalesce(${tracks.artwork}, '{}'::jsonb) - 'canvas', '{}'::jsonb)`;
     }
 
     try {

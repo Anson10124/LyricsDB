@@ -257,7 +257,7 @@ test("track responses say how the requested ID relates to the track", async () =
     {
       getOrSyncTrack: async () => track(),
       describeSource: async () => source,
-      sanitizeTrack: (t) => t,
+      presentTrack: async (t) => ({ ...t, canvas: null }),
     },
     {},
     {},

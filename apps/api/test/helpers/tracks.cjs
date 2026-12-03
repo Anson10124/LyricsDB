@@ -4,6 +4,7 @@ const { TrackLookupService } = require("../../dist/tracks/track-lookup.service.j
 const { TrackLyricsService } = require("../../dist/tracks/track-lyrics.service.js");
 const { TrackSyncService } = require("../../dist/tracks/track-sync.service.js");
 const { TracksService } = require("../../dist/tracks/tracks.service.js");
+const { CanvasService } = require("../../dist/tracks/canvas.service.js");
 
 // Lets a test replace only members the service really has, so a stub left behind
 // by a rename or move fails here instead of silently replacing nothing
@@ -31,6 +32,9 @@ function createTracks(
   activityService = {},
 ) {
   const platformIds = guarded(new PlatformIdService(db));
+  // Stub `lookup` to fake Spotify (the Canvas itself is read from the track's
+  // artwork). Unstubbed, lookup does nothing without SPOTIFY_SP_DC.
+  const canvas = guarded(new CanvasService(db));
   const trackLyrics = new TrackLyricsService(storageService);
   const sync = guarded(
     new TrackSyncService(
@@ -41,6 +45,7 @@ function createTracks(
       activityService,
       platformIds,
       trackLyrics,
+      canvas,
     ),
   );
   const trackLookup = new TrackLookupService(
@@ -67,8 +72,10 @@ function createTracks(
     sync,
     trackLookup,
     lyricsQuery,
+    canvas,
   );
   return {
+    canvas,
     platformIds,
     sync,
     lyricsQuery,
