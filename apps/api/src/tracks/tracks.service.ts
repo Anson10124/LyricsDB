@@ -77,12 +77,9 @@ export class TracksService {
   }
 
   // A track as the track API sends it: sanitized, with its stored Spotify Canvas
-  // in artwork.canvas. A missing or outdated Canvas is looked up in the
-  // background, never awaited.
+  // in artwork.canvas (null when none is stored). Never asks Spotify.
   presentTrack<T extends Track>(track: T): PresentedTrack<T> {
-    return this.canvas.present(this.trackLyrics.sanitizeTrack(track), track, {
-      lookup: true,
-    });
+    return this.canvas.present(this.trackLyrics.sanitizeTrack(track), track);
   }
 
   describeSource(
@@ -119,18 +116,14 @@ export class TracksService {
     return this.lyricsQuery.getLyricsBySearch(query, format, clientIp);
   }
 
-  // Search results carry their stored Canvas, with no Spotify lookups
+  // Search results carry their stored Canvas
   async search(
     query: string,
     limit?: number,
     clientIp?: string,
   ): Promise<Array<PresentedTrack<Track>>> {
     const rows = await this.trackLookup.searchRows(query, limit, clientIp);
-    return rows.map((t) =>
-      this.canvas.present(this.trackLyrics.sanitizeTrack(t), t, {
-        lookup: false,
-      }),
-    );
+    return rows.map((t) => this.presentTrack(t));
   }
 
   streamLyrics(

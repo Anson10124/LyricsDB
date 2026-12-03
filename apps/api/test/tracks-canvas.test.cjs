@@ -110,33 +110,20 @@ test("a track with no Spotify ID and no artwork has artwork: null and looks noth
   assert.deepEqual(lookups, []);
 });
 
-test("a missing Canvas starts a background lookup without delaying the response", async () => {
-  // Spotify never answers: the response must not wait for it
-  const { controller, lookups } = setup({ lookup: () => new Promise(() => {}) });
+test("an existing track without a Canvas is left as it is (the backfill fills it in)", async () => {
+  const { controller, lookups } = setup();
   const body = await controller.getById(TRACK_ID, "203.0.113.7");
   assert.equal(body.artwork.canvas, null);
-  assert.deepEqual(lookups, [SPOTIFY_ID]);
+  assert.deepEqual(lookups, []);
 });
 
-test("an outdated Canvas is sent as stored and refreshed in the background", async () => {
+test("an outdated Canvas is sent as stored and not refreshed", async () => {
   const { controller, lookups } = setup({
     rows: [baseTrack({ artwork: { ...COVER, canvas: stored({ checkedAt: ago(40 * DAY) }) } })],
-    lookup: () => new Promise(() => {}),
   });
   const body = await controller.getById(TRACK_ID, "203.0.113.7");
   assert.deepEqual(body.artwork.canvas, { url: VIDEO_URL, type: "video" });
-  assert.deepEqual(lookups, [SPOTIFY_ID]);
-});
-
-test("a failing background lookup doesn't fail the request or go unhandled", async () => {
-  const { controller, lookups } = setup({
-    lookup: () => Promise.reject(new Error("Spotify answered HTTP 429")),
-  });
-  const body = await controller.getById(TRACK_ID, "203.0.113.7");
-  assert.equal(body.artwork.canvas, null);
-  assert.deepEqual(lookups, [SPOTIFY_ID]);
-  // Let the rejection settle: an unhandled one would fail this test run
-  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(lookups, []);
 });
 
 test("search sends stored Canvases and looks nothing up", async () => {
@@ -213,9 +200,9 @@ test("re-resolving keeps the stored Canvas while the artwork is rewritten", () =
   );
 });
 
-test("saving a track looks up its Canvas in the background unless it is fresh", async () => {
-  const saveWith = async (data) => {
-    const { s, lookups } = setup({ lookup: () => new Promise(() => {}) });
+test("only a newly added track gets its Canvas looked up, in the background", async () => {
+  const saveWith = async (data, lookup = () => new Promise(() => {})) => {
+    const { s, lookups } = setup({ lookup });
     s.platformIds.dropIdsOwnedElsewhere = async (d) => d;
     s.sync.safeSaveTrack = async (d) => ({ ...d, id: TRACK_ID });
     s.platformIds.findPlatformIdOwners = async () => new Map();
@@ -228,11 +215,29 @@ test("saving a track looks up its Canvas in the background unless it is fresh", 
     return lookups;
   };
 
+  // A new row (no id yet): Spotify never answers, and the save doesn't wait
   assert.deepEqual(await saveWith({ spotifyId: SPOTIFY_ID, artwork: COVER }), [SPOTIFY_ID]);
+  assert.deepEqual(await saveWith({ neteaseId: "1", artwork: COVER }), [], "no Spotify ID");
+  // A re-sync or enrichment of a stored row carries its id: left as it is,
+  // with or without a Canvas
   assert.deepEqual(
-    await saveWith({ spotifyId: SPOTIFY_ID, artwork: { ...COVER, canvas: stored() } }),
+    await saveWith({ id: TRACK_ID, spotifyId: SPOTIFY_ID, artwork: COVER }),
     [],
-    "a re-sync that kept a fresh Canvas doesn't ask again",
   );
-  assert.deepEqual(await saveWith({ neteaseId: "1", artwork: COVER }), []);
+  assert.deepEqual(
+    await saveWith({
+      id: TRACK_ID,
+      spotifyId: SPOTIFY_ID,
+      artwork: { ...COVER, canvas: stored({ checkedAt: ago(40 * DAY) }) },
+    }),
+    [],
+  );
+  // A failing lookup doesn't fail the save or go unhandled
+  assert.deepEqual(
+    await saveWith({ spotifyId: SPOTIFY_ID, artwork: COVER }, () =>
+      Promise.reject(new Error("Spotify answered HTTP 429")),
+    ),
+    [SPOTIFY_ID],
+  );
+  await new Promise((resolve) => setImmediate(resolve));
 });

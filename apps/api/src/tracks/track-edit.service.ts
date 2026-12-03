@@ -38,7 +38,6 @@ import { ResolverService } from "../resolver/resolver.service";
 import { StorageService } from "../storage/storage.service";
 import { PLATFORM_TRACK_FIELDS, type TrackIdField } from "./platform-ids";
 import { COMMUNITY_LYRICS_PROVIDER } from "./refresh-lock";
-import { CanvasService } from "./canvas.service";
 
 export interface TrackEditInput {
   // The track's updatedAt when the editor opened; a newer row means someone else saved first
@@ -91,7 +90,6 @@ export class TrackEditService {
     private readonly storageService: StorageService,
     private readonly ipRateLimiter: IpRateLimiterService,
     private readonly resolverService: ResolverService,
-    private readonly canvas: CanvasService,
   ) {}
 
   /**
@@ -170,16 +168,15 @@ export class TrackEditService {
     for (const change of idChanges) {
       (update as Record<string, string | null>)[change.field] = change.to;
     }
-    // A stored Canvas belongs to the old Spotify ID: drop just that key
-    const spotifyChanged = idChanges.some((c) => c.platform === "spotify");
-    if (spotifyChanged) {
+    // A stored Canvas belongs to the old Spotify ID: drop just that key. The new
+    // ID isn't looked up here; the backfill script picks the track up.
+    if (idChanges.some((c) => c.platform === "spotify")) {
       (update as Record<string, unknown>).artwork =
         sql`nullif(coalesce(${tracks.artwork}, '{}'::jsonb) - 'canvas', '{}'::jsonb)`;
     }
 
-    let edited: Track;
     try {
-      edited = await this.db.transaction(async (tx) => {
+      return await this.db.transaction(async (tx) => {
         const [saved] = await tx
           .update(tracks)
           .set(update)
@@ -240,10 +237,6 @@ export class TrackEditService {
       }
       throw err;
     }
-
-    // A new Spotify ID gets its Canvas looked up in the background
-    if (spotifyChanged) this.canvas.refreshInBackground(edited);
-    return edited;
   }
 
   private async currentLyrics(

@@ -88,20 +88,8 @@ function fakeDb({ track, selects = [] }) {
 const storage = { isConfigured: () => false, getLyrics: async () => null };
 const limiter = { consume: () => {}, tryConsume: () => true };
 
-// Records the Spotify IDs an edit asks to look up a Canvas for (like the real
-// one, a track without a Spotify ID looks nothing up)
-function fakeCanvas() {
-  const lookups = [];
-  return {
-    lookups,
-    refreshInBackground: (track) => {
-      if (track.spotifyId) lookups.push(track.spotifyId);
-    },
-  };
-}
-
-function editService(db, canvas = fakeCanvas()) {
-  return new TrackEditService(db, storage, limiter, {}, canvas);
+function editService(db) {
+  return new TrackEditService(db, storage, limiter, {});
 }
 
 test("a lyrics edit saves a revision first, then the lyrics", async () => {
@@ -286,7 +274,7 @@ test("fixing an ID swaps the alias and remembers the wrong one", async () => {
   assert.ok(db.log.some((e) => e.op === "delete" && e.table === trackPlatformIds));
 });
 
-test("a new Spotify ID clears the old Canvas and looks up the new one in the background", async () => {
+test("a new Spotify ID clears the old Canvas and looks nothing up", async () => {
   // drizzle-orm is a dependency of @repo/database, not of the API
   const { PgDialect } = require(
     require.resolve("drizzle-orm/pg-core", { paths: [require.resolve("@repo/database")] }),
@@ -298,28 +286,24 @@ test("a new Spotify ID clears the old Canvas and looks up the new one in the bac
       : new PgDialect().sqlToQuery(update.values.artwork).sql;
   };
 
-  const canvas = fakeCanvas();
+  // The new ID isn't looked up here (TrackEditService has no Canvas lookups):
+  // with the canvas key gone, the backfill script picks the track up
   const changed = fakeDb({ track: baseTrack(), selects: [[], []] });
-  await editService(changed, canvas).editTrack(TRACK_ID, {
+  await editService(changed).editTrack(TRACK_ID, {
     ids: { spotifyId: "7GhIk7Il098yCjg4BQjzvb" },
   });
-  assert.deepEqual(canvas.lookups, ["7GhIk7Il098yCjg4BQjzvb"]);
   // Only the canvas key is dropped, the rest of the artwork stays
   assert.match(artworkSql(changed), /- 'canvas'/);
 
-  const lyricsOnly = fakeCanvas();
   const lyricsDb = fakeDb({ track: baseTrack() });
-  await editService(lyricsDb, lyricsOnly).editTrack(TRACK_ID, {
+  await editService(lyricsDb).editTrack(TRACK_ID, {
     lyrics: [[[1, 1000, 500, "Changed "]]],
   });
-  assert.deepEqual(lyricsOnly.lookups, []);
   assert.equal(artworkSql(lyricsDb), undefined, "other edits leave artwork alone");
 
-  const removed = fakeCanvas();
   const removedDb = fakeDb({ track: baseTrack(), selects: [[], []] });
-  await editService(removedDb, removed).editTrack(TRACK_ID, { ids: { spotifyId: "" } });
-  assert.deepEqual(removed.lookups, [], "removing the Spotify ID looks nothing up");
-  assert.match(artworkSql(removedDb), /- 'canvas'/, "but still clears the old Canvas");
+  await editService(removedDb).editTrack(TRACK_ID, { ids: { spotifyId: "" } });
+  assert.match(artworkSql(removedDb), /- 'canvas'/, "removing the ID clears the old Canvas too");
 });
 
 test("an ID that belongs to another track is refused with that track's ID", async () => {

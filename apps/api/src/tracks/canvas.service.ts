@@ -41,8 +41,9 @@ function toTrackCanvas(track: CanvasSource): TrackCanvas | null {
 }
 
 // Spotify Canvas for the track API. The Canvas is stored in tracks.artwork.canvas,
-// so responses read it from the row they already have; asking Spotify happens
-// in the background, so no request waits for it or fails because of it.
+// so responses read it from the row they already have. Spotify is only asked
+// for newly added tracks, in the background; existing tracks are filled in by
+// scripts/backfill-spotify-canvases.mts.
 @Injectable()
 export class CanvasService {
   private readonly logger = new Logger(CanvasService.name);
@@ -52,14 +53,11 @@ export class CanvasService {
   ) {}
 
   // A sanitized track with its stored Canvas put back into artwork as
-  // { url, type } (or null). `raw` is the stored row. With `lookup`, a missing
-  // or outdated Canvas is looked up in the background for a later request.
+  // { url, type } (or null). `raw` is the stored row. Never asks Spotify.
   present<T extends { lyrics?: unknown }>(
     sanitized: SanitizedTrack<T>,
     raw: CanvasSource,
-    options: { lookup: boolean },
   ): PresentedTrack<T> {
-    if (options.lookup) this.refreshInBackground(raw);
     const picture = artworkWithoutCanvas(raw.artwork);
     const canvas = toTrackCanvas(raw);
     return {
@@ -69,7 +67,7 @@ export class CanvasService {
   }
 
   // Fire-and-forget lookup when the track's stored Canvas is missing or
-  // outdated, e.g. right after it gets a Spotify ID. Never throws.
+  // outdated. Only called for newly added tracks. Never throws.
   refreshInBackground(track: CanvasSource): void {
     if (!track.spotifyId || isCanvasFresh(track.artwork?.canvas)) return;
     const spotifyId = track.spotifyId;

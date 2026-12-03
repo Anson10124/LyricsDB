@@ -320,6 +320,8 @@ export class TrackSyncService {
     isrc?: string,
     source?: TrackSource,
   ): Promise<Track> {
+    // Data for a stored row carries its id (see assembleTrackEntity)
+    const isNewTrack = !newTrackData.id;
     const saved = await this.safeSaveTrack(
       await this.platformIds.dropIdsOwnedElsewhere(newTrackData),
     );
@@ -337,9 +339,10 @@ export class TrackSyncService {
         ),
       ),
     );
-    // A new or re-synced track with a Spotify ID gets its Canvas looked up in
-    // the background; the save never waits for it
-    this.canvas.refreshInBackground(saved);
+    // Only a newly added track gets its Canvas looked up, in the background so
+    // the save never waits for it. Existing tracks are left as they are: the
+    // backfill script fills them in.
+    if (isNewTrack) this.canvas.refreshInBackground(saved);
     return saved;
   }
 
