@@ -22,6 +22,7 @@ export default defineConfig({
     "./src/schema/tracks.ts",
     "./src/schema/jwt.ts",
     "./src/schema/requests.ts",
+    "./src/schema/canvases.ts",
   ],
   out: "./drizzle",
   dialect: "postgresql",
