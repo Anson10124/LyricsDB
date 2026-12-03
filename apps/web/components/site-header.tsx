@@ -10,6 +10,7 @@ import { press, spring } from "@/lib/motion";
 const NAV_LINKS = [
   { href: "/listen", label: "Listen" },
   { href: "/stats", label: "Stats" },
+  { href: "/extension", label: "Extension" },
   { href: "/docs", label: "Docs" },
 ];
 
@@ -52,7 +53,7 @@ export function SiteHeader({ tone = "default" }: SiteHeaderProps) {
           </Link>
         </motion.div>
 
-        <nav className="flex items-center gap-1">
+        <nav className="flex items-center gap-0.5 sm:gap-1">
           {NAV_LINKS.map((link) => {
             const active = pathname.startsWith(link.href);
             return (
@@ -75,7 +76,7 @@ export function SiteHeader({ tone = "default" }: SiteHeaderProps) {
                 <Link
                   href={link.href}
                   className={cn(
-                    "relative block rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors",
+                    "relative block rounded-full px-2.5 py-1.5 text-sm font-medium transition-colors sm:px-3.5",
                     overlay
                       ? "text-white/70 hover:text-white"
                       : "text-muted-foreground hover:text-foreground",
