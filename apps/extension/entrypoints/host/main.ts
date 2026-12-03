@@ -81,6 +81,8 @@ async function start() {
   const src = new URL("/embed", origin);
   // In the URL too, so the first paint is already transparent
   src.searchParams.set("bg", "transparent");
+  // So the server can count the extension's requests apart from the website's
+  src.searchParams.set("client", `extension/${browser.runtime.getManifest().version}`);
   frame.src = src.toString();
   document.body.append(frame);
 }

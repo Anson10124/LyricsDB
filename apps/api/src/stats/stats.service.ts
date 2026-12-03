@@ -1,10 +1,11 @@
-import { Inject, Injectable } from "@nestjs/common";
+import { Inject, Injectable, Optional } from "@nestjs/common";
 import {
   count,
   DatabaseClient,
   desc,
   gte,
   isNotNull,
+  requestStats,
   sql,
   tracks,
 } from "@repo/database";
@@ -13,11 +14,14 @@ import type {
   LibraryPlatform,
   LibraryProviderStats,
   LibraryRecentTrack,
+  LibraryRequestStats,
   LibraryStats,
   LibraryStatsTotals,
+  RequestClient,
 } from "@repo/types";
 
 import { DATABASE_CONNECTION } from "../database/database.constants";
+import { RequestStatsService } from "./request-stats.service";
 
 // Aggregates scan the whole table, so a busy stats page shares one result per window
 const STATS_CACHE_TTL_MS = 60_000;
@@ -41,6 +45,13 @@ interface DailyRow {
 
 type RecentRow = Omit<LibraryRecentTrack, "createdAt"> & { createdAt: Date };
 
+interface RequestRow {
+  client: string;
+  value: number;
+}
+
+const REQUEST_CLIENTS: RequestClient[] = ["web", "api", "extension"];
+
 const countWhere = (condition: ReturnType<typeof sql>) =>
   sql<number>`count(*) filter (where ${condition})`.mapWith(Number);
 
@@ -52,6 +63,7 @@ export class StatsService {
 
   constructor(
     @Inject(DATABASE_CONNECTION) private readonly db: DatabaseClient,
+    @Optional() private readonly requestStatsService?: RequestStatsService,
   ) {}
 
   public async getStats(): Promise<LibraryStats> {
@@ -75,12 +87,14 @@ export class StatsService {
 
   private async computeStats(): Promise<LibraryStats> {
     const now = Date.now();
-    const [totals, providerRows, dailyRows, recentRows] = await Promise.all([
-      this.queryTotals(),
-      this.queryProviderRows(),
-      this.queryDailyRows(now),
-      this.queryRecentRows(),
-    ]);
+    const [totals, providerRows, dailyRows, recentRows, requestRows] =
+      await Promise.all([
+        this.queryTotals(),
+        this.queryProviderRows(),
+        this.queryDailyRows(now),
+        this.queryRecentRows(),
+        this.queryRequestRows(),
+      ]);
 
     const platforms: LibraryPlatform[] = [
       "spotify",
@@ -114,6 +128,10 @@ export class StatsService {
         ...row,
         createdAt: new Date(row.createdAt).getTime(),
       })),
+      requests: foldRequestRows(
+        requestRows,
+        this.requestStatsService?.pendingByClient(),
+      ),
     };
   }
 
@@ -175,6 +193,17 @@ export class StatsService {
       .orderBy(desc(tracks.createdAt))
       .limit(RECENT_TRACKS_LIMIT);
   }
+
+  // Totals per client only: the user agents behind them stay private
+  private async queryRequestRows(): Promise<RequestRow[]> {
+    return this.db
+      .select({
+        client: requestStats.client,
+        value: sql<number>`coalesce(sum(${requestStats.count}), 0)`.mapWith(Number),
+      })
+      .from(requestStats)
+      .groupBy(requestStats.client);
+  }
 }
 
 function startOfWindow(now: number): number {
@@ -219,4 +248,20 @@ export function fillDailyRows(
     const date = new Date(start + i * DAY_MS).toISOString().slice(0, 10);
     return { date, count: counts.get(date) ?? 0 };
   });
+}
+
+// Saved counts plus the ones not written yet, always listing every client
+export function foldRequestRows(
+  rows: RequestRow[],
+  pending?: Partial<Record<RequestClient, number>>,
+): LibraryRequestStats {
+  const saved = new Map(rows.map((row) => [row.client, Number(row.value) || 0]));
+  const clients = REQUEST_CLIENTS.map((client) => ({
+    client,
+    count: (saved.get(client) ?? 0) + (pending?.[client] ?? 0),
+  }));
+  return {
+    total: clients.reduce((sum, c) => sum + c.count, 0),
+    clients,
+  };
 }

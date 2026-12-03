@@ -27,6 +27,8 @@ if (!process.env.DATABASE_URL) {
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  // Lets services save what they hold in memory (request counts) on SIGTERM
+  app.enableShutdownHooks();
   // Edited lyrics are sent whole; a long word-synced song is a few hundred KB
   app.useBodyParser("json", { limit: "2mb" });
   const expressApp = app.getHttpAdapter().getInstance();
@@ -54,7 +56,7 @@ async function bootstrap() {
   app.enableCors({
     origin: "*",
     methods: ["GET", "POST", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization", "Accept"],
+    allowedHeaders: ["Content-Type", "Authorization", "Accept", "X-LyricsDB-Client"],
     exposedHeaders: [
       "X-Preview-Start-Ms",
       "X-Preview-End-Ms",

@@ -11,6 +11,7 @@ import {
 import { AmllPlayer, type PlayerSyncPoint } from "@/components/amll-player";
 import { optimizedCoverUrl } from "@/components/cover-image";
 import { TrackBackground } from "@/components/track/track-background";
+import { setApiClientTag } from "@/lib/api-client";
 import { resolveTrackArtwork } from "@/lib/artwork";
 import {
   resolveSong,
@@ -24,6 +25,8 @@ interface EmbedViewProps {
   initialRequest: SongRequest | null;
   initialBackground: EmbedBackground;
   initialOffsetMs: number;
+  // Set when the browser extension frames the player, e.g. "extension/0.1.0"
+  client?: string;
 }
 
 // The last position the host reported, stamped on this frame's own clock
@@ -61,7 +64,10 @@ export function EmbedView({
   initialRequest,
   initialBackground,
   initialOffsetMs,
+  client,
 }: EmbedViewProps) {
+  // Before any effect below can call the API; setting the same value again is harmless
+  if (client) setApiClientTag(client);
   const [request, setRequest] = useState<SongRequest | null>(initialRequest);
   const [song, setSong] = useState<ResolvedSong | null>(null);
   const [state, setState] = useState<EmbedState>(

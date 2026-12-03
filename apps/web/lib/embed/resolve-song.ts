@@ -4,7 +4,7 @@ import type {
   SyncedLyricsPayload,
   TrackRecord,
 } from "@repo/types";
-import { getLyricsStreamUrl } from "@/lib/api-client";
+import { apiFetch, getLyricsStreamUrl } from "@/lib/api-client";
 import { fetchTrackData } from "@/lib/track-data";
 
 export type SongRequest =
@@ -67,7 +67,7 @@ async function resolveByPlatform(
   id: string,
   signal: AbortSignal,
 ): Promise<ResolvedSong> {
-  const res = await fetch(getLyricsStreamUrl({ platform, id }), {
+  const res = await apiFetch(getLyricsStreamUrl({ platform, id }), {
     headers: { Accept: "text/event-stream" },
     signal,
   });

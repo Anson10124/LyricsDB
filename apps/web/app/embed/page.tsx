@@ -17,6 +17,9 @@ interface EmbedPageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
+// Which LyricsDB client framed the player, passed on to the API's request counts
+const CLIENT_TAG = /^extension(?:\/[0-9A-Za-z.+-]{1,32})?$/;
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function first(value: string | string[] | undefined): string | undefined {
@@ -47,6 +50,7 @@ export default async function EmbedPage({ searchParams }: EmbedPageProps) {
   const params = await searchParams;
   const bg = first(params.bg);
   const offset = Number(first(params.offset));
+  const client = first(params.client)?.trim();
 
   return (
     <EmbedView
@@ -59,6 +63,7 @@ export default async function EmbedPage({ searchParams }: EmbedPageProps) {
       initialOffsetMs={
         Number.isFinite(offset) ? Math.max(-10_000, Math.min(10_000, offset)) : 0
       }
+      client={client && CLIENT_TAG.test(client) ? client : undefined}
     />
   );
 }
