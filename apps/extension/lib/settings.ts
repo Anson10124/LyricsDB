@@ -60,11 +60,20 @@ export function watchSettings(callback: (settings: Settings) => void): () => voi
   return settingsItem.watch((value) => callback(withDefaults(value)));
 }
 
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+// HTTPS only, so nobody on the network can read or change the lyrics player.
+// Plain HTTP is allowed for a server on this computer, for development.
+export function isAllowedServerUrl(url: URL): boolean {
+  if (url.protocol === "https:") return true;
+  return url.protocol === "http:" && LOCAL_HOSTS.has(url.hostname);
+}
+
 // The server's origin, or the default one when the stored URL isn't usable
 export function serverOrigin(settings: Settings): string {
   try {
     const url = new URL(settings.serverUrl);
-    if (url.protocol === "https:" || url.protocol === "http:") return url.origin;
+    if (isAllowedServerUrl(url)) return url.origin;
   } catch {
     // Fall through to the default
   }
