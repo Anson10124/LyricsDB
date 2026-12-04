@@ -5,8 +5,11 @@ import { useReducedMotion } from "motion/react";
 import { Check, Copy, ExternalLink, ImageOff } from "lucide-react";
 import { toast } from "sonner";
 import type { ArtworkMetadata, SanitizedTrack, TrackRecord } from "@repo/types";
+import Image from "next/image";
 import { formatArtworkUrl } from "@/lib/artwork";
+import { isOptimizableImage } from "@/lib/image-hosts";
 import { cn } from "@/lib/utils";
+import { CoverImage } from "@/components/cover-image";
 
 // ---------- colour helpers ----------
 
@@ -132,10 +135,8 @@ function LoopVideo({
   }, [reduceMotion, failed]);
 
   if ((reduceMotion || failed) && poster) {
-    return (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img src={poster} alt={label} className={cn("object-cover", className)} />
-    );
+    // Fills the frame (positioned, at most --art = 400px wide) like the clip
+    return <CoverImage src={poster} alt={label} sizes="400px" />;
   }
 
   return (
@@ -303,11 +304,11 @@ function MotionSection({ artwork }: { artwork: ArtworkMetadata }) {
                   className="absolute inset-0 size-full"
                 />
               ) : (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
+                // 9:16 frame, at most 400px × 9/16 = 225px wide
+                <CoverImage
                   src={canvas.url}
                   alt="Spotify Canvas"
-                  className="absolute inset-0 size-full object-cover"
+                  sizes="225px"
                 />
               )}
             </MotionFrame>
@@ -345,6 +346,10 @@ function StillSection({ artwork }: { artwork: ArtworkMetadata }) {
               // Shown at a fixed small size; the label is the file's own size
               const shown = Math.round(24 + (size / 1000) * 72);
               const href = formatArtworkUrl(artwork, size)!;
+              const thumb = formatArtworkUrl(
+                artwork,
+                Math.min(size, shown * 2),
+              )!;
               return (
                 <a
                   key={size}
@@ -353,13 +358,12 @@ function StillSection({ artwork }: { artwork: ArtworkMetadata }) {
                   rel="noreferrer"
                   className="group flex flex-col items-center gap-1.5 text-[11px] text-white/50 transition-colors hover:text-white"
                 >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={formatArtworkUrl(artwork, Math.min(size, shown * 2))}
+                  <Image
+                    src={thumb}
                     alt=""
                     width={shown}
                     height={shown}
-                    loading="lazy"
+                    unoptimized={!isOptimizableImage(thumb)}
                     className="rounded-md bg-white/10 ring-1 ring-white/10 transition-transform group-hover:scale-105"
                   />
                   {size}×{size}

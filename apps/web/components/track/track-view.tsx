@@ -30,7 +30,7 @@ import type {
   TrackRecord,
 } from "@repo/types";
 import { resolveTrackArtwork } from "@/lib/artwork";
-import { optimizedCoverUrl } from "@/components/cover-image";
+import { CoverImage, optimizedCoverUrl } from "@/components/cover-image";
 import { uniqueArtists } from "@/lib/utils";
 import { easeOutExpo, press, rise, spring, stagger } from "@/lib/motion";
 import { AmllPlayer } from "@/components/amll-player";
@@ -299,11 +299,15 @@ function MoreMenu({
  */
 function TrackCover({
   imageCover,
+  posterCover,
   videoCover,
   playing,
   alt,
 }: {
+  /** The cover's original URL */
   imageCover?: string;
+  /** An optimized copy of the cover, for the video's poster */
+  posterCover?: string;
   videoCover?: string;
   playing: boolean;
   alt: string;
@@ -336,7 +340,7 @@ function TrackCover({
         ref={videoRef}
         key={videoCover}
         src={videoCover}
-        poster={imageCover}
+        poster={posterCover}
         aria-label={alt}
         autoPlay
         muted
@@ -351,15 +355,18 @@ function TrackCover({
 
   if (imageCover) {
     return (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img
+      // The cover box is at most 400px wide (260px below the lg breakpoint)
+      // and is on screen as the page opens, so it's preloaded
+      <CoverImage
         key={imageCover}
         src={imageCover}
         alt={alt}
+        sizes="(min-width: 1024px) 400px, 260px"
+        preload
         // Fades in once decoded instead of popping in line by line
         onLoad={(e) => (e.currentTarget.style.opacity = "1")}
         style={{ opacity: 0 }}
-        className="size-full object-cover transition-opacity duration-700 ease-out"
+        className="object-cover transition-opacity duration-700 ease-out"
       />
     );
   }
@@ -503,10 +510,11 @@ export function TrackView({
 
   const artwork = resolveTrackArtwork(track.artwork, 1000);
   const videoCover = artwork.videoCover;
-  // The cover and the video poster share one URL (400px is the cover's
-  // widest size). The background only samples colours for a blurred
-  // gradient, so it gets a much smaller copy.
-  const imageCover = artwork.imageCover
+  // The still cover goes through next/image, which picks its own size. The
+  // video poster needs a plain URL: 400px is the cover's widest size. The
+  // background only samples colours for a blurred gradient, so it gets a
+  // much smaller copy.
+  const posterCover = artwork.imageCover
     ? optimizedCoverUrl(artwork.imageCover, 400)
     : undefined;
   const backgroundCover = artwork.imageCover
@@ -600,7 +608,8 @@ export function TrackView({
               }`}
             >
               <TrackCover
-                imageCover={imageCover}
+                imageCover={artwork.imageCover}
+                posterCover={posterCover}
                 videoCover={videoCover}
                 playing={playing && !showVideo && !artworkOpen}
                 alt={track.album || track.title}
