@@ -30,14 +30,14 @@
     "@repo/music-resolver": "workspace:*",
     "@repo/types": "workspace:*",
     "dotenv": "^16.4.7",
-    "drizzle-orm": "^0.39.3",
+    "drizzle-orm": "^0.45.4",
     "postgres": "^3.4.10"
   },
   "devDependencies": {
     "@repo/eslint-config": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "@types/node": "^22.20.7",
-    "drizzle-kit": "^0.30.4",
+    "drizzle-kit": "^0.31.11",
     "typescript": "5.9.3"
   }
 }

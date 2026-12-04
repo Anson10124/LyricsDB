@@ -33,6 +33,7 @@ import { YOUTUBE_ID_REGEX, type YouTubeVideo } from "@repo/music-resolver";
 import type { SyncedLyricsPayload } from "@repo/types";
 
 import { DATABASE_CONNECTION } from "../database/database.constants";
+import { isUniqueViolation } from "../database/database-errors";
 import { IpRateLimiterService } from "../common/rate-limiter/ip-rate-limiter.service";
 import { ResolverService } from "../resolver/resolver.service";
 import { StorageService } from "../storage/storage.service";
@@ -73,14 +74,6 @@ interface IdChange {
   field: TrackIdField;
   from: string | null;
   to: string | null;
-}
-
-function isUniqueViolation(err: unknown): boolean {
-  return Boolean(
-    err &&
-      typeof err === "object" &&
-      (err as { code?: string }).code === "23505",
-  );
 }
 
 @Injectable()
