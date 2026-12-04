@@ -60,9 +60,66 @@ function contrast(a: string, b: string) {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-function withAlpha(hex: string, alpha: number) {
-  const [r, g, b] = rgb(hex);
-  return `rgba(${r},${g},${b},${alpha})`;
+/** What each colour is for, as Apple describes them */
+const ROLES: Record<ColourKey, string> = {
+  bgColor: "Background · the cover's average colour",
+  textColor1: "Primary text",
+  textColor2: "Secondary text",
+  textColor3: "Tertiary text",
+  textColor4: "Quaternary text",
+};
+
+// Apple makes textColor3 and textColor4 by laying textColor1 and textColor2
+// over bgColor at part opacity (80% so far)
+const BLEND_SOURCE: Partial<Record<ColourKey, ColourKey>> = {
+  textColor3: "textColor1",
+  textColor4: "textColor2",
+};
+
+const CHANNELS = [0, 1, 2] as const;
+
+/**
+ * How opaque `top` is when laid over `bg` to give `result`, from 0 to 1, or
+ * null if `result` isn't such a blend.
+ */
+function blendAlpha(result: string, top: string, bg: string): number | null {
+  const [r, t, b] = [rgb(result), rgb(top), rgb(bg)];
+  // Measured on the channel where top and bg differ most: the least rounding
+  const widest = CHANNELS.reduce((best, c) =>
+    Math.abs(t[c] - b[c]) > Math.abs(t[best] - b[best]) ? c : best,
+  );
+  const span = t[widest] - b[widest];
+  if (Math.abs(span) < 24) return null;
+  const alpha = (r[widest] - b[widest]) / span;
+  if (alpha <= 0.05 || alpha >= 0.99) return null;
+  const fits = CHANNELS.every(
+    (c) => Math.abs(b[c] + (t[c] - b[c]) * alpha - r[c]) <= 2,
+  );
+  return fits ? alpha : null;
+}
+
+/** The WCAG level a contrast ratio reaches, worded for the badge */
+function contrastLevel(ratio: number) {
+  if (ratio >= 7) {
+    return { label: "AAA", dot: "bg-emerald-400", note: "Fine for any text" };
+  }
+  if (ratio >= 4.5) {
+    return { label: "AA", dot: "bg-emerald-400", note: "Fine for body text" };
+  }
+  if (ratio >= 3) {
+    return {
+      label: "Large",
+      dot: "bg-amber-400",
+      note: "Fine for large or bold text only",
+    };
+  }
+  return { label: "Low", dot: "bg-rose-400", note: "Too faint for text" };
+}
+
+/** "4:46" from milliseconds */
+function formatDuration(ms: number) {
+  const seconds = Math.round(ms / 1000);
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
 function resolvePalette(artwork: ArtworkMetadata) {
@@ -384,23 +441,120 @@ function StillSection({ artwork }: { artwork: ArtworkMetadata }) {
   );
 }
 
+/** The words the preview sets in the palette's colours */
+type PreviewTrack = Pick<TrackRecord, "title" | "artists" | "album" | "durationMs">;
+
+/**
+ * The palette doing its job: a header painted in bgColor, set in the four
+ * text colours from brightest to faintest. Hovering a colour below picks out
+ * the line it colours and fades the rest.
+ */
+function PalettePreview({
+  palette,
+  cover,
+  track,
+  active,
+}: {
+  palette: Record<ColourKey, string>;
+  cover?: string;
+  track: PreviewTrack;
+  active: ColourKey | null;
+}) {
+  const lines: { key: ColourKey; text: string; className: string }[] = [
+    {
+      key: "textColor1",
+      text: track.title,
+      className: "text-base font-semibold leading-snug",
+    },
+    {
+      key: "textColor2",
+      text: track.artists.join(", "),
+      className: "text-sm font-medium",
+    },
+    { key: "textColor3", text: track.album || "Album", className: "text-xs" },
+    {
+      key: "textColor4",
+      text: formatDuration(track.durationMs),
+      className: "text-xs tabular-nums",
+    },
+  ];
+  // Pointing at bgColor fades every line, leaving the background alone
+  const faded = (key: ColourKey) => active !== null && active !== key;
+
+  return (
+    <div
+      aria-hidden
+      className="flex items-center gap-3 rounded-(--site-row-r) p-2 pr-4 ring-1 ring-inset ring-white/10"
+      style={{ background: palette.bgColor }}
+    >
+      {cover && (
+        <Image
+          src={cover}
+          alt=""
+          width={80}
+          height={80}
+          unoptimized={!isOptimizableImage(cover)}
+          className={cn(
+            "size-20 shrink-0 rounded-(--site-thumb-r) shadow-lg shadow-black/25 transition-opacity duration-200",
+            active !== null && "opacity-25",
+          )}
+        />
+      )}
+      <div className="flex min-w-0 flex-col">
+        {lines.map((line) => (
+          <span
+            key={line.key}
+            className={cn(
+              "truncate transition-opacity duration-200",
+              line.className,
+              faded(line.key) && "opacity-25",
+            )}
+            style={{ color: palette[line.key] }}
+          >
+            {line.text}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function ContrastBadge({ ratio }: { ratio: number }) {
+  const level = contrastLevel(ratio);
+  return (
+    <span
+      title={`${ratio.toFixed(2)}:1 against bgColor. ${level.note}.`}
+      className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-white/6 px-2 py-0.5 text-[11px] font-medium text-white/70 ring-1 ring-inset ring-white/10"
+    >
+      <span className={cn("size-1.5 rounded-full", level.dot)} />
+      <span className="tabular-nums">{ratio.toFixed(2)}:1</span>
+      <span className="text-white/45">{level.label}</span>
+    </span>
+  );
+}
+
 function PaletteSection({
   palette,
   fromTrack,
+  cover,
+  track,
 }: {
   palette: Record<ColourKey, string>;
   fromTrack: boolean;
+  cover?: string;
+  track: PreviewTrack;
 }) {
-  const [copied, setCopied] = useState<string | null>(null);
+  const [copied, setCopied] = useState<ColourKey | null>(null);
+  const [active, setActive] = useState<ColourKey | null>(null);
 
   if (!fromTrack) return null;
 
-  const copy = async (hex: string) => {
+  const copy = async (key: ColourKey) => {
     try {
-      await navigator.clipboard.writeText(hex);
-      setCopied(hex);
+      await navigator.clipboard.writeText(palette[key]);
+      setCopied(key);
       setTimeout(
-        () => setCopied((current) => (current === hex ? null : current)),
+        () => setCopied((current) => (current === key ? null : current)),
         1500,
       );
     } catch {
@@ -409,61 +563,74 @@ function PaletteSection({
   };
 
   return (
-    <section>
-      <SectionTitle
-        title="Palette"
-        hint="Contrast against bgColor · click to copy"
-      />
-      <div className="grid grid-cols-2 gap-2 @lg:grid-cols-3">
-        {COLOUR_KEYS.map((key) => {
-          const hex = palette[key];
-          const isBg = key === "bgColor";
-          const ratio = isBg ? null : contrast(hex, palette.bgColor);
-          const passes = ratio !== null && ratio >= 4.5;
-          return (
-            <button
-              key={key}
-              type="button"
-              onClick={() => copy(hex)}
-              title={`Copy ${hex}`}
-              className="group flex flex-col items-start gap-1 rounded-(--site-row-r) p-3 text-left ring-1 ring-white/10 transition-transform hover:scale-[1.02] cursor-pointer"
-              style={{ background: palette.bgColor }}
-            >
-              <span
-                className="text-base font-bold leading-tight"
-                style={{ color: isBg ? palette.textColor1 : hex }}
-              >
-                {key}
-              </span>
-              <span
-                className="inline-flex items-center gap-1 font-mono text-[11px]"
-                style={{ color: withAlpha(palette.textColor1, 0.7) }}
-              >
-                {hex}
-                {copied === hex ? (
-                  <Check className="size-3" />
-                ) : (
-                  <Copy className="size-3 opacity-0 transition-opacity group-hover:opacity-100" />
-                )}
-              </span>
-              <span
-                className={cn(
-                  "mt-1 rounded-full px-2 py-0.5 text-[10px] font-semibold",
-                  // Solid, so they read on light and dark palettes alike
-                  isBg
-                    ? "bg-neutral-900/80 text-white"
-                    : passes
-                      ? "bg-emerald-600 text-white"
-                      : "bg-rose-600 text-white",
-                )}
-              >
-                {isBg
-                  ? "Background"
-                  : `${ratio!.toFixed(2)}:1 ${passes ? "AA" : "low"}`}
-              </span>
-            </button>
-          );
-        })}
+    // min-w-0: free to narrow below its content, so on a phone the long
+    // lines truncate instead of widening the column the cover shares
+    <section className="min-w-0">
+      <SectionTitle title="Palette" hint="Click a colour to copy it" />
+      <div className={`${card} flex flex-col gap-1 p-2`}>
+        <PalettePreview
+          palette={palette}
+          cover={cover}
+          track={track}
+          active={active}
+        />
+        <ul className="flex flex-col" onMouseLeave={() => setActive(null)}>
+          {COLOUR_KEYS.map((key) => {
+            const hex = palette[key];
+            const ratio =
+              key === "bgColor" ? null : contrast(hex, palette.bgColor);
+            const source = BLEND_SOURCE[key];
+            const alpha = source
+              ? blendAlpha(hex, palette[source], palette.bgColor)
+              : null;
+            const role =
+              source && alpha !== null
+                ? `${ROLES[key]} · ${source} at ${Math.round(alpha * 100)}%`
+                : ROLES[key];
+            return (
+              <li key={key}>
+                <button
+                  type="button"
+                  onClick={() => copy(key)}
+                  onMouseEnter={() => setActive(key)}
+                  onFocus={() => setActive(key)}
+                  onBlur={() => setActive(null)}
+                  aria-label={`Copy ${key}, ${hex}`}
+                  className="group flex w-full cursor-pointer items-center gap-3 rounded-(--site-row-r) p-2 text-left transition-colors hover:bg-white/6 focus-visible:bg-white/6 focus-visible:ring-1 focus-visible:ring-white/25 focus-visible:outline-none"
+                >
+                  <span
+                    className="size-9 shrink-0 rounded-(--site-thumb-r) ring-1 ring-white/15 ring-inset"
+                    style={{ background: hex }}
+                  />
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className="flex items-baseline justify-between gap-3">
+                      <span className="truncate text-sm font-medium text-white/90">
+                        {key}
+                      </span>
+                      <span className="inline-flex shrink-0 items-center gap-1.5 font-mono text-xs text-white/60">
+                        {hex}
+                        {copied === key ? (
+                          <Check className="size-3.5 text-emerald-400" />
+                        ) : (
+                          <Copy className="size-3.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
+                        )}
+                      </span>
+                    </span>
+                    <span className="flex items-center justify-between gap-3">
+                      <span className="truncate text-xs text-white/45">
+                        {role}
+                      </span>
+                      {ratio !== null && <ContrastBadge ratio={ratio} />}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        <span aria-live="polite" className="sr-only">
+          {copied ? `Copied ${copied}, ${palette[copied]}` : ""}
+        </span>
       </div>
     </section>
   );
@@ -529,10 +696,16 @@ export function ArtworkPanel({
   track: SanitizedTrack<TrackRecord>;
 }) {
   if (!track.artwork) return null;
-  return <ArtworkContent artwork={track.artwork} />;
+  return <ArtworkContent artwork={track.artwork} track={track} />;
 }
 
-function ArtworkContent({ artwork }: { artwork: ArtworkMetadata }) {
+function ArtworkContent({
+  artwork,
+  track,
+}: {
+  artwork: ArtworkMetadata;
+  track: PreviewTrack;
+}) {
   const { scrollerRef, contentRef, fits } = useFitsWithoutScroll();
   const { palette, fromTrack } = resolvePalette(artwork);
 
@@ -572,7 +745,13 @@ function ArtworkContent({ artwork }: { artwork: ArtworkMetadata }) {
           <MotionSection artwork={artwork} />
           <div className="grid items-start gap-6 @4xl:grid-cols-2">
             <StillSection artwork={artwork} />
-            <PaletteSection palette={palette} fromTrack={fromTrack} />
+            <PaletteSection
+              palette={palette}
+              fromTrack={fromTrack}
+              // Shown at 80px; twice that for sharp screens
+              cover={formatArtworkUrl(artwork, 160)}
+              track={track}
+            />
           </div>
         </div>
       </div>
