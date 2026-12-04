@@ -265,7 +265,10 @@ export class TracksController {
     @Param("id", new ParseUUIDPipe({ version: "4" })) id: string,
     @ClientIp() clientIp: string,
   ) {
-    const track = await this.tracksService.findById(id, clientIp);
+    // The response never includes the lyrics, so they aren't read
+    const track = await this.tracksService.findById(id, clientIp, {
+      withLyrics: false,
+    });
     return this.tracksService.presentTrack(track);
   }
 
@@ -618,6 +621,13 @@ export class TracksController {
         format: query.format || "json",
       },
       clientIp,
+    );
+    // Stored lyrics rarely change, so a CDN may share them briefly. Browsers
+    // always revalidate, so someone reloading after an edit sees it. Errors
+    // (not found, rate limited) never reach here and aren't cached.
+    res?.setHeader(
+      "Cache-Control",
+      "public, max-age=0, s-maxage=60, stale-while-revalidate=60",
     );
     return sendLyricsResponse(result, res);
   }

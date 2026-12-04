@@ -1,5 +1,11 @@
 import { Inject, Injectable, NotFoundException } from "@nestjs/common";
-import { DatabaseClient, ilike, Track, tracks } from "@repo/database";
+import {
+  DatabaseClient,
+  ilike,
+  Track,
+  trackColumnsWithoutLyrics,
+  tracks,
+} from "@repo/database";
 import {
   buildPlatformUrl,
   DeezerAdapter,
@@ -156,8 +162,10 @@ export class LyricsQueryService {
     this.ipRateLimiter.consume(clientIp, "cached");
     const titleKey = normalizeSongTitle(query.title).cleanTitle || query.title;
     const escaped = titleKey.trim().replace(/[%_\\]/g, "\\$&");
+    // Up to 50 candidates are compared by their details only; formatTrackLyrics
+    // loads the lyrics of the one picked (served by idx_tracks_title_trgm)
     const rows = await this.db
-      .select()
+      .select(trackColumnsWithoutLyrics)
       .from(tracks)
       .where(ilike(tracks.title, `%${escaped}%`))
       .limit(50);
@@ -287,16 +295,18 @@ export class LyricsQueryService {
       }
     }
 
-    // Step 2: Check Database Cache (unless forceRefresh)
-    let cachedTrack: Track | null = null;
-    if (!forceRefresh && targetPlatform && targetId) {
-      cachedTrack = await this.platformIds.findByPlatformId(targetPlatform, targetId);
-    }
+    // Step 2: Check Database Cache (one lookup serves both the cache and the
+    // refresh lock check below)
+    const storedTrack =
+      targetPlatform && targetId
+        ? await this.platformIds.findByPlatformId(targetPlatform, targetId)
+        : null;
+    let cachedTrack: Track | null = forceRefresh ? null : storedTrack;
 
     // Verified and community-edited tracks are locked; reject before spending any upstream budget
     if (forceRefresh && targetPlatform && targetId) {
       this.ipRateLimiter.consume(clientIp, "cached");
-      const lockedTrack = await this.platformIds.findByPlatformId(targetPlatform, targetId);
+      const lockedTrack = storedTrack;
       const lockError = refreshLockError(lockedTrack);
       if (lockedTrack && lockError) {
         emitEvent({

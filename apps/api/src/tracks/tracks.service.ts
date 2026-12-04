@@ -49,8 +49,12 @@ export class TracksService {
     return this.trackSync.getOrSyncTrack(options, clientIp);
   }
 
-  findById(id: string, clientIp?: string): Promise<Track> {
-    return this.trackLookup.findById(id, clientIp);
+  findById(
+    id: string,
+    clientIp?: string,
+    options?: { withLyrics?: boolean },
+  ): Promise<Track> {
+    return this.trackLookup.findById(id, clientIp, options);
   }
 
   findNeighbors(

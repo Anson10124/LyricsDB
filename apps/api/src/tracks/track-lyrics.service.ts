@@ -1,7 +1,14 @@
-import { Injectable } from "@nestjs/common";
-import { Track } from "@repo/database";
+import { Inject, Injectable, Optional } from "@nestjs/common";
+import {
+  DatabaseClient,
+  eq,
+  isLyricsOmitted,
+  Track,
+  tracks,
+} from "@repo/database";
 import type { SanitizedTrack, SyncedLyricsPayload } from "@repo/types";
 
+import { DATABASE_CONNECTION } from "../database/database.constants";
 import { StorageService } from "../storage/storage.service";
 import { artworkWithoutCanvas } from "./canvas.service";
 
@@ -10,6 +17,9 @@ import { artworkWithoutCanvas } from "./canvas.service";
 export class TrackLyricsService {
   constructor(
     private readonly storageService: StorageService,
+    @Optional()
+    @Inject(DATABASE_CONNECTION)
+    private readonly db?: DatabaseClient,
   ) {}
 
   hasLyrics(
@@ -46,6 +56,10 @@ export class TrackLyricsService {
   public async resolveTrackLyrics(
     track: Track,
   ): Promise<SyncedLyricsPayload | string | Record<string, unknown> | null> {
+    // A row read without its lyrics (trackColumnsWithoutLyrics): fetch them now
+    if (isLyricsOmitted(track.lyrics)) {
+      return this.loadOmittedLyrics(track);
+    }
     if (track.lyrics) {
       return track.lyrics;
     }
@@ -53,5 +67,22 @@ export class TrackLyricsService {
       return this.storageService.getLyrics(track.lyricsStoragePath);
     }
     return null;
+  }
+
+  private async loadOmittedLyrics(
+    track: Track,
+  ): Promise<SyncedLyricsPayload | string | Record<string, unknown> | null> {
+    if (!this.db) {
+      throw new Error("Lyrics were left out of this track and can't be loaded.");
+    }
+    const [row] = await this.db
+      .select({ lyrics: tracks.lyrics })
+      .from(tracks)
+      .where(eq(tracks.id, track.id))
+      .limit(1);
+    return this.resolveTrackLyrics({
+      ...track,
+      lyrics: isLyricsOmitted(row?.lyrics) ? null : (row?.lyrics ?? null),
+    });
   }
 }
