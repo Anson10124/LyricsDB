@@ -27,8 +27,11 @@ import type {
   SyncedLyricsPayload,
   TrackRecord,
 } from "@repo/types";
-import { isDrift, positionAt } from "@repo/embed-protocol";
-import { convertCompactToAmllLines } from "@/lib/lyrics-formatter";
+// Subpaths, not the package roots: the root of embed-protocol brings zod (its
+// message schemas) and the lyrics converter brings the TTML/XML tooling, which
+// the player doesn't need
+import { isDrift, positionAt } from "@repo/embed-protocol/clock";
+import { convertCompactToAmllLines } from "@repo/lyrics/amll-lines";
 import {
   fetchTrackNeighbors,
   fetchTrackPreview,

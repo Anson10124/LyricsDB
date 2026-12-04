@@ -14,6 +14,10 @@
       "types": "./dist/utils/converter.d.ts",
       "default": "./dist/utils/converter.js"
     },
+    "./amll-lines": {
+      "types": "./dist/utils/amll-lines.d.ts",
+      "default": "./dist/utils/amll-lines.js"
+    },
     "./editor": {
       "types": "./dist/utils/editor.d.ts",
       "default": "./dist/utils/editor.js"

@@ -1,6 +1,7 @@
 "use client";
 
 import { use, useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
@@ -12,12 +13,18 @@ import type {
   TrackRecord,
 } from "@repo/types";
 import { TrackView } from "@/components/track/track-view";
-import { LyricsEditor } from "@/components/track/lyrics-editor";
 import { SiteHeader } from "@/components/site-header";
 import { fade, spring } from "@/lib/motion";
 import { markTrackVerified } from "@/lib/api-client";
 import { loadTrackData } from "@/lib/track-data";
 import { getTurnstileToken } from "@/lib/turnstile";
+
+// The editor (drag and drop, every source picker) is only fetched once someone
+// opens it
+const LyricsEditor = dynamic(
+  () => import("@/components/track/lyrics-editor").then((mod) => mod.LyricsEditor),
+  { ssr: false },
+);
 
 interface TrackPageProps {
   params: Promise<{ id: string }>;
@@ -40,6 +47,9 @@ export default function TrackPage({ params }: TrackPageProps) {
   );
   const [markingCorrect, setMarkingCorrect] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
+  // Mounted from the first open on, so it keeps its state and close animation
+  const [editorLoaded, setEditorLoaded] = useState(false);
+  if (editorOpen && !editorLoaded) setEditorLoaded(true);
   const turnstileContainerRef = useRef<HTMLDivElement | null>(null);
 
   // Only the first load blanks the page. Switching songs keeps the current
@@ -164,7 +174,7 @@ export default function TrackPage({ params }: TrackPageProps) {
         )}
       </AnimatePresence>
 
-      {track && (
+      {track && editorLoaded && (
         <LyricsEditor
           open={editorOpen}
           track={track}
