@@ -34,20 +34,21 @@ describe("caller cancellation", () => {
   });
 
   it("HttpClient stops retrying once the caller aborts mid-request", async () => {
+    const caller = new AbortController();
     const fetchMock = mock.fn(
       (_url: string, init: RequestInit) =>
         new Promise<Response>((_, reject) => {
           init.signal!.addEventListener("abort", () =>
             reject(init.signal!.reason),
           );
+          // The caller gives up while this request is in flight
+          setTimeout(() => caller.abort(new Error("client gone")), 10);
         }),
     );
     globalThis.fetch = fetchMock as unknown as typeof fetch;
-    const caller = new AbortController();
     const request = runWithAbortSignal(caller.signal, () =>
       HttpClient.get("https://api.deezer.com/track/1", { bypassLimiter: true }),
     );
-    setTimeout(() => caller.abort(new Error("client gone")), 10);
     await assert.rejects(request, /client gone/);
     assert.equal(fetchMock.mock.callCount(), 1);
   });
