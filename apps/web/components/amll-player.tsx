@@ -7,6 +7,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { createPortal } from "react-dom";
 import dynamic from "next/dynamic";
@@ -63,6 +64,40 @@ const AmllFullscreenPlayer = dynamic(
     ),
   { ssr: false },
 );
+
+// The playback position changes every 50 ms. It lives outside React state so
+// that only what shows it (the lyrics, the time and the seek bar) re-renders on
+// each tick, rather than the whole player.
+interface PlaybackClock {
+  subscribe: (listener: () => void) => () => void;
+  get: () => number;
+}
+
+function useClockTime(clock: PlaybackClock): number {
+  return useSyncExternalStore(clock.subscribe, clock.get, clock.get);
+}
+
+function ClockedLyricPlayer({
+  clock,
+  ...props
+}: { clock: PlaybackClock } & Omit<
+  React.ComponentProps<typeof LyricPlayer>,
+  "currentTime"
+>) {
+  const currentTime = useClockTime(clock);
+  return <LyricPlayer {...props} currentTime={currentTime} />;
+}
+
+function ClockedFullscreenPlayer({
+  clock,
+  ...props
+}: { clock: PlaybackClock } & Omit<
+  React.ComponentProps<typeof AmllFullscreenPlayer>,
+  "currentTime"
+>) {
+  const currentTime = useClockTime(clock);
+  return <AmllFullscreenPlayer {...props} currentTime={currentTime} />;
+}
 
 interface AmllPlayerProps {
   track: SanitizedTrack<TrackRecord>;
@@ -143,6 +178,62 @@ function formatTime(ms: number) {
   return `${minutes}:${seconds.toString().padStart(2, "0")}`;
 }
 
+// The elapsed time and seek bar, the only controls that follow the clock
+function SeekControls({
+  clock,
+  durationMs,
+  clip,
+  onSeek,
+}: {
+  clock: PlaybackClock;
+  durationMs: number;
+  clip: TrackPreview | null;
+  onSeek: (position: number) => void;
+}) {
+  const currentTime = useClockTime(clock);
+  const progressPercent = Math.min(100, (currentTime / durationMs) * 100);
+  return (
+    <div className="flex items-center gap-2 px-2 text-[11px] font-medium tabular-nums text-white/70 max-sm:min-w-0 max-sm:flex-1">
+      <span className="w-8 text-right">{formatTime(currentTime)}</span>
+      {/* Drawn bar underneath, transparent native input on top for a tall hit area */}
+      <div className="group relative flex h-6 items-center max-sm:min-w-0 max-sm:flex-1 sm:w-44">
+        <div className="relative h-1 w-full overflow-hidden rounded-full bg-white/20 transition-[height] group-hover:h-1.5">
+          {/* The stretch of the song the audio preview covers */}
+          {clip && (
+            <div
+              className="absolute inset-y-0 rounded-full bg-white/40"
+              style={{
+                left: `${Math.min(100, (clip.startMs / durationMs) * 100)}%`,
+                width: `${Math.max(0, (Math.min(clip.endMs, durationMs) - clip.startMs) / durationMs) * 100}%`,
+              }}
+            />
+          )}
+          <div
+            className="relative h-full rounded-full bg-white/90"
+            style={{ width: `${progressPercent}%` }}
+          />
+        </div>
+        <div
+          className="pointer-events-none absolute size-3 rounded-full bg-white shadow transition-transform group-hover:scale-125 group-has-[:focus-visible]:ring-2 group-has-[:focus-visible]:ring-white/50"
+          style={{ left: `calc(${progressPercent}% - ${progressPercent * 0.12}px)` }}
+        />
+        <input
+          type="range"
+          min={0}
+          max={durationMs}
+          step={100}
+          value={Math.min(currentTime, durationMs)}
+          onChange={(e) => onSeek(Number(e.target.value))}
+          aria-label="Seek"
+          aria-valuetext={`${formatTime(currentTime)} of ${formatTime(durationMs)}`}
+          className="absolute inset-0 h-full w-full cursor-pointer appearance-none opacity-0"
+        />
+      </div>
+      <span className="w-8">{formatTime(durationMs)}</span>
+    </div>
+  );
+}
+
 // The floating glass bar at the bottom of the lyrics
 export function PlayerBar({
   wide = false,
@@ -220,7 +311,24 @@ export function AmllPlayer({
 }: AmllPlayerProps) {
   const followOnly = followOnlyProp ?? Boolean(controls);
   const [isPlaying, setIsPlaying] = useState(true);
-  const [currentTime, setCurrentTime] = useState(0);
+  // See PlaybackClock
+  const currentTimeRef = useRef(0);
+  const clockListenersRef = useRef(new Set<() => void>());
+  const setCurrentTime = useCallback((time: number) => {
+    if (currentTimeRef.current === time) return;
+    currentTimeRef.current = time;
+    for (const listener of clockListenersRef.current) listener();
+  }, []);
+  const clock = useMemo<PlaybackClock>(
+    () => ({
+      subscribe: (listener) => {
+        clockListenersRef.current.add(listener);
+        return () => clockListenersRef.current.delete(listener);
+      },
+      get: () => currentTimeRef.current,
+    }),
+    [],
+  );
   const [isFullscreen, setIsFullscreen] = useState(false);
   const fullscreenRef = useRef<HTMLDivElement | null>(null);
   const [isClient, setIsClient] = useState(false);
@@ -262,7 +370,9 @@ export function AmllPlayer({
   const [playbackTrackId, setPlaybackTrackId] = useState(track.id);
   if (playbackTrackId !== track.id) {
     setPlaybackTrackId(track.id);
-    setCurrentTime(0);
+    // Not setCurrentTime: listeners can't be told during render. Everything
+    // showing the time re-renders with this component anyway.
+    currentTimeRef.current = 0;
     setIsPlaying(true);
   }
   // Re-anchor the timer before its next tick so it counts from 0 again
@@ -271,8 +381,6 @@ export function AmllPlayer({
     playbackStartOffsetRef.current = 0;
   }, [track.id]);
 
-  const currentTimeRef = useRef(currentTime);
-  currentTimeRef.current = currentTime;
   const isPlayingRef = useRef(isPlaying);
   isPlayingRef.current = isPlaying;
 
@@ -475,7 +583,7 @@ export function AmllPlayer({
     return () => {
       clearInterval(intervalId);
     };
-  }, [isPlaying, durationMs, syncAudio, videoIsClock]);
+  }, [isPlaying, durationMs, syncAudio, videoIsClock, setCurrentTime]);
 
   // Flag a jump for one frame so AMLL drops any manual scroll and re-centres
   // on the new line instead of animating through everything in between
@@ -495,7 +603,7 @@ export function AmllPlayer({
       syncAudio(position, isPlayingRef.current);
       youtubeRef.current?.seek(position);
     },
-    [syncAudio],
+    [syncAudio, setCurrentTime],
   );
 
   // The lyrics follow the YouTube player, which the visitor can also pause and
@@ -512,7 +620,7 @@ export function AmllPlayer({
       setCurrentTime(next);
     }, 50);
     return () => clearInterval(intervalId);
-  }, [videoIsClock, durationMs]);
+  }, [videoIsClock, durationMs, setCurrentTime]);
 
   useEffect(() => {
     if (!videoIsClock) return;
@@ -537,7 +645,7 @@ export function AmllPlayer({
   const handleVideoEnd = useCallback(() => {
     setCurrentTime(durationMs);
     setIsPlaying(false);
-  }, [durationMs]);
+  }, [durationMs, setCurrentTime]);
 
   const handleVideoFail = useCallback(() => {
     setFailedVideoId(videoId);
@@ -584,7 +692,7 @@ export function AmllPlayer({
     }
     handleSeek(reported.positionMs);
     setIsPlaying(playing);
-  }, [syncTo, track.id, durationMs, handleSeek, videoIsClock]);
+  }, [syncTo, track.id, durationMs, handleSeek, videoIsClock, setCurrentTime]);
 
   // A freshly turned-on clip plays from its start unless the lyrics are
   // already inside it
@@ -745,7 +853,6 @@ export function AmllPlayer({
     setIsPlaying((prev) => !prev);
   }, [isPlaying, durationMs, handleSeek]);
 
-  const progressPercent = Math.min(100, (currentTime / durationMs) * 100);
   // A follow-only player with nothing to toggle shows no bar at all
   const translationButton = hasTranslation && showTranslationProp === undefined;
   const romajiButton = hasRomaji && showRomajiProp === undefined;
@@ -769,9 +876,9 @@ export function AmllPlayer({
       <div className="relative h-full w-full select-none overflow-hidden text-white font-[family-name:var(--font-inter)]">
         {/* AMLL handles wheel/touch scrolling itself and springs back to the active line after a few seconds */}
         <div className="lyrics-mask lyrics-interactive relative z-10 h-full w-full overflow-hidden">
-          <LyricPlayer
+          <ClockedLyricPlayer
+            clock={clock}
             lyricLines={lyricLines}
-            currentTime={currentTime}
             isSeeking={isSeeking}
             playing={isPlaying}
             alignAnchor="center"
@@ -811,44 +918,12 @@ export function AmllPlayer({
                   </motion.span>
                 </AnimatePresence>
               </PillButton>
-              <div className="flex items-center gap-2 px-2 text-[11px] font-medium tabular-nums text-white/70 max-sm:min-w-0 max-sm:flex-1">
-                <span className="w-8 text-right">{formatTime(currentTime)}</span>
-                {/* Drawn bar underneath, transparent native input on top for a tall hit area */}
-                <div className="group relative flex h-6 items-center max-sm:min-w-0 max-sm:flex-1 sm:w-44">
-                  <div className="relative h-1 w-full overflow-hidden rounded-full bg-white/20 transition-[height] group-hover:h-1.5">
-                    {/* The stretch of the song the audio preview covers */}
-                    {clip && (
-                      <div
-                        className="absolute inset-y-0 rounded-full bg-white/40"
-                        style={{
-                          left: `${Math.min(100, (clip.startMs / durationMs) * 100)}%`,
-                          width: `${Math.max(0, (Math.min(clip.endMs, durationMs) - clip.startMs) / durationMs) * 100}%`,
-                        }}
-                      />
-                    )}
-                    <div
-                      className="relative h-full rounded-full bg-white/90"
-                      style={{ width: `${progressPercent}%` }}
-                    />
-                  </div>
-                  <div
-                    className="pointer-events-none absolute size-3 rounded-full bg-white shadow transition-transform group-hover:scale-125 group-has-[:focus-visible]:ring-2 group-has-[:focus-visible]:ring-white/50"
-                    style={{ left: `calc(${progressPercent}% - ${progressPercent * 0.12}px)` }}
-                  />
-                  <input
-                    type="range"
-                    min={0}
-                    max={durationMs}
-                    step={100}
-                    value={Math.min(currentTime, durationMs)}
-                    onChange={(e) => handleSeek(Number(e.target.value))}
-                    aria-label="Seek"
-                    aria-valuetext={`${formatTime(currentTime)} of ${formatTime(durationMs)}`}
-                    className="absolute inset-0 h-full w-full cursor-pointer appearance-none opacity-0"
-                  />
-                </div>
-                <span className="w-8">{formatTime(durationMs)}</span>
-              </div>
+              <SeekControls
+                clock={clock}
+                durationMs={durationMs}
+                clip={clip}
+                onSeek={handleSeek}
+              />
             </>
           )}
           {translationButton && (
@@ -946,13 +1021,13 @@ export function AmllPlayer({
       {/* Portaled so no ancestor stacking context (page header, grid) can sit above it */}
       {isFullscreen &&
         createPortal(
-          <AmllFullscreenPlayer
+          <ClockedFullscreenPlayer
+            clock={clock}
             rootRef={fullscreenRef}
             showVideo={showVideo}
             track={track}
             lyricLines={lyricLines}
             isPlaying={isPlaying}
-            currentTime={currentTime}
             durationMs={durationMs}
             onClose={handleCloseFullscreen}
             onTogglePlay={handleTogglePlay}
