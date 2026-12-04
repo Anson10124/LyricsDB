@@ -95,9 +95,7 @@ function readableText(palette: Record<ColourKey, string>) {
 // { url, type } (or null); the stored form adds checkedAt and may hold url null.
 function canvasOf(artwork: ArtworkMetadata) {
   const canvas = artwork.canvas as
-    | { url?: string | null; type?: string }
-    | null
-    | undefined;
+    { url?: string | null; type?: string } | null | undefined;
   if (!canvas?.url) return null;
   return { url: canvas.url, type: canvas.type === "image" ? "image" : "video" };
 }
@@ -282,20 +280,6 @@ function PaletteHeader({
             {details.join(" · ")}
           </p>
         )}
-        {artwork.squareVideoUrl && (
-          <a
-            href={artwork.squareVideoUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="mt-1 inline-flex items-center gap-1 text-xs font-medium underline-offset-2 hover:underline"
-            style={{ color: text.c2 }}
-          >
-            Square loop
-            {videoSize(artwork.squareVideoUrl) &&
-              ` · ${videoSize(artwork.squareVideoUrl)}`}
-            <ExternalLink className="size-3" />
-          </a>
-        )}
       </div>
     </section>
   );
@@ -339,20 +323,10 @@ function MotionFrame({
   );
 }
 
-function MotionSection({
-  track,
-  artwork,
-  palette,
-}: {
-  track: SanitizedTrack<TrackRecord>;
-  artwork: ArtworkMetadata;
-  palette: Record<ColourKey, string>;
-}) {
+function MotionSection({ artwork }: { artwork: ArtworkMetadata }) {
   const canvas = canvasOf(artwork);
   const still = formatArtworkUrl(artwork, 1000);
-  const artists = uniqueArtists(track.artists).join(", ") || "Unknown Artist";
-  // The square loop already plays in the header above
-  const hasAny = artwork.tallVideoUrl || canvas;
+  const hasAny = artwork.squareVideoUrl || artwork.tallVideoUrl || canvas;
 
   return (
     <section>
@@ -365,12 +339,27 @@ function MotionSection({
           className={`${card} flex items-center gap-3 px-4 py-5 text-sm text-white/55`}
         >
           <ImageOff className="size-4 shrink-0" />
-          {artwork.squareVideoUrl
-            ? "No tall loop or Spotify Canvas; the square loop plays above."
-            : "This track has no motion artwork or Spotify Canvas."}
+          This track has no motion artwork or Spotify Canvas.
         </div>
       ) : (
         <div className="-mx-1 flex items-start gap-4 overflow-x-auto px-1 pb-1 [scrollbar-width:thin]">
+          {artwork.squareVideoUrl && (
+            <MotionFrame
+              title="Square · Album"
+              size={[videoSize(artwork.squareVideoUrl), "Apple Music"]
+                .filter(Boolean)
+                .join(" · ")}
+              aspect={1}
+              href={artwork.squareVideoUrl}
+            >
+              <LoopVideo
+                src={artwork.squareVideoUrl}
+                poster={artwork.previewFrameUrl || still}
+                label="Square motion artwork"
+                className="absolute inset-0 size-full"
+              />
+            </MotionFrame>
+          )}
           {artwork.tallVideoUrl && (
             <MotionFrame
               title="Tall · Now Playing"
@@ -386,27 +375,6 @@ function MotionSection({
                 label="Tall motion artwork"
                 className="absolute inset-0 size-full"
               />
-              {/* How Apple Music lays its Now Playing text over the tall loop */}
-              <div
-                className="pointer-events-none absolute inset-x-0 bottom-0 h-1/2"
-                style={{
-                  background: `linear-gradient(to bottom, ${withAlpha(palette.bgColor, 0)}, ${withAlpha(palette.bgColor, 0.75)} 55%, ${palette.bgColor})`,
-                }}
-              />
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 p-3">
-                <p
-                  className="truncate text-sm font-bold"
-                  style={{ color: palette.textColor1 }}
-                >
-                  {track.title}
-                </p>
-                <p
-                  className="truncate text-xs"
-                  style={{ color: readableText(palette).c2 }}
-                >
-                  {artists}
-                </p>
-              </div>
             </MotionFrame>
           )}
           {canvas && (
@@ -637,7 +605,7 @@ export function ArtworkPanel({
               shown.
             </p>
           )}
-          <MotionSection track={track} artwork={artwork} palette={palette} />
+          <MotionSection artwork={artwork} />
           <div className="grid items-start gap-6 @4xl:grid-cols-2">
             <StillSection artwork={artwork} />
             <PaletteSection palette={palette} fromTrack={fromTrack} />
