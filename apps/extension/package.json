@@ -27,7 +27,7 @@
     "@wxt-dev/module-react": "^1.2.2",
     "eslint": "^9.39.5",
     "tailwindcss": "^4.3.5",
-    "typescript": "5.9.3",
+    "typescript": "6.0.3",
     "wxt": "^0.21.5"
   }
 }
