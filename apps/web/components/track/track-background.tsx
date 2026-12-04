@@ -44,8 +44,8 @@ export function TrackBackground({
             playing={playing}
             fps={60}
             flowSpeed={1.5}
-            renderScale={0.5}
-            className="size-full"
+            renderScale={0.1}
+            className="size-full *:saturate-75 *:brightness-75"
           />
         )}
       </motion.div>
