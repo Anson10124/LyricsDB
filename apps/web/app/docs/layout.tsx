@@ -3,6 +3,9 @@ import { RootProvider } from "fumadocs-ui/provider/next";
 import type { ReactNode } from "react";
 import { baseOptions } from "@/app/layout.config";
 import { source } from "@/lib/source";
+import { staticPageViewport } from "@/lib/seo";
+
+export const viewport = staticPageViewport;
 
 export default function Layout({ children }: { children: ReactNode }) {
   return (

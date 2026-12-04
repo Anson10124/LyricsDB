@@ -2,17 +2,32 @@ import type { Metadata } from "next";
 import { Download, ExternalLink, RefreshCw, ShieldCheck } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { SiteHeader } from "@/components/site-header";
+import { JsonLd } from "@/components/json-ld";
+import {
+  SITE_NAME,
+  absoluteUrl,
+  staticPageMetadata,
+  staticPageViewport,
+} from "@/lib/seo";
 import {
   EXTENSION_RELEASES_URL,
   EXTENSION_REPO,
   getLatestExtensionRelease,
 } from "@/lib/extension-release";
 
-export const metadata: Metadata = {
-  title: "Browser extension · LyricsDB",
-  description:
-    "Word-synced lyrics from LyricsDB in place of the built-in lyrics on Apple Music, Spotify and YouTube Music.",
-};
+const DESCRIPTION =
+  "Free browser extension that swaps the built-in lyrics on Apple Music, Spotify and YouTube Music for LyricsDB's word-by-word synced lyrics.";
+
+export const metadata: Metadata = staticPageMetadata({
+  title: "Synced lyrics browser extension · LyricsDB",
+  description: DESCRIPTION,
+  path: "/extension",
+  image: "/og/extension",
+  imageAlt:
+    "LyricsDB browser extension: synced lyrics on Spotify, Apple Music and YouTube Music",
+});
+
+export const viewport = staticPageViewport;
 
 const SITES = ["Apple Music", "Spotify", "YouTube Music"];
 
@@ -66,8 +81,24 @@ const releasedOn = new Intl.DateTimeFormat("en-US", {
 export default async function ExtensionPage() {
   const release = await getLatestExtensionRelease();
 
+  const structuredData = {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    name: `${SITE_NAME} browser extension`,
+    url: absoluteUrl("/extension"),
+    description: DESCRIPTION,
+    applicationCategory: "BrowserApplication",
+    operatingSystem: "Chrome, Edge, Brave",
+    offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+    ...(release && {
+      softwareVersion: release.version,
+      downloadUrl: release.downloadUrl,
+    }),
+  };
+
   return (
     <main className="min-h-screen bg-background text-foreground">
+      <JsonLd data={structuredData} />
       <SiteHeader />
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-10 px-4 pt-24 pb-12">
         <header className="flex flex-col gap-5">
