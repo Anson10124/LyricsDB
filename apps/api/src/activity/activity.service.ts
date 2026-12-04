@@ -10,22 +10,40 @@ import { formatArtworkUrl } from "@repo/music-resolver";
 import { concat, from, interval, map, merge, Observable, Subject } from "rxjs";
 import { DATABASE_CONNECTION } from "../database/database.constants";
 
+// Every visitor's activity stream starts with the track count; count(*) scans
+// the whole table, so one result is shared for this long
+const TOTAL_TRACKS_TTL_MS = 60_000;
+
 @Injectable()
 export class ActivityService {
   private readonly activitySubject = new Subject<ActivityEvent>();
   private readonly recentAddedIds = new Set<string>();
+  private totalTracks: { value: number; expiresAt: number } | null = null;
+  private totalTracksInFlight: Promise<number> | null = null;
 
   constructor(
     @Inject(DATABASE_CONNECTION) private readonly db: DatabaseClient,
   ) {}
 
   public async getTotalTracks(): Promise<number> {
+    if (this.totalTracks && this.totalTracks.expiresAt > Date.now()) {
+      return this.totalTracks.value;
+    }
+    this.totalTracksInFlight ??= this.countTracks().finally(() => {
+      this.totalTracksInFlight = null;
+    });
+    return this.totalTracksInFlight;
+  }
+
+  private async countTracks(): Promise<number> {
     try {
       const result = await this.db.select({ value: count() }).from(tracks);
-      return Number(result[0]?.value || 0);
+      const value = Number(result[0]?.value || 0);
+      this.totalTracks = { value, expiresAt: Date.now() + TOTAL_TRACKS_TTL_MS };
+      return value;
     } catch (err) {
       console.warn("[ActivityService] Failed to count total tracks:", err);
-      return 0;
+      return this.totalTracks?.value ?? 0;
     }
   }
 
@@ -67,6 +85,9 @@ export class ActivityService {
       track: summary,
       timestamp: Date.now(),
     };
+
+    // Keep the shared count in step with the new track
+    if (this.totalTracks) this.totalTracks.value++;
 
     // Broadcast to live SSE subscribers
     this.activitySubject.next(event);

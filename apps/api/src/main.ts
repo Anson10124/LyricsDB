@@ -156,10 +156,11 @@ async function bootstrap() {
   SwaggerModule.setup("api/docs", app, document);
   SwaggerModule.setup("docs", app, document);
 
-  // Write openapi.json to apps/web/openapi.json in development
+  // Write openapi.json to apps/web/openapi.json in development (the production
+  // image holds the whole repo too, but nothing there reads the file)
   try {
     const webDir = path.resolve(__dirname, "../../web");
-    if (fs.existsSync(webDir)) {
+    if (process.env.NODE_ENV !== "production" && fs.existsSync(webDir)) {
       const outputPath = path.join(webDir, "openapi.json");
       fs.writeFileSync(outputPath, JSON.stringify(document, null, 2));
       console.log(`[Swagger] Exported openapi.json to ${outputPath}`);
