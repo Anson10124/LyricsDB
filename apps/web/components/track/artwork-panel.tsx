@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useReducedMotion } from "motion/react";
 import { Check, Copy, ExternalLink, ImageOff } from "lucide-react";
 import { toast } from "sonner";
 import type { ArtworkMetadata, SanitizedTrack, TrackRecord } from "@repo/types";
 import { formatArtworkUrl } from "@/lib/artwork";
-import { cn, uniqueArtists } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 
 // ---------- colour helpers ----------
 
@@ -71,22 +71,6 @@ function resolvePalette(artwork: ArtworkMetadata) {
     ]),
   ) as Record<ColourKey, string>;
   return { palette, fromTrack };
-}
-
-/**
- * Text colours that stay readable: a secondary colour too close to bgColor is
- * swapped for textColor1 at reduced opacity, as Apple Music does itself.
- */
-function readableText(palette: Record<ColourKey, string>) {
-  const pick = (key: ColourKey, alpha: number) =>
-    contrast(palette[key], palette.bgColor) >= 4.5
-      ? palette[key]
-      : withAlpha(palette.textColor1, alpha);
-  return {
-    c1: palette.textColor1,
-    c2: pick("textColor2", 0.72),
-    c3: pick("textColor3", 0.55),
-  };
 }
 
 // ---------- media ----------
@@ -207,83 +191,7 @@ function OpenLink({ href, label = "Open" }: { href: string; label?: string }) {
   );
 }
 
-function formatDuration(ms?: number | null) {
-  if (!ms) return null;
-  const seconds = Math.floor(ms / 1000);
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-}
-
 // ---------- sections ----------
-
-/** Album-page style header painted entirely from the artwork's own palette */
-function PaletteHeader({
-  track,
-  artwork,
-  palette,
-}: {
-  track: SanitizedTrack<TrackRecord>;
-  artwork: ArtworkMetadata;
-  palette: Record<ColourKey, string>;
-}) {
-  const text = readableText(palette);
-  const still = formatArtworkUrl(artwork, 600);
-  const artists = uniqueArtists(track.artists).join(", ") || "Unknown Artist";
-  const details = [
-    formatDuration(track.durationMs),
-    artwork.width && artwork.height && `${artwork.width}×${artwork.height}`,
-    artwork.hasP3 && "Display P3",
-  ].filter(Boolean);
-
-  return (
-    <section
-      className="grid grid-cols-1 items-end gap-5 overflow-hidden rounded-(--site-card-r) p-4 ring-1 ring-white/10 @2xl:grid-cols-[var(--art)_minmax(0,1fr)] @2xl:gap-8 @2xl:p-6"
-      style={{ background: palette.bgColor }}
-    >
-      <div className="aspect-square w-[min(var(--art),100%)] overflow-hidden rounded-(--site-row-r) bg-black/30 shadow-2xl shadow-black/40">
-        {artwork.squareVideoUrl ? (
-          <LoopVideo
-            src={artwork.squareVideoUrl}
-            poster={artwork.previewFrameUrl || still}
-            label={`${track.album || track.title} motion artwork`}
-            className="size-full"
-          />
-        ) : still ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={still}
-            alt={track.album || track.title}
-            className="size-full object-cover"
-          />
-        ) : null}
-      </div>
-      <div className="min-w-0">
-        <p
-          className="mb-1 truncate text-xs font-medium"
-          style={{ color: text.c2 }}
-        >
-          {track.album ? `Song · ${track.album}` : "Song"}
-        </p>
-        <p
-          className="line-clamp-2 text-2xl font-bold leading-tight tracking-tight text-balance @2xl:text-4xl"
-          style={{ color: text.c1 }}
-        >
-          {track.title}
-        </p>
-        <p
-          className="mt-1 truncate text-base font-medium @2xl:text-xl"
-          style={{ color: text.c1 }}
-        >
-          {artists}
-        </p>
-        {details.length > 0 && (
-          <p className="mt-2 text-xs" style={{ color: text.c3 }}>
-            {details.join(" · ")}
-          </p>
-        )}
-      </div>
-    </section>
-  );
-}
 
 function MotionFrame({
   title,
@@ -432,7 +340,7 @@ function StillSection({ artwork }: { artwork: ArtworkMetadata }) {
       />
       <div className={`${card} flex flex-col gap-4 p-4`}>
         {hasTemplate && (
-          <div className="flex flex-wrap items-end gap-4">
+          <div className="flex flex-wrap items-end justify-center gap-4">
             {SIZES.map((size) => {
               // Shown at a fixed small size; the label is the file's own size
               const shown = Math.round(24 + (size / 1000) * 72);
@@ -572,6 +480,41 @@ export function hasArtwork(artwork?: ArtworkMetadata | null) {
 }
 
 /**
+ * Whether the content fits in its scroll area as it is, with nothing to
+ * scroll. Measured before the first paint and again whenever either one
+ * changes size. The content's width follows the window, not the scroll area,
+ * so a scrollbar coming or going can't change the answer.
+ */
+function useFitsWithoutScroll() {
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const [fits, setFits] = useState(false);
+
+  useLayoutEffect(() => {
+    const scroller = scrollerRef.current;
+    const content = contentRef.current;
+    if (!scroller || !content) return;
+    const measure = () => {
+      // Where the content ends, counted from the top of the scroll area
+      const end =
+        content.getBoundingClientRect().top -
+        scroller.getBoundingClientRect().top +
+        scroller.scrollTop +
+        content.offsetHeight;
+      // A pixel of slack for rounding
+      setFits(end <= scroller.clientHeight + 1);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(scroller);
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, []);
+
+  return { scrollerRef, contentRef, fits };
+}
+
+/**
  * Everything stored about a track's artwork: the palette applied the way
  * Apple Music uses it, the motion loops, the still at several sizes, and the
  * colours themselves.
@@ -581,26 +524,43 @@ export function ArtworkPanel({
 }: {
   track: SanitizedTrack<TrackRecord>;
 }) {
-  const artwork = track.artwork;
-  if (!artwork) return null;
+  if (!track.artwork) return null;
+  return <ArtworkContent artwork={track.artwork} />;
+}
+
+function ArtworkContent({ artwork }: { artwork: ArtworkMetadata }) {
+  const { scrollerRef, contentRef, fits } = useFitsWithoutScroll();
   const { palette, fromTrack } = resolvePalette(artwork);
 
   return (
-    // The scroll area spans the window (see the track view); the bottom fades
-    // like the lyrics. --art: the size of the track page's own cover (400px),
-    // smaller on screens too short to show it with the header around it.
-    <div className="scroll-fade-mask h-full overflow-y-auto overscroll-contain [--art:clamp(160px,calc(100svh-16rem),400px)] [scrollbar-width:thin]">
+    // The scroll area spans the window (see the track view). When everything
+    // fits there is nothing to scroll and nothing fades; otherwise the bottom
+    // fades like the lyrics. --art: the size of the track page's own cover
+    // (400px), smaller on screens too short to show it whole.
+    <div
+      ref={scrollerRef}
+      className={cn(
+        "h-full overscroll-contain [--art:clamp(160px,calc(100svh-16rem),400px)] [scrollbar-width:thin]",
+        fits ? "overflow-y-hidden" : "scroll-fade-mask overflow-y-auto",
+      )}
+    >
       {/* The page's own column (max-w-6xl, centred, px-5) plus the panel's
           4px inset. Placed by the window's width, so a scrollbar can't shift
           or narrow it; no right padding, so nothing reaches under the
-          scrollbar. Room at the end so the last row scrolls clear of the
-          fade. */}
-      <div className="@container ml-[calc(50vw-min(50vw,36rem))] w-[calc(min(100vw,72rem)-1.5rem)] pt-2 pb-[18svh] pl-6">
-        {/* No motion of its own: the track view slides, blurs and fades it in */}
-        <div className="flex flex-col gap-6">
-          <PaletteHeader track={track} artwork={artwork} palette={palette} />
+          scrollbar. When it scrolls, room at the end so the last row scrolls
+          clear of the fade. */}
+      <div
+        className={cn(
+          "@container ml-[calc(50vw-min(50vw,36rem))] w-[calc(min(100vw,72rem)-1.5rem)] pt-2 pl-6",
+          !fits && "pb-[18svh]",
+        )}
+      >
+        {/* No motion of its own: the track view slides, blurs and fades it
+            in. Its bottom padding keeps it off the window's edge when it
+            fits, and counts in the measurement. */}
+        <div ref={contentRef} className="flex flex-col gap-6 pb-3">
           {!fromTrack && (
-            <p className="-mt-3 px-1 text-xs text-white/45">
+            <p className="px-1 text-xs text-white/45">
               No palette is stored for this artwork, so default colours are
               shown.
             </p>
