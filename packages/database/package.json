@@ -31,13 +31,13 @@
     "@repo/types": "workspace:*",
     "dotenv": "^16.4.7",
     "drizzle-orm": "^0.39.3",
-    "postgres": "^3.4.5"
+    "postgres": "^3.4.10"
   },
   "devDependencies": {
     "@repo/eslint-config": "workspace:*",
     "@repo/typescript-config": "workspace:*",
-    "@types/node": "^22.15.3",
+    "@types/node": "^22.20.7",
     "drizzle-kit": "^0.30.4",
-    "typescript": "5.9.2"
+    "typescript": "5.9.3"
   }
 }
