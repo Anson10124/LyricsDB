@@ -43,6 +43,10 @@ function MermaidContent({ chart }: { chart: string }) {
     fontFamily: "inherit",
     themeCSS: "margin: 1.5rem auto 0;",
     theme: isDark ? "dark" : "default",
+    // Mermaid 12 defaults to the ELK layout and the "neo" look; keep the
+    // diagrams looking as they did on Mermaid 11
+    layout: "dagre",
+    look: "classic",
   });
 
   const sanitizedId = `mermaid-${id.replace(/[^a-zA-Z0-9_-]/g, "_")}`;

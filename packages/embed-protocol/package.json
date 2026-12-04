@@ -19,13 +19,13 @@
     "check-types": "tsc --noEmit"
   },
   "dependencies": {
-    "zod": "^4.4.3"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@repo/eslint-config": "workspace:*",
     "@repo/typescript-config": "workspace:*",
-    "@types/node": "^22.15.3",
-    "tsx": "^4.19.0",
-    "typescript": "5.9.2"
+    "@types/node": "^22.20.7",
+    "tsx": "^4.23.15",
+    "typescript": "6.0.3"
   }
 }

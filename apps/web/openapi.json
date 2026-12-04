@@ -471,7 +471,8 @@
                 "lqe",
                 "json"
               ],
-              "type": "string"
+              "type": "string",
+              "example": "json"
             }
           },
           {
@@ -581,7 +582,8 @@
                 "lqe",
                 "json"
               ],
-              "type": "string"
+              "type": "string",
+              "example": "json"
             }
           },
           {
@@ -701,7 +703,8 @@
                 "lqe",
                 "json"
               ],
-              "type": "string"
+              "type": "string",
+              "example": "json"
             }
           }
         ],
@@ -904,7 +907,8 @@
                 "lqe",
                 "json"
               ],
-              "type": "string"
+              "type": "string",
+              "example": "json"
             }
           }
         ],
@@ -1107,7 +1111,8 @@
                 "lqe",
                 "json"
               ],
-              "type": "string"
+              "type": "string",
+              "example": "json"
             }
           }
         ],
@@ -1232,7 +1237,8 @@
                 "lqe",
                 "json"
               ],
-              "type": "string"
+              "type": "string",
+              "example": "json"
             }
           }
         ],
@@ -1347,7 +1353,8 @@
                 "lqe",
                 "json"
               ],
-              "type": "string"
+              "type": "string",
+              "example": "json"
             }
           },
           {
@@ -1456,7 +1463,8 @@
                 "lqe",
                 "json"
               ],
-              "type": "string"
+              "type": "string",
+              "example": "json"
             }
           },
           {
@@ -2861,7 +2869,8 @@
                 "lqe",
                 "json"
               ],
-              "type": "string"
+              "type": "string",
+              "example": "json"
             }
           }
         ],
@@ -3014,7 +3023,8 @@
                 "lqe",
                 "json"
               ],
-              "type": "string"
+              "type": "string",
+              "example": "json"
             }
           }
         ],

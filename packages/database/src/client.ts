@@ -14,7 +14,7 @@ if (!process.env.DATABASE_URL) {
   ];
   for (const envPath of candidates) {
     if (existsSync(envPath)) {
-      config({ path: envPath });
+      config({ path: envPath, quiet: true });
       break;
     }
   }

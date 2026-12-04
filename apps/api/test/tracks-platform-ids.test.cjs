@@ -512,13 +512,18 @@ const uniqueViolation = Object.assign(new Error("duplicate key"), {
   code: "23505",
 });
 
+// drizzle-orm is a dependency of @repo/database, not of the API
+const { DrizzleQueryError } = require(
+  require.resolve("drizzle-orm", { paths: [require.resolve("@repo/database")] }),
+);
+
 // A db stub whose first insert fails on a unique index, recording every write
-function conflictService({ rows = [], owners = new Map() } = {}) {
+function conflictService({ rows = [], owners = new Map(), error = uniqueViolation } = {}) {
   const writes = [];
   let inserts = 0;
   const insertResult = (data) => {
     inserts++;
-    if (inserts === 1) throw uniqueViolation;
+    if (inserts === 1) throw error;
     writes.push({ kind: "insert", data });
     return [{ ...data, id: data.id ?? "inserted" }];
   };
@@ -570,6 +575,20 @@ test("a racing insert merges into its same-recording twin without overwriting it
   assert.equal(saved.id, "twin");
   assert.equal(saved.title, "Example");
   assert.equal(saved.album, "Album");
+});
+
+test("a racing insert still merges when drizzle wraps the unique violation", async () => {
+  const twin = track({ id: "twin", album: "Album", neteaseId: NEW_NETEASE });
+  const { s, writes } = conflictService({
+    rows: [twin],
+    owners: new Map([[`netease:${NEW_NETEASE}`, new Set(["twin"])]]),
+    error: new DrizzleQueryError('insert into "tracks" values ($1)', ["x"], uniqueViolation),
+  });
+
+  const saved = await s.sync.safeSaveTrack(raceSave);
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].kind, "update");
+  assert.equal(saved.id, "twin");
 });
 
 test("a racing insert merges into an imported twin despite its placeholder duration", async () => {

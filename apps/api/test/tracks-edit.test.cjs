@@ -318,6 +318,31 @@ test("an ID that belongs to another track is refused with that track's ID", asyn
   assert.equal(db.log.length, 0);
 });
 
+test("an ID taken by a racing save is refused with 409, also when drizzle wraps the error", async () => {
+  // drizzle-orm is a dependency of @repo/database, not of the API
+  const { DrizzleQueryError } = require(
+    require.resolve("drizzle-orm", { paths: [require.resolve("@repo/database")] }),
+  );
+  const duplicate = Object.assign(new Error("duplicate key value violates unique constraint"), {
+    code: "23505",
+  });
+  for (const error of [
+    duplicate,
+    new DrizzleQueryError('update "tracks" set "spotify_id" = $1', ["x"], duplicate),
+  ]) {
+    const db = fakeDb({ track: baseTrack(), selects: [[], []] });
+    db.transaction = async () => {
+      throw error;
+    };
+    await assert.rejects(
+      editService(db).editTrack(TRACK_ID, {
+        ids: { spotifyId: "7GhIk7Il098yCjg4BQjzvb" },
+      }),
+      (err) => typeof err.getStatus === "function" && err.getStatus() === 409,
+    );
+  }
+});
+
 test("malformed IDs are refused", async () => {
   for (const ids of [
     { spotifyId: "https://open.spotify.com/track/abc" },
