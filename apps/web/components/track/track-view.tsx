@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   ArrowLeft,
@@ -23,7 +24,13 @@ import { uniqueArtists } from "@/lib/utils";
 import { press, rise, spring, stagger } from "@/lib/motion";
 import { AmllPlayer } from "@/components/amll-player";
 import { TrackBackground } from "@/components/track/track-background";
-import { ExportSheet } from "@/components/track/export-sheet";
+
+// The export sheet carries every lyrics format converter (TTML, XML, LRC…), so
+// it is only fetched once someone opens it
+const ExportSheet = dynamic(
+  () => import("@/components/track/export-sheet").then((mod) => mod.ExportSheet),
+  { ssr: false },
+);
 
 interface TrackViewProps {
   track: SanitizedTrack<TrackRecord>;
@@ -327,6 +334,9 @@ export function TrackView({
   // The YouTube player takes the cover's place while audio is on
   const [showVideo, setShowVideo] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
+  // Mounted from the first open on, so later closes still animate out
+  const [sheetLoaded, setSheetLoaded] = useState(false);
+  if (sheetOpen && !sheetLoaded) setSheetLoaded(true);
   const closeSheet = useCallback(() => setSheetOpen(false), []);
 
   const artwork = resolveTrackArtwork(track.artwork, 1000);
@@ -563,12 +573,14 @@ export function TrackView({
         </motion.section>
       </div>
 
-      <ExportSheet
-        open={sheetOpen}
-        onClose={closeSheet}
-        track={track}
-        rawLyrics={rawLyrics}
-      />
+      {sheetLoaded && (
+        <ExportSheet
+          open={sheetOpen}
+          onClose={closeSheet}
+          track={track}
+          rawLyrics={rawLyrics}
+        />
+      )}
     </div>
   );
 }

@@ -23,6 +23,8 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
   variable: "--font-geist-mono",
   display: "swap",
+  // Only code blocks use it, so it shouldn't compete with the page's own fonts
+  preload: false,
 });
 
 export const metadata: Metadata = {

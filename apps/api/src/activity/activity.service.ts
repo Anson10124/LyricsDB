@@ -19,8 +19,9 @@ import { DATABASE_CONNECTION } from "../database/database.constants";
 // Live activity streams one client may hold open at once, and all clients together
 export const MAX_STREAMS_PER_CLIENT = 4;
 export const MAX_STREAMS_TOTAL = 1_000;
-// How long the track count is reused before the table is counted again
-const TOTAL_TRACKS_TTL_MS = 30_000;
+// Every visitor's activity stream starts with the track count; count(*) scans
+// the whole table, so one result is shared for this long
+const TOTAL_TRACKS_TTL_MS = 60_000;
 
 @Injectable()
 export class ActivityService {
@@ -28,30 +29,32 @@ export class ActivityService {
   private readonly recentAddedIds = new Set<string>();
   private readonly openStreams = new Map<string, number>();
   private openStreamsTotal = 0;
-  private totalTracksCache: { at: number; value: Promise<number> } | null = null;
+  private totalTracks: { value: number; expiresAt: number } | null = null;
+  private totalTracksInFlight: Promise<number> | null = null;
 
   constructor(
     @Inject(DATABASE_CONNECTION) private readonly db: DatabaseClient,
   ) {}
 
-  // The number of tracks, counted at most every 30 s however many clients ask
-  public getTotalTracks(): Promise<number> {
-    const now = Date.now();
-    if (this.totalTracksCache && now - this.totalTracksCache.at < TOTAL_TRACKS_TTL_MS) {
-      return this.totalTracksCache.value;
+  public async getTotalTracks(): Promise<number> {
+    if (this.totalTracks && this.totalTracks.expiresAt > Date.now()) {
+      return this.totalTracks.value;
     }
-    const value = this.countTracks();
-    this.totalTracksCache = { at: now, value };
-    return value;
+    this.totalTracksInFlight ??= this.countTracks().finally(() => {
+      this.totalTracksInFlight = null;
+    });
+    return this.totalTracksInFlight;
   }
 
   private async countTracks(): Promise<number> {
     try {
       const result = await this.db.select({ value: count() }).from(tracks);
-      return Number(result[0]?.value || 0);
+      const value = Number(result[0]?.value || 0);
+      this.totalTracks = { value, expiresAt: Date.now() + TOTAL_TRACKS_TTL_MS };
+      return value;
     } catch (err) {
       console.warn("[ActivityService] Failed to count total tracks:", err);
-      return 0;
+      return this.totalTracks?.value ?? 0;
     }
   }
 
@@ -93,6 +96,9 @@ export class ActivityService {
       track: summary,
       timestamp: Date.now(),
     };
+
+    // Keep the shared count in step with the new track
+    if (this.totalTracks) this.totalTracks.value++;
 
     // Broadcast to live SSE subscribers
     this.activitySubject.next(event);

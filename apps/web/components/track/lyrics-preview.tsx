@@ -13,7 +13,7 @@ import {
   PREVIEW_LEAD_IN_MS,
   usePreviewClock,
 } from "@/components/track/lyrics-editor/use-preview-clock";
-import { convertCompactToAmllLines } from "@/lib/lyrics-formatter";
+import { convertCompactToAmllLines } from "@repo/lyrics/amll-lines";
 import { cn } from "@/lib/utils";
 import "@applemusic-like-lyrics/core/style.css";
 
