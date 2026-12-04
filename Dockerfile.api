@@ -11,24 +11,21 @@ WORKDIR /app
 # Copy package manifests first for layer caching
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json turbo.json ./
 COPY apps/api/package.json ./apps/api/
-COPY apps/web/package.json ./apps/web/
 COPY packages/audio-fingerprint/package.json ./packages/audio-fingerprint/
 COPY packages/database/package.json ./packages/database/
-COPY packages/embed-protocol/package.json ./packages/embed-protocol/
 COPY packages/lyrics/package.json ./packages/lyrics/
 COPY packages/music-resolver/package.json ./packages/music-resolver/
 COPY packages/types/package.json ./packages/types/
 COPY packages/typescript-config/package.json ./packages/typescript-config/
 COPY packages/eslint-config/package.json ./packages/eslint-config/
 
-# Install dependencies using persistent BuildKit cache (ignore scripts until source is copied)
-RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile --ignore-scripts
+# Install only the API and the workspace packages it uses (the web app's Next.js,
+# Fumadocs, etc. stay out of this image). Persistent BuildKit cache; scripts are
+# skipped until the source is copied.
+RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile --ignore-scripts --filter "api..."
 
 # Copy application source code
 COPY . .
-
-# Run postinstall scripts now that source files are present
-RUN pnpm --filter web run postinstall
 
 # Build API and dependencies
 RUN pnpm turbo run build --filter=api...
