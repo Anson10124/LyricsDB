@@ -133,6 +133,9 @@ interface AmllPlayerProps {
   // and hides its own button for each one given
   showTranslation?: boolean;
   showRomaji?: boolean;
+  // Hides the whole player, YouTube video included, but keeps it mounted and
+  // laid out (AMLL measures its lines), so the position isn't lost
+  hidden?: boolean;
 }
 
 export interface PlayerSyncPoint {
@@ -308,6 +311,7 @@ export function AmllPlayer({
   onSeekRequest,
   showTranslation: showTranslationProp,
   showRomaji: showRomajiProp,
+  hidden = false,
 }: AmllPlayerProps) {
   const followOnly = followOnlyProp ?? Boolean(controls);
   const [isPlaying, setIsPlaying] = useState(true);
@@ -873,7 +877,12 @@ export function AmllPlayer({
 
   return (
     <>
-      <div className="relative h-full w-full select-none overflow-hidden text-white font-[family-name:var(--font-inter)]">
+      <div
+        aria-hidden={hidden || undefined}
+        className={`relative h-full w-full select-none overflow-hidden text-white font-[family-name:var(--font-inter)] ${
+          hidden ? "pointer-events-none invisible" : ""
+        }`}
+      >
         {/* AMLL handles wheel/touch scrolling itself and springs back to the active line after a few seconds */}
         <div className="lyrics-mask lyrics-interactive relative z-10 h-full w-full overflow-hidden">
           <ClockedLyricPlayer
@@ -1000,6 +1009,7 @@ export function AmllPlayer({
               : videoAnchor
           }
           elevated={isFullscreen}
+          hidden={hidden && !isFullscreen}
           getStart={() => ({
             // A song that already ended starts over
             positionMs:

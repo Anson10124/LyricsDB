@@ -1,8 +1,19 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import dynamic from "next/dynamic";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import {
+  AnimatePresence,
+  motion,
+  useAnimate,
+  useReducedMotion,
+} from "motion/react";
 import {
   ArrowLeft,
   BadgeCheck,
@@ -21,9 +32,10 @@ import type {
 import { resolveTrackArtwork } from "@/lib/artwork";
 import { optimizedCoverUrl } from "@/components/cover-image";
 import { uniqueArtists } from "@/lib/utils";
-import { press, rise, spring, stagger } from "@/lib/motion";
+import { easeOutExpo, press, rise, spring, stagger } from "@/lib/motion";
 import { AmllPlayer } from "@/components/amll-player";
 import { TrackBackground } from "@/components/track/track-background";
+import { ArtworkPanel, hasArtwork } from "@/components/track/artwork-panel";
 
 // The export sheet carries every lyrics format converter (TTML, XML, LRC…), so
 // it is only fetched once someone opens it
@@ -31,6 +43,66 @@ const ExportSheet = dynamic(
   () => import("@/components/track/export-sheet").then((mod) => mod.ExportSheet),
   { ssr: false },
 );
+
+type TrackTab = "lyrics" | "artwork";
+
+// How far a view slides as it leaves or arrives
+const SWAP_SLIDE_PX = 40;
+
+/** +1 when going to the right-hand tab (Artwork), -1 back to Lyrics */
+const pageDirection = (to: TrackTab) => (to === "artwork" ? 1 : -1);
+
+const TRACK_TABS: { key: TrackTab; label: string }[] = [
+  { key: "lyrics", label: "Lyrics" },
+  { key: "artwork", label: "Artwork" },
+];
+
+/** Lyrics / Artwork switch above the right column, with a sliding pill */
+function TrackTabs({
+  tab,
+  onChange,
+}: {
+  tab: TrackTab;
+  onChange: (tab: TrackTab) => void;
+}) {
+  return (
+    // Glides to the middle of its new column when the layout changes
+    <motion.div
+      layout="position"
+      transition={spring.smooth}
+      role="tablist"
+      aria-label="Track view"
+      className="flex w-fit gap-1 rounded-full bg-white/10 p-1 ring-1 ring-white/15 backdrop-blur-xl"
+    >
+      {TRACK_TABS.map((item) => {
+        const selected = tab === item.key;
+        return (
+          <button
+            key={item.key}
+            type="button"
+            role="tab"
+            id={`track-tab-${item.key}`}
+            aria-selected={selected}
+            aria-controls={`track-panel-${item.key}`}
+            onClick={() => onChange(item.key)}
+            className={`relative rounded-full px-3.5 py-1 text-xs font-semibold tracking-wide transition-colors cursor-pointer ${
+              selected ? "text-black" : "text-white/70 hover:text-white"
+            }`}
+          >
+            {selected && (
+              <motion.span
+                layoutId="track-view-tab"
+                transition={spring.snappy}
+                className="absolute inset-0 rounded-full bg-white shadow-sm"
+              />
+            )}
+            <span className="relative">{item.label}</span>
+          </button>
+        );
+      })}
+    </motion.div>
+  );
+}
 
 interface TrackViewProps {
   track: SanitizedTrack<TrackRecord>;
@@ -338,6 +410,96 @@ export function TrackView({
   const [sheetLoaded, setSheetLoaded] = useState(false);
   if (sheetOpen && !sheetLoaded) setSheetLoaded(true);
   const closeSheet = useCallback(() => setSheetOpen(false), []);
+  // The tab picked in the switcher, and the one laid out: they differ while
+  // the old view blurs away
+  const [tab, setTab] = useState<TrackTab>("lyrics");
+  const [view, setView] = useState<TrackTab>("lyrics");
+  // Another song (the fullscreen player's previous/next keep this view
+  // mounted) starts on its lyrics again
+  const [tabTrackId, setTabTrackId] = useState(track.id);
+  if (tabTrackId !== track.id) {
+    setTabTrackId(track.id);
+    setTab("lyrics");
+    setView("lyrics");
+  }
+  const showTabs = hasArtwork(track.artwork);
+  const artworkOpen = showTabs && view === "artwork";
+
+  // Switching tabs, Apple style, paging the way the switcher reads: towards
+  // Artwork (the right-hand tab) the old view slides out to the left as it
+  // blurs and fades, the layout swaps, and the new one slides in from the
+  // right into focus; back to Lyrics it all runs the other way. The pill
+  // moves at once.
+  const reduceMotion = useReducedMotion();
+  const [swapScope, animateSwap] = useAnimate<HTMLDivElement>();
+  const wantedTab = useRef<TrackTab>("lyrics");
+  const leaving = useRef(false);
+  const [swapCount, setSwapCount] = useState(0);
+  // Keep up with the reset to lyrics on another song
+  useEffect(() => {
+    wantedTab.current = "lyrics";
+  }, [track.id]);
+
+  const switchTab = async (next: TrackTab) => {
+    if (next === wantedTab.current) return;
+    wantedTab.current = next;
+    setTab(next);
+    // A click during the fade-out: that fade lands on the latest pick
+    if (leaving.current) return;
+    leaving.current = true;
+    try {
+      await animateSwap(
+        "[data-swap]",
+        reduceMotion
+          ? { opacity: 0 }
+          : {
+              opacity: 0,
+              filter: "blur(14px)",
+              x: -pageDirection(next) * SWAP_SLIDE_PX,
+            },
+        { duration: reduceMotion ? 0.12 : 0.2, ease: [0.4, 0, 1, 1] },
+      );
+    } finally {
+      leaving.current = false;
+    }
+    setView(wantedTab.current);
+    setSwapCount((count) => count + 1);
+  };
+
+  // Once the new layout is in place, before it paints
+  useLayoutEffect(() => {
+    if (swapCount === 0) return;
+    const reveal = animateSwap(
+      "[data-swap]",
+      reduceMotion
+        ? { opacity: [0, 1] }
+        : {
+            opacity: [0, 1],
+            filter: ["blur(14px)", "blur(0px)"],
+            // In from the side the old view left towards
+            x: [pageDirection(view) * SWAP_SLIDE_PX, 0],
+          },
+      { duration: reduceMotion ? 0.2 : 0.5, ease: easeOutExpo },
+    );
+    // A leftover filter or transform would trap the fixed-position layers
+    // inside (the phone menu's backdrop), so clear them once in focus. A
+    // frame later, as Motion writes its final frame after the promise settles.
+    let frame = 0;
+    reveal.then(() => {
+      frame = requestAnimationFrame(() => {
+        swapScope.current
+          ?.querySelectorAll<HTMLElement>("[data-swap]")
+          .forEach((el) => {
+            el.style.filter = "";
+            el.style.transform = "";
+          });
+      });
+    });
+    return () => {
+      reveal.stop();
+      cancelAnimationFrame(frame);
+    };
+  }, [swapCount, view, animateSwap, reduceMotion, swapScope]);
 
   const artwork = resolveTrackArtwork(track.artwork, 1000);
   const videoCover = artwork.videoCover;
@@ -367,17 +529,42 @@ export function TrackView({
         playing={playing}
       />
 
-      {/* Fixed to one screen: details take what they need, lyrics fill the rest */}
-      <div className="relative z-10 mx-auto grid h-full w-full max-w-6xl grid-rows-[auto_minmax(0,1fr)] gap-6 px-5 pt-24 pb-6 lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)] lg:grid-rows-1 lg:gap-14 lg:pb-8 phone:gap-2 phone:pt-16 phone:pb-3 phone-wide:grid-cols-[280px_minmax(0,1fr)] phone-wide:grid-rows-1 phone-wide:gap-6">
+      {/* Fixed to one screen: details take what they need, lyrics fill the
+          rest. The artwork tab has the whole width to itself. The tab switcher
+          has a row of its own across both columns, so it stays in the middle
+          of the page in either tab; with one column it sits under the details. */}
+      <div
+        ref={swapScope}
+        className={
+          artworkOpen
+            ? "relative z-10 mx-auto grid h-full w-full max-w-6xl grid-rows-[auto_minmax(0,1fr)] gap-4 px-5 pt-24 pb-6 lg:pb-8 phone:gap-2 phone:pt-16 phone:pb-3"
+            : showTabs
+              ? "relative z-10 mx-auto grid h-full w-full max-w-6xl grid-rows-[auto_auto_minmax(0,1fr)] gap-x-6 gap-y-4 px-5 pt-24 pb-6 lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)] lg:grid-rows-[auto_minmax(0,1fr)] lg:gap-x-14 lg:pb-8 phone:gap-y-2 phone:pt-16 phone:pb-3 phone-wide:grid-cols-[280px_minmax(0,1fr)] phone-wide:grid-rows-[auto_minmax(0,1fr)]"
+              : "relative z-10 mx-auto grid h-full w-full max-w-6xl grid-rows-[auto_minmax(0,1fr)] gap-6 px-5 pt-24 pb-6 lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)] lg:grid-rows-1 lg:gap-14 lg:pb-8 phone:gap-2 phone:pt-16 phone:pb-3 phone-wide:grid-cols-[280px_minmax(0,1fr)] phone-wide:grid-rows-1 phone-wide:gap-6"
+        }
+      >
+        {showTabs && (
+          <div className="order-2 flex justify-center lg:order-first lg:col-span-full phone-wide:order-first phone-wide:col-span-full">
+            <TrackTabs tab={tab} onChange={switchTab} />
+          </div>
+        )}
+
         {/* Left: artwork and details */}
         <motion.aside
+          data-swap
           variants={stagger(0.06, 0.1)}
           initial="hidden"
           animate="show"
           // Phones: the cover centred, with the title and the buttons in a row
           // under it. It is the same with and without audio, so turning it on
           // doesn't move anything. Above the lyrics, which the menu opens over.
-          className="flex flex-col gap-5 lg:justify-center phone:relative phone:z-30 phone:grid phone:grid-cols-[minmax(0,1fr)_auto] phone:content-start phone:items-center phone:gap-x-3 phone:gap-y-4 phone-wide:content-center"
+          // Hidden, not unmounted, in the artwork tab: the cover box anchors
+          // the YouTube player
+          className={
+            artworkOpen
+              ? "hidden"
+              : "order-1 flex flex-col gap-5 lg:justify-center phone:relative phone:z-30 phone:grid phone:grid-cols-[minmax(0,1fr)_auto] phone:content-start phone:items-center phone:gap-x-3 phone:gap-y-4 phone-wide:content-center"
+          }
         >
           {onBack && (
             <motion.button
@@ -415,7 +602,7 @@ export function TrackView({
               <TrackCover
                 imageCover={imageCover}
                 videoCover={videoCover}
-                playing={playing && !showVideo}
+                playing={playing && !showVideo && !artworkOpen}
                 alt={track.album || track.title}
               />
             </motion.div>
@@ -533,43 +720,71 @@ export function TrackView({
           </motion.div>
         </motion.aside>
 
-        {/* Right: lyrics */}
+        {/* Right: lyrics, or the artwork when that tab is picked */}
         <motion.section
           initial={{ opacity: 0, y: 24 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ ...spring.soft, delay: 0.2 }}
-          aria-label="Lyrics"
-          className="relative h-full min-h-0"
+          aria-label={artworkOpen ? "Artwork" : "Lyrics"}
+          className="order-3 flex h-full min-h-0 flex-col"
         >
-          {isSynced ? (
-            <AmllPlayer
-              track={track}
-              rawLyrics={rawLyrics as SyncedLyricsPayload}
-              onPlayingChange={setPlaying}
-              videoAnchor={coverBox}
-              onVideoChange={setShowVideo}
-              videoCovered={sheetOpen || covered}
-            />
-          ) : plainText ? (
-            <PlainLyrics text={plainText} />
-          ) : rawLyrics ? (
-            <div className="flex h-full flex-col items-center justify-center gap-4 text-center text-white/70">
-              <p className="text-sm">
-                These lyrics are only available as a file.
-              </p>
-              <motion.button
-                type="button"
-                onClick={() => setSheetOpen(true)}
-                whileTap={press}
-                className={`${glassButton} px-4 py-2`}
+          <div
+            data-swap
+            id="track-panel-lyrics"
+            className="relative min-h-0 flex-1"
+          >
+            {/* Synced lyrics stay mounted (hidden) under the artwork, so the
+                position is kept and the audio preview plays on */}
+            {isSynced ? (
+              <AmllPlayer
+                track={track}
+                rawLyrics={rawLyrics as SyncedLyricsPayload}
+                onPlayingChange={setPlaying}
+                videoAnchor={coverBox}
+                onVideoChange={setShowVideo}
+                // Paused as soon as Artwork is picked, before it is hidden
+                videoCovered={
+                  sheetOpen || covered || artworkOpen || tab === "artwork"
+                }
+                hidden={artworkOpen}
+              />
+            ) : artworkOpen ? null : plainText ? (
+              <PlainLyrics text={plainText} />
+            ) : rawLyrics ? (
+              <div className="flex h-full flex-col items-center justify-center gap-4 text-center text-white/70">
+                <p className="text-sm">
+                  These lyrics are only available as a file.
+                </p>
+                <motion.button
+                  type="button"
+                  onClick={() => setSheetOpen(true)}
+                  whileTap={press}
+                  className={`${glassButton} px-4 py-2`}
+                >
+                  <FileDown className="size-4" />
+                  Open lyrics
+                </motion.button>
+              </div>
+            ) : (
+              <NoLyrics />
+            )}
+
+            {/* Fades in and out with the lyrics area around it. Its scroll
+                area reaches past this column to both sides of the window and
+                down to its bottom edge (the grid's pb), so it scrolls from
+                anywhere and the scrollbar sits at the window's edge; the
+                panel lines its content back up with this column. */}
+            {artworkOpen && (
+              <div
+                id="track-panel-artwork"
+                role="tabpanel"
+                aria-labelledby="track-tab-artwork"
+                className="absolute top-0 right-[calc(50%-50vw)] -bottom-6 left-[calc(50%-50vw)] z-10 lg:-bottom-8 phone:-bottom-3"
               >
-                <FileDown className="size-4" />
-                Open lyrics
-              </motion.button>
-            </div>
-          ) : (
-            <NoLyrics />
-          )}
+                <ArtworkPanel track={track} />
+              </div>
+            )}
+          </div>
         </motion.section>
       </div>
 

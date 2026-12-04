@@ -35,6 +35,8 @@ interface YouTubePlayerProps {
   getAnchor: () => Element | null;
   // Above the fullscreen player rather than just the page
   elevated: boolean;
+  // Kept loaded but out of sight (pause it too: YouTube won't play hidden)
+  hidden?: boolean;
   // Fits the player exactly onto its anchor: with the anchor's corners, and
   // scaled down onto one under the 200px minimum rather than centred on it as
   // a 200px player that overflows it
@@ -55,7 +57,7 @@ interface YouTubePlayerProps {
  * instead, which lets it follow the cover in and out of fullscreen.
  */
 export function YouTubePlayer(props: YouTubePlayerProps) {
-  const { ref, videoId, title, elevated } = props;
+  const { ref, videoId, title, elevated, hidden = false } = props;
   const propsRef = useRef(props);
   useEffect(() => {
     propsRef.current = props;
@@ -287,7 +289,7 @@ export function YouTubePlayer(props: YouTubePlayerProps) {
       aria-label={`${title} on YouTube`}
       // Rounded like the cover, which shows through until the player has loaded
       className={`fixed overflow-hidden rounded-(--site-card-r) bg-black lg:rounded-(--site-r) phone:rounded-(--site-r) ${elevated ? "z-[55]" : "z-30"} ${
-        ready ? "" : "invisible"
+        ready && !hidden ? "" : "invisible"
       }`}
     >
       <div ref={hostRef} className="size-full [&>iframe]:block" />

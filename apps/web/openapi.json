@@ -471,8 +471,7 @@
                 "lqe",
                 "json"
               ],
-              "type": "string",
-              "example": "json"
+              "type": "string"
             }
           },
           {
@@ -582,8 +581,7 @@
                 "lqe",
                 "json"
               ],
-              "type": "string",
-              "example": "json"
+              "type": "string"
             }
           },
           {
@@ -703,8 +701,7 @@
                 "lqe",
                 "json"
               ],
-              "type": "string",
-              "example": "json"
+              "type": "string"
             }
           }
         ],
@@ -907,8 +904,7 @@
                 "lqe",
                 "json"
               ],
-              "type": "string",
-              "example": "json"
+              "type": "string"
             }
           }
         ],
@@ -1111,8 +1107,7 @@
                 "lqe",
                 "json"
               ],
-              "type": "string",
-              "example": "json"
+              "type": "string"
             }
           }
         ],
@@ -1237,8 +1232,7 @@
                 "lqe",
                 "json"
               ],
-              "type": "string",
-              "example": "json"
+              "type": "string"
             }
           }
         ],
@@ -1353,8 +1347,7 @@
                 "lqe",
                 "json"
               ],
-              "type": "string",
-              "example": "json"
+              "type": "string"
             }
           },
           {
@@ -1463,8 +1456,7 @@
                 "lqe",
                 "json"
               ],
-              "type": "string",
-              "example": "json"
+              "type": "string"
             }
           },
           {
@@ -3335,8 +3327,7 @@
                 "lqe",
                 "json"
               ],
-              "type": "string",
-              "example": "json"
+              "type": "string"
             }
           }
         ],
@@ -3489,8 +3480,7 @@
                 "lqe",
                 "json"
               ],
-              "type": "string",
-              "example": "json"
+              "type": "string"
             }
           }
         ],
@@ -4076,7 +4066,7 @@
       "description": "Current Host / Reverse Proxy (Auto-detected)"
     },
     {
-      "url": "http://localhost:14555",
+      "url": "http://localhost:4000",
       "description": "Local Development Server"
     }
   ],

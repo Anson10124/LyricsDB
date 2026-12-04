@@ -330,6 +330,11 @@ body {
   );
 }
 
+/* The lyrics' bottom fade (as in .lyrics-mask), alone */
+.scroll-fade-mask {
+  mask-image: linear-gradient(to bottom, black 82%, transparent 100%);
+}
+
 /* Lyric lines seek on click; AMLL hashes its class names, so match by suffix */
 .lyrics-interactive [class*="_lyricLine"] {
   cursor: pointer;
