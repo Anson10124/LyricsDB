@@ -38,10 +38,21 @@ FROM node:22-alpine AS runner
 WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=4000
-RUN corepack enable && corepack prepare pnpm@9.0.0 --activate
+# pnpm is fetched once here, into a folder the unprivileged user below can read,
+# so starting the container needs no network access for it
+ENV COREPACK_HOME=/usr/local/share/corepack
+RUN corepack enable && corepack prepare pnpm@9.0.0 --activate \
+  && chmod -R a+rX "$COREPACK_HOME"
 RUN apk add --no-cache libc6-compat
 
-COPY --from=builder /app /app
+# Run as an unprivileged user, like the web image, so a compromised process
+# can't modify the image's files or act as root in the container
+RUN addgroup --system --gid 1001 nodejs \
+  && adduser --system --uid 1001 --ingroup nodejs api
+
+COPY --from=builder --chown=root:root /app /app
+
+USER api
 
 EXPOSE 4000
 

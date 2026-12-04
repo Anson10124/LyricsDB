@@ -62,6 +62,14 @@ This budget is separate too. Over the limit, the response is `429` with a `Retry
 
 This budget is separate as well, and allows re-listening every ~25 seconds while following a song, with room for retries. Over the limit, the response is `429` with a `Retry-After-medium` header. A match normally answers from tracks already in the database; when the song isn't indexed yet, fetching it also counts toward the 6 RPM uncached limit (at most one per match). Recognition itself goes through Shazam and/or NetEase. With `provider: "auto"`, a provider that is cooling down is skipped in favour of the other; the request fails with `503` only when every provider it may use is cooling down. Shazam allows only a few requests a minute per server, so while following a song `auto` asks NetEase first.
 
+#### Site-wide budgets
+
+Lyrics refetches, platform ID searches, audio previews and song recognition also share a budget across **all** clients (30, 60, 60 and 120 requests a minute), because each one asks upstream providers directly. When it runs out, the response is `429` with `"rateLimitType": "shared"`, for everyone, until the minute is up.
+
+#### How clients are counted
+
+Limits are per IPv4 address, and per **/64** for IPv6, since one connection is usually given a whole /64. The live activity stream (`/api/activity/stream`) allows at most 4 open connections per client.
+
 ```mermaid
 flowchart TD
     Req["Inbound Request from Client IP"] --> CheckCache{"Track in Database?"}

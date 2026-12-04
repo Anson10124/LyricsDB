@@ -1,6 +1,8 @@
 // Short audio previews from NetEase Cloud Music, timed against the full song so
 // the lyrics can follow them.
 
+import { safeFetch } from "@repo/music-resolver";
+
 // The endpoint only hands out audio to mainland China addresses, so requests
 // carry one in the forwarding headers
 export const DEFAULT_NETEASE_REAL_IP = "116.25.146.177";
@@ -132,7 +134,8 @@ export async function downloadNeteasePreview(
   options?: { timeout?: number },
 ): Promise<Uint8Array | null> {
   try {
-    const res = await fetch(preview.url, {
+    // The address comes from NetEase's answer, so it goes through the SSRF guard
+    const res = await safeFetch(preview.url, {
       headers: { Range: `bytes=0-${preview.bytes - 1}` },
       signal: AbortSignal.timeout(options?.timeout ?? 10_000),
     });

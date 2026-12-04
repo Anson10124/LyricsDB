@@ -111,6 +111,8 @@ export class TrackLookupService {
     }
 
     this.ipRateLimiter.consume(clientIp, "cached");
+    // Each search scans the table, so a caller can't ask for a huge page
+    const pageSize = Math.min(Math.max(Math.trunc(limit) || 20, 1), 50);
 
     // Escape SQL LIKE wildcards (%, _, \) to prevent pattern injection and excessive table scans
     const escapedQuery = query.trim().replace(/[%_\\]/g, "\\$&");
@@ -125,16 +127,15 @@ export class TrackLookupService {
           ilike(tracks.album, searchTerm),
         ),
       )
-      .limit(limit);
+      .limit(pageSize);
   }
 
-  // Flag a track's metadata and lyrics as confirmed correct by a human
-  async markVerified(id: string, clientIp = "127.0.0.1"): Promise<Track> {
-    this.ipRateLimiter.consume(clientIp, "cached");
-
+  // Flag a track's metadata and lyrics as confirmed correct (admin only), or
+  // take the flag off again so the track can be edited and refreshed
+  async setVerified(id: string, isVerified: boolean): Promise<Track> {
     const result = await this.db
       .update(tracks)
-      .set({ isVerified: true, updatedAt: new Date() })
+      .set({ isVerified, updatedAt: new Date() })
       .where(eq(tracks.id, id))
       .returning();
 

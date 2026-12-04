@@ -90,7 +90,7 @@ export class LyricsController {
     type: ErrorResponseDto,
     description: "Missing required query parameters or invalid format",
   })
-  @Throttle({ default: { limit: 20, ttl: 60000 } })
+  @Throttle({ medium: { limit: 20, ttl: 60_000 } })
   @Sse("lyrics/stream")
   streamLyrics(
     @Query() query: TrackStreamQueryDto,

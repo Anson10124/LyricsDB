@@ -4,15 +4,18 @@ import {
   Get,
   HttpCode,
   MessageEvent,
+  Optional,
   Param,
   ParseUUIDPipe,
   Post,
   Query,
   Res,
   Sse,
+  UseGuards,
 } from "@nestjs/common";
 import {
   ApiBadRequestResponse,
+  ApiBearerAuth,
   ApiBody,
   ApiConflictResponse,
   ApiForbiddenResponse,
@@ -26,6 +29,7 @@ import {
   ApiServiceUnavailableResponse,
   ApiTags,
   ApiTooManyRequestsResponse,
+  ApiUnauthorizedResponse,
 } from "@nestjs/swagger";
 import { Throttle } from "@nestjs/throttler";
 import type { Response } from "express";
@@ -41,6 +45,7 @@ import {
   TrackMetadataDto,
   TrackWithSourceDto,
   TrackNeighborsDto,
+  TrackRevisionDto,
 } from "./dto/track-response.dto";
 import { lyricsEventStream, sendLyricsResponse } from "./lyrics-response";
 import { ErrorResponseDto } from "../common/dto/error-response.dto";
@@ -51,10 +56,12 @@ import {
   TrackQueryDto,
   TrackSearchQueryDto,
   TrackStreamQueryDto,
-  VerifyTrackDto,
 } from "./dto/track-query.dto";
 import { ClientIp } from "../common/decorators/client-ip.decorator";
 import { TurnstileService } from "../turnstile/turnstile.service";
+import { AdminGuard } from "../common/guards/admin.guard";
+import { IpRateLimiterService } from "../common/rate-limiter/ip-rate-limiter.service";
+import { SHARED_BUDGETS } from "../common/rate-limiter/shared-budgets";
 
 const SUPPORTED_FORMATS = SUPPORTED_LYRIC_FORMATS;
 
@@ -68,6 +75,7 @@ export class TracksController {
     private readonly trackEditService: TrackEditService,
     private readonly platformSearchService: PlatformSearchService,
     private readonly lyricsCandidatesService: LyricsCandidatesService,
+    @Optional() private readonly ipRateLimiter?: IpRateLimiterService,
   ) {}
 
   // ==========================================
@@ -129,7 +137,7 @@ export class TracksController {
     },
   })
   @ApiBadRequestResponse({ type: ErrorResponseDto })
-  @Throttle({ default: { limit: 20, ttl: 60000 } })
+  @Throttle({ medium: { limit: 20, ttl: 60_000 } })
   @Sse("tracks/stream")
   streamTracks(
     @Query() query: TrackStreamQueryDto,
@@ -227,7 +235,7 @@ export class TracksController {
   @ApiQuery({
     name: "limit",
     required: false,
-    description: "Maximum number of results to return (default: 20, max: 100)",
+    description: "Maximum number of results to return (default: 20, max: 50)",
     example: 20,
   })
   @ApiOkResponse({
@@ -338,6 +346,7 @@ export class TracksController {
     @Param("id", new ParseUUIDPipe({ version: "4" })) id: string,
     @Res() res: Response,
   ) {
+    this.ipRateLimiter?.consumeShared("preview", SHARED_BUDGETS.preview);
     const clip = await this.tracksService.getPreviewAudio(id);
     if (!clip) {
       res.status(204).setHeader("Cache-Control", "public, max-age=600");
@@ -401,6 +410,7 @@ export class TracksController {
     @Param("id", new ParseUUIDPipe({ version: "4" })) id: string,
     @Query() query: PlatformSearchQueryDto,
   ) {
+    this.ipRateLimiter?.consumeShared("platform-search", SHARED_BUDGETS.platformSearch);
     return this.platformSearchService.search(id, query.platform);
   }
 
@@ -439,46 +449,124 @@ export class TracksController {
   async listLyricsCandidates(
     @Param("id", new ParseUUIDPipe({ version: "4" })) id: string,
   ) {
+    this.ipRateLimiter?.consumeShared(
+      "lyrics-candidates",
+      SHARED_BUDGETS.lyricsCandidates,
+    );
     return this.lyricsCandidatesService.list(id);
   }
 
   @ApiOperation({
-    summary: "Mark a track as verified correct",
+    summary: "Mark a track as verified correct (admin)",
     description:
-      "Flags a track's metadata and lyrics as confirmed by a human (10 RPM/IP). When Cloudflare Turnstile is configured, every call must carry a fresh single-use token.",
+      "Flags a track's metadata and lyrics as confirmed correct, which locks it against edits and refreshes. Needs `Authorization: Bearer <ADMIN_TOKEN>`.",
   })
+  @ApiBearerAuth()
   @ApiParam({
     name: "id",
     description: "Track internal database UUID v4",
     example: "791f8b9b-9593-46ce-9852-b1801d88a5d1",
   })
-  @ApiBody({ type: VerifyTrackDto, required: false })
   @ApiOkResponse({
     type: TrackMetadataDto,
     description: "Updated track with isVerified set to true",
   })
+  @ApiUnauthorizedResponse({
+    type: ErrorResponseDto,
+    description: "Admin token missing or wrong",
+  })
   @ApiForbiddenResponse({
     type: ErrorResponseDto,
-    description: "Turnstile token missing, expired, or invalid",
+    description: "Admin actions are disabled (no ADMIN_TOKEN on the server)",
   })
   @ApiNotFoundResponse({
     type: ErrorResponseDto,
     description: "Track ID not found in database",
   })
-  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @UseGuards(AdminGuard)
+  @Throttle({ medium: { limit: 10, ttl: 60_000 } })
   @Post("tracks/:id/verify")
   @HttpCode(200)
-  async verify(
+  async verify(@Param("id", new ParseUUIDPipe({ version: "4" })) id: string) {
+    const track = await this.tracksService.setVerified(id, true);
+    return this.tracksService.presentTrack(track);
+  }
+
+  @ApiOperation({
+    summary: "Remove a track's verified flag (admin)",
+    description:
+      "Unlocks a verified track so it can be edited and refreshed again. Needs `Authorization: Bearer <ADMIN_TOKEN>`.",
+  })
+  @ApiBearerAuth()
+  @ApiParam({
+    name: "id",
+    description: "Track internal database UUID v4",
+    example: "791f8b9b-9593-46ce-9852-b1801d88a5d1",
+  })
+  @ApiOkResponse({
+    type: TrackMetadataDto,
+    description: "Updated track with isVerified set to false",
+  })
+  @ApiUnauthorizedResponse({ type: ErrorResponseDto })
+  @ApiForbiddenResponse({ type: ErrorResponseDto })
+  @ApiNotFoundResponse({ type: ErrorResponseDto })
+  @UseGuards(AdminGuard)
+  @Throttle({ medium: { limit: 10, ttl: 60_000 } })
+  @Post("tracks/:id/unverify")
+  @HttpCode(200)
+  async unverify(@Param("id", new ParseUUIDPipe({ version: "4" })) id: string) {
+    const track = await this.tracksService.setVerified(id, false);
+    return this.tracksService.presentTrack(track);
+  }
+
+  @ApiOperation({
+    summary: "List a track's edit history (admin)",
+    description:
+      "The saved revisions of a track, newest first (at most 100). Each one holds the state from before that edit. Needs `Authorization: Bearer <ADMIN_TOKEN>`.",
+  })
+  @ApiBearerAuth()
+  @ApiParam({
+    name: "id",
+    description: "Track internal database UUID v4",
+    example: "791f8b9b-9593-46ce-9852-b1801d88a5d1",
+  })
+  @ApiOkResponse({ type: [TrackRevisionDto] })
+  @ApiUnauthorizedResponse({ type: ErrorResponseDto })
+  @ApiForbiddenResponse({ type: ErrorResponseDto })
+  @ApiNotFoundResponse({ type: ErrorResponseDto })
+  @UseGuards(AdminGuard)
+  @Get("tracks/:id/revisions")
+  async listRevisions(
     @Param("id", new ParseUUIDPipe({ version: "4" })) id: string,
-    @Body() dto: VerifyTrackDto,
-    @ClientIp() clientIp: string,
   ) {
-    await this.turnstileService.verify(
-      dto.turnstileToken,
-      "verify-track",
-      clientIp,
-    );
-    const track = await this.tracksService.markVerified(id, clientIp);
+    return this.trackEditService.listRevisions(id);
+  }
+
+  @ApiOperation({
+    summary: "Undo an edit by restoring a revision (admin)",
+    description:
+      "Puts the track's lyrics, platform IDs and verified flag back to how they were before that revision's edit. Works on verified tracks. The replaced state is saved as a new revision. Needs `Authorization: Bearer <ADMIN_TOKEN>`.",
+  })
+  @ApiBearerAuth()
+  @ApiParam({ name: "id", description: "Track internal database UUID v4" })
+  @ApiParam({ name: "revisionId", description: "Revision UUID from the edit history" })
+  @ApiOkResponse({ type: TrackMetadataDto, description: "The restored track" })
+  @ApiUnauthorizedResponse({ type: ErrorResponseDto })
+  @ApiForbiddenResponse({ type: ErrorResponseDto })
+  @ApiNotFoundResponse({ type: ErrorResponseDto })
+  @ApiConflictResponse({
+    type: ErrorResponseDto,
+    description: "A restored ID now belongs to another track (its ID is in `trackId`)",
+  })
+  @UseGuards(AdminGuard)
+  @Throttle({ medium: { limit: 10, ttl: 60_000 } })
+  @Post("tracks/:id/revisions/:revisionId/revert")
+  @HttpCode(200)
+  async revert(
+    @Param("id", new ParseUUIDPipe({ version: "4" })) id: string,
+    @Param("revisionId", new ParseUUIDPipe()) revisionId: string,
+  ) {
+    const track = await this.trackEditService.revertToRevision(id, revisionId);
     return this.tracksService.presentTrack(track);
   }
 
@@ -511,7 +599,7 @@ export class TracksController {
     description:
       "The track is verified, it changed since the editor opened, or a new ID already belongs to another track (its ID is in `trackId`)",
   })
-  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @Throttle({ medium: { limit: 10, ttl: 60_000 } })
   @Post("tracks/:id/edit")
   @HttpCode(200)
   async edit(

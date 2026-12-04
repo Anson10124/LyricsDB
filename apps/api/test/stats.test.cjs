@@ -181,9 +181,9 @@ test("request counts gather per client and user agent and flush as one upsert", 
   };
   const service = new RequestStatsService(db);
   try {
-    service.record({ "user-agent": "UA-1", "sec-fetch-site": "same-origin" });
-    service.record({ "user-agent": "UA-1", "sec-fetch-site": "same-origin" });
-    service.record({ "user-agent": "UA-1", "x-lyricsdb-client": "extension/0.1.0" });
+    service.record({ "user-agent": "curl/8.5.0", "sec-fetch-site": "same-origin" });
+    service.record({ "user-agent": "curl/8.5.0", "sec-fetch-site": "same-origin" });
+    service.record({ "user-agent": "curl/8.5.0", "x-lyricsdb-client": "extension/0.1.0" });
     service.record({});
     assert.deepEqual(service.pendingByClient(), { web: 2, api: 1, extension: 1 });
 
@@ -191,8 +191,8 @@ test("request counts gather per client and user agent and flush as one upsert", 
     assert.deepEqual(
       written.map((r) => [r.client, r.userAgent, r.count]),
       [
-        ["web", "UA-1", 2],
-        ["extension", "UA-1", 1],
+        ["web", "curl", 2],
+        ["extension", "curl", 1],
         ["api", "", 1],
       ],
     );

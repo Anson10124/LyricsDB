@@ -1768,7 +1768,7 @@
             "name": "limit",
             "required": false,
             "in": "query",
-            "description": "Maximum number of results to return (default: 20, max: 100)",
+            "description": "Maximum number of results to return (default: 20, max: 50)",
             "schema": {
               "example": 20,
               "type": "number"
@@ -1815,7 +1815,7 @@
             "name": "limit",
             "required": false,
             "in": "query",
-            "description": "Maximum number of results to return (default: 20, max: 100)",
+            "description": "Maximum number of results to return (default: 20, max: 50)",
             "schema": {
               "example": 20,
               "type": "number"
@@ -2541,7 +2541,7 @@
     },
     "/api/tracks/{id}/verify": {
       "post": {
-        "description": "Flags a track's metadata and lyrics as confirmed by a human (10 RPM/IP). When Cloudflare Turnstile is configured, every call must carry a fresh single-use token.",
+        "description": "Flags a track's metadata and lyrics as confirmed correct, which locks it against edits and refreshes. Needs `Authorization: Bearer <ADMIN_TOKEN>`.",
         "operationId": "TracksController_verify[0]",
         "parameters": [
           {
@@ -2555,16 +2555,6 @@
             }
           }
         ],
-        "requestBody": {
-          "required": false,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/VerifyTrackDto"
-              }
-            }
-          }
-        },
         "responses": {
           "200": {
             "description": "Updated track with isVerified set to true",
@@ -2576,8 +2566,18 @@
               }
             }
           },
+          "401": {
+            "description": "Admin token missing or wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
           "403": {
-            "description": "Turnstile token missing, expired, or invalid",
+            "description": "Admin actions are disabled (no ADMIN_TOKEN on the server)",
             "content": {
               "application/json": {
                 "schema": {
@@ -2597,7 +2597,12 @@
             }
           }
         },
-        "summary": "Mark a track as verified correct",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Mark a track as verified correct (admin)",
         "tags": [
           "Tracks"
         ]
@@ -2605,7 +2610,7 @@
     },
     "/tracks/{id}/verify": {
       "post": {
-        "description": "Flags a track's metadata and lyrics as confirmed by a human (10 RPM/IP). When Cloudflare Turnstile is configured, every call must carry a fresh single-use token.",
+        "description": "Flags a track's metadata and lyrics as confirmed correct, which locks it against edits and refreshes. Needs `Authorization: Bearer <ADMIN_TOKEN>`.",
         "operationId": "TracksController_verify[1]",
         "parameters": [
           {
@@ -2619,16 +2624,6 @@
             }
           }
         ],
-        "requestBody": {
-          "required": false,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/VerifyTrackDto"
-              }
-            }
-          }
-        },
         "responses": {
           "200": {
             "description": "Updated track with isVerified set to true",
@@ -2640,8 +2635,18 @@
               }
             }
           },
+          "401": {
+            "description": "Admin token missing or wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
           "403": {
-            "description": "Turnstile token missing, expired, or invalid",
+            "description": "Admin actions are disabled (no ADMIN_TOKEN on the server)",
             "content": {
               "application/json": {
                 "schema": {
@@ -2661,7 +2666,468 @@
             }
           }
         },
-        "summary": "Mark a track as verified correct",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Mark a track as verified correct (admin)",
+        "tags": [
+          "Tracks"
+        ]
+      }
+    },
+    "/api/tracks/{id}/unverify": {
+      "post": {
+        "description": "Unlocks a verified track so it can be edited and refreshed again. Needs `Authorization: Bearer <ADMIN_TOKEN>`.",
+        "operationId": "TracksController_unverify[0]",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Track internal database UUID v4",
+            "schema": {
+              "example": "791f8b9b-9593-46ce-9852-b1801d88a5d1",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Updated track with isVerified set to false",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackMetadataDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Remove a track's verified flag (admin)",
+        "tags": [
+          "Tracks"
+        ]
+      }
+    },
+    "/tracks/{id}/unverify": {
+      "post": {
+        "description": "Unlocks a verified track so it can be edited and refreshed again. Needs `Authorization: Bearer <ADMIN_TOKEN>`.",
+        "operationId": "TracksController_unverify[1]",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Track internal database UUID v4",
+            "schema": {
+              "example": "791f8b9b-9593-46ce-9852-b1801d88a5d1",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Updated track with isVerified set to false",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackMetadataDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Remove a track's verified flag (admin)",
+        "tags": [
+          "Tracks"
+        ]
+      }
+    },
+    "/api/tracks/{id}/revisions": {
+      "get": {
+        "description": "The saved revisions of a track, newest first (at most 100). Each one holds the state from before that edit. Needs `Authorization: Bearer <ADMIN_TOKEN>`.",
+        "operationId": "TracksController_listRevisions[0]",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Track internal database UUID v4",
+            "schema": {
+              "example": "791f8b9b-9593-46ce-9852-b1801d88a5d1",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TrackRevisionDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List a track's edit history (admin)",
+        "tags": [
+          "Tracks"
+        ]
+      }
+    },
+    "/tracks/{id}/revisions": {
+      "get": {
+        "description": "The saved revisions of a track, newest first (at most 100). Each one holds the state from before that edit. Needs `Authorization: Bearer <ADMIN_TOKEN>`.",
+        "operationId": "TracksController_listRevisions[1]",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Track internal database UUID v4",
+            "schema": {
+              "example": "791f8b9b-9593-46ce-9852-b1801d88a5d1",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TrackRevisionDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List a track's edit history (admin)",
+        "tags": [
+          "Tracks"
+        ]
+      }
+    },
+    "/api/tracks/{id}/revisions/{revisionId}/revert": {
+      "post": {
+        "description": "Puts the track's lyrics, platform IDs and verified flag back to how they were before that revision's edit. Works on verified tracks. The replaced state is saved as a new revision. Needs `Authorization: Bearer <ADMIN_TOKEN>`.",
+        "operationId": "TracksController_revert[0]",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Track internal database UUID v4",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "revisionId",
+            "required": true,
+            "in": "path",
+            "description": "Revision UUID from the edit history",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The restored track",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackMetadataDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A restored ID now belongs to another track (its ID is in `trackId`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Undo an edit by restoring a revision (admin)",
+        "tags": [
+          "Tracks"
+        ]
+      }
+    },
+    "/tracks/{id}/revisions/{revisionId}/revert": {
+      "post": {
+        "description": "Puts the track's lyrics, platform IDs and verified flag back to how they were before that revision's edit. Works on verified tracks. The replaced state is saved as a new revision. Needs `Authorization: Bearer <ADMIN_TOKEN>`.",
+        "operationId": "TracksController_revert[1]",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Track internal database UUID v4",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "revisionId",
+            "required": true,
+            "in": "path",
+            "description": "Revision UUID from the edit history",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The restored track",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackMetadataDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A restored ID now belongs to another track (its ID is in `trackId`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Undo an edit by restoring a revision (admin)",
         "tags": [
           "Tracks"
         ]
@@ -3610,11 +4076,19 @@
       "description": "Current Host / Reverse Proxy (Auto-detected)"
     },
     {
-      "url": "http://localhost:4000",
+      "url": "http://localhost:14555",
       "description": "Local Development Server"
     }
   ],
   "components": {
+    "securitySchemes": {
+      "bearer": {
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "type": "http",
+        "description": "ADMIN_TOKEN, for the admin-only track routes"
+      }
+    },
     "schemas": {
       "ProviderMetricsDto": {
         "type": "object",
@@ -4553,15 +5027,40 @@
           "candidates"
         ]
       },
-      "VerifyTrackDto": {
+      "TrackRevisionDto": {
         "type": "object",
         "properties": {
-          "turnstileToken": {
+          "id": {
             "type": "string",
-            "description": "Single-use Cloudflare Turnstile token (cf-turnstile-response). Required when human verification is enabled.",
-            "example": "0.AbCdEf..."
+            "example": "3c2b1a09-8f7e-4d6c-9b5a-4f3e2d1c0b9a"
+          },
+          "changed": {
+            "example": [
+              "lyrics"
+            ],
+            "description": "What the edit changed: lyrics, ids, and revert for an admin revert",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "editorHash": {
+            "type": "string",
+            "example": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+            "description": "Keyed hash of the editor's IP (\"admin\" for reverts), to spot repeat edits from one person",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "example": "2026-12-04T01:00:00.000Z"
           }
-        }
+        },
+        "required": [
+          "id",
+          "changed",
+          "editorHash",
+          "createdAt"
+        ]
       },
       "EditTrackIdsDto": {
         "type": "object",

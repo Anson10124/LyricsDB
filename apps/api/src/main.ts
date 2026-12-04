@@ -115,6 +115,11 @@ async function bootstrap() {
         `* **Provider Rate-Limiting & Circuit Breakers**: Smart queueing, RPM limits, and automated cooldowns to protect upstream services.`,
     )
     .setVersion("1.0.0")
+    .addBearerAuth({
+      type: "http",
+      scheme: "bearer",
+      description: "ADMIN_TOKEN, for the admin-only track routes",
+    })
     .setContact(
       "LyricsDB Support",
       "https://github.com/Anson10124/LyricsDB",
@@ -156,16 +161,19 @@ async function bootstrap() {
   SwaggerModule.setup("api/docs", app, document);
   SwaggerModule.setup("docs", app, document);
 
-  // Write openapi.json to apps/web/openapi.json in development
-  try {
-    const webDir = path.resolve(__dirname, "../../web");
-    if (fs.existsSync(webDir)) {
-      const outputPath = path.join(webDir, "openapi.json");
-      fs.writeFileSync(outputPath, JSON.stringify(document, null, 2));
-      console.log(`[Swagger] Exported openapi.json to ${outputPath}`);
+  // Write openapi.json to apps/web/openapi.json in development (the production
+  // image runs as a user that can't write to the app's files)
+  if (process.env.NODE_ENV !== "production") {
+    try {
+      const webDir = path.resolve(__dirname, "../../web");
+      if (fs.existsSync(webDir)) {
+        const outputPath = path.join(webDir, "openapi.json");
+        fs.writeFileSync(outputPath, JSON.stringify(document, null, 2));
+        console.log(`[Swagger] Exported openapi.json to ${outputPath}`);
+      }
+    } catch (err) {
+      console.warn("[Swagger] Could not write openapi.json to apps/web:", err);
     }
-  } catch (err) {
-    console.warn("[Swagger] Could not write openapi.json to apps/web:", err);
   }
 
   await app.listen(port);

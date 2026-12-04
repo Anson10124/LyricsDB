@@ -10,17 +10,23 @@ export function isCountedRequest(method: string, path: string): boolean {
   return !IGNORED_PATH.test(path);
 }
 
+// Only answered requests: unknown paths (scanners), rejected input and
+// rate-limited floods would otherwise inflate the counts
+export function isCountedStatus(status: number): boolean {
+  return status < 400;
+}
+
 @Injectable()
 export class RequestStatsMiddleware implements NestMiddleware {
   constructor(private readonly requestStats: RequestStatsService) {}
 
   use(req: Request, res: Response, next: NextFunction) {
     if (isCountedRequest(req.method, req.originalUrl)) {
-      // Counted once answered, so unknown paths (scanners) can be left out.
+      // Counted once answered, so failed requests can be left out.
       // "close" rather than "finish": a stream the client stops early (a song
       // change mid-lookup, leaving the page) never finishes, but always closes.
       res.once("close", () => {
-        if (res.statusCode !== 404) this.requestStats.record(req.headers);
+        if (isCountedStatus(res.statusCode)) this.requestStats.record(req.headers);
       });
     }
     next();

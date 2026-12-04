@@ -5,9 +5,9 @@ import {
   ApiResponse,
   ApiTags,
 } from "@nestjs/swagger";
-import { SkipThrottle } from "@nestjs/throttler";
 import { Observable } from "rxjs";
 import { ActivityService } from "./activity.service";
+import { ClientIp, rateLimitKey } from "../common/decorators/client-ip.decorator";
 
 @ApiTags("Activity")
 @Controller(["api/activity", "activity"])
@@ -69,10 +69,9 @@ export class ActivityController {
       },
     },
   })
-  @SkipThrottle()
   @Sse("stream")
-  streamActivity(): Observable<MessageEvent> {
-    return this.activityService.getActivityStream();
+  streamActivity(@ClientIp() clientIp: string): Observable<MessageEvent> {
+    return this.activityService.openActivityStream(rateLimitKey(clientIp));
   }
 
   @ApiOperation({

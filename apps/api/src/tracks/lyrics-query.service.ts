@@ -1,4 +1,10 @@
-import { Inject, Injectable, NotFoundException } from "@nestjs/common";
+import {
+  HttpException,
+  Inject,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from "@nestjs/common";
 import { DatabaseClient, ilike, Track, tracks } from "@repo/database";
 import {
   buildPlatformUrl,
@@ -30,11 +36,13 @@ import { PlatformIdService } from "./platform-id.service";
 import { TrackLyricsService } from "./track-lyrics.service";
 import { SYNC_TIMEOUT_MESSAGE, TrackSyncService } from "./track-sync.service";
 import { TrackLookupService } from "./track-lookup.service";
+import { publicErrorMessage } from "../common/filters/public-error";
 
 // Looks up lyrics by track, loose metadata or search, as one response or a live stream
 @Injectable()
 export class LyricsQueryService {
   private lyricsEngine = new LyricsEngine();
+  private readonly logger = new Logger(LyricsQueryService.name);
 
   constructor(
     @Inject(DATABASE_CONNECTION) private readonly db: DatabaseClient,
@@ -550,10 +558,13 @@ export class LyricsQueryService {
       if (currentAbortSignal()?.aborted) {
         throw err;
       }
-      const message =
-        err instanceof Error
-          ? err.message
-          : "An error occurred during resolution";
+      if (!(err instanceof HttpException)) {
+        this.logger.warn(
+          `Lyrics resolution failed: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+      // Internal failures (database, upstream) aren't spelled out to the client
+      const message = publicErrorMessage(err);
       emitEvent({
         stage: "error",
         data: { error: message },

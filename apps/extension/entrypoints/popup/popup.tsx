@@ -3,6 +3,7 @@ import {
   DEFAULT_SERVER_URL,
   loadSettings,
   settingsItem,
+  isAllowedServerUrl,
   watchSettings,
   type Settings,
 } from "@/lib/settings";
@@ -53,7 +54,7 @@ export function Popup() {
   const saveServer = () => {
     try {
       const url = new URL(serverDraft.trim() || DEFAULT_SERVER_URL);
-      if (url.protocol !== "https:" && url.protocol !== "http:") throw new Error();
+      if (!isAllowedServerUrl(url)) throw new Error();
       setServerDraft(url.origin);
       save({ serverUrl: url.origin });
     } catch {

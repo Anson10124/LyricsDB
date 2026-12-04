@@ -6,6 +6,7 @@ import {
   OnModuleDestroy,
   Optional,
 } from "@nestjs/common";
+import { rateLimitKey } from "../decorators/client-ip.decorator";
 
 export type RateLimitType = "cached" | "uncached";
 
@@ -28,6 +29,7 @@ export class IpRateLimiterService implements OnModuleDestroy {
   private readonly config: RateLimitConfig;
   private readonly cachedBuckets = new Map<string, number[]>();
   private readonly uncachedBuckets = new Map<string, number[]>();
+  private readonly sharedBuckets = new Map<string, number[]>();
   private readonly cleanupInterval: NodeJS.Timeout;
 
   constructor(
@@ -52,7 +54,7 @@ export class IpRateLimiterService implements OnModuleDestroy {
    * Throws HTTP 429 if the limit is exceeded.
    */
   consume(ip: string, type: RateLimitType): void {
-    const cleanIp = ip.trim() || "127.0.0.1";
+    const cleanIp = rateLimitKey(ip);
     const now = Date.now();
     const windowStart = now - this.config.windowMs;
 
@@ -89,14 +91,49 @@ export class IpRateLimiterService implements OnModuleDestroy {
       );
     }
 
-    // Protect against unbounded memory growth: evict oldest entry if cap is reached
+    // Protect against unbounded memory growth. Expired entries go first, so a
+    // flood of new clients can only push out others once the map is truly full.
     if (!buckets.has(cleanIp) && buckets.size >= MAX_BUCKET_ENTRIES) {
-      const oldestKey = buckets.keys().next().value;
-      if (oldestKey) buckets.delete(oldestKey);
+      this.pruneStaleEntries();
+      if (buckets.size >= MAX_BUCKET_ENTRIES) {
+        const oldestKey = buckets.keys().next().value;
+        if (oldestKey) buckets.delete(oldestKey);
+      }
     }
 
     timestamps.push(now);
     buckets.set(cleanIp, timestamps);
+  }
+
+  /**
+   * Counts one call against a budget shared by every client, for routes that
+   * fan out to upstream providers. Spreading requests over many IPs can't get
+   * past it, so the providers (and the accounts the server uses with them)
+   * see a bounded load. Throws HTTP 429 when the budget is spent.
+   */
+  consumeShared(name: string, limit: number, windowMs = this.config.windowMs): void {
+    const now = Date.now();
+    const timestamps = (this.sharedBuckets.get(name) || []).filter(
+      (ts) => ts > now - windowMs,
+    );
+    if (timestamps.length >= limit) {
+      const retryAfterSec = Math.max(
+        1,
+        Math.ceil(((timestamps[0] ?? now) + windowMs - now) / 1000),
+      );
+      throw new HttpException(
+        {
+          statusCode: HttpStatus.TOO_MANY_REQUESTS,
+          message: `This feature is busy right now. Please try again in ${retryAfterSec}s.`,
+          error: "Too Many Requests",
+          retryAfter: retryAfterSec,
+          rateLimitType: "shared",
+        },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+    timestamps.push(now);
+    this.sharedBuckets.set(name, timestamps);
   }
 
   /**
@@ -119,7 +156,7 @@ export class IpRateLimiterService implements OnModuleDestroy {
     cached: { used: number; limit: number; remaining: number };
     uncached: { used: number; limit: number; remaining: number };
   } {
-    const cleanIp = ip.trim() || "127.0.0.1";
+    const cleanIp = rateLimitKey(ip);
     const now = Date.now();
     const windowStart = now - this.config.windowMs;
 
@@ -172,11 +209,12 @@ export class IpRateLimiterService implements OnModuleDestroy {
 
   reset(ip?: string): void {
     if (ip) {
-      this.cachedBuckets.delete(ip);
-      this.uncachedBuckets.delete(ip);
+      this.cachedBuckets.delete(rateLimitKey(ip));
+      this.uncachedBuckets.delete(rateLimitKey(ip));
     } else {
       this.cachedBuckets.clear();
       this.uncachedBuckets.clear();
+      this.sharedBuckets.clear();
     }
   }
 }
