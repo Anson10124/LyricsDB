@@ -37,13 +37,12 @@
     "@repo/music-resolver": "workspace:*",
     "@repo/types": "workspace:*",
     "@xmldom/xmldom": "^0.9.12",
-    "pako": "^2.1.0"
+    "pako": "^3.0.3"
   },
   "devDependencies": {
     "@repo/eslint-config": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "@types/node": "^22.20.7",
-    "@types/pako": "^2.0.3",
     "tsx": "^4.23.15",
     "typescript": "5.9.3"
   }
