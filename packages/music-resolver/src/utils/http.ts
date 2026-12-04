@@ -1,6 +1,6 @@
 import { currentAbortSignal } from "./abort-context.js";
 import { globalProviderLimiter } from "./provider-limiter.js";
-import { assertSafeUrl } from "./ssrf-guard.js";
+import { assertSafeResolvedUrl, assertSafeUrl } from "./ssrf-guard.js";
 
 
 export interface HttpOptions {
@@ -27,12 +27,55 @@ export class HttpError extends Error {
 }
 
 const DEFAULT_TIMEOUT = 10000;
+const MAX_REDIRECTS = 5;
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+
+/**
+ * fetch() that follows redirects itself, so every hop (not only the first URL)
+ * is checked against the SSRF guard, including where its host name resolves.
+ */
+export async function safeFetch(
+  url: string,
+  init: RequestInit = {},
+  maxRedirects = MAX_REDIRECTS,
+): Promise<Response> {
+  let currentUrl = url;
+  let currentInit: RequestInit = { ...init, redirect: "manual" };
+  for (let hop = 0; ; hop++) {
+    await assertSafeResolvedUrl(currentUrl, undefined, init.signal ?? undefined);
+    // The lookup took a moment: don't start a request the caller already gave up on
+    init.signal?.throwIfAborted();
+    const response = await fetch(currentUrl, currentInit);
+    const location = response.headers.get("location");
+    if (!REDIRECT_STATUSES.has(response.status) || !location) return response;
+    if (hop >= maxRedirects) {
+      throw new HttpError(
+        `Too many redirects from ${url}`,
+        response.status,
+        response.statusText,
+        url,
+      );
+    }
+    // Discard the redirect's own body so the connection can be reused
+    await response.body?.cancel().catch(() => {});
+    currentUrl = new URL(location, currentUrl).toString();
+    const method = (currentInit.method ?? "GET").toUpperCase();
+    if (
+      response.status === 303 ||
+      ((response.status === 301 || response.status === 302) && method === "POST")
+    ) {
+      currentInit = { ...currentInit, method: "GET", body: undefined };
+    }
+  }
+}
 const DEFAULT_USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36";
 
 // Only transient failures are worth retrying: network errors, timeouts, 408 and 5xx.
 // A 4xx answer (404 for a missing track, 401, 429, ...) will not change on retry.
 function isRetryableError(error: unknown): boolean {
+  // A blocked address stays blocked
+  if (error instanceof Error && error.name === "SsrfError") return false;
   if (error instanceof HttpError) {
     return error.status === 408 || error.status >= 500;
   }
@@ -90,9 +133,9 @@ export class HttpClient {
 
   static async resolveRedirect(url: string, maxRedirects = 5): Promise<string> {
     try {
-      assertSafeUrl(url);
       let currentUrl = url;
       for (let i = 0; i < maxRedirects; i++) {
+        await assertSafeResolvedUrl(currentUrl);
         const response = await fetch(currentUrl, {
           method: "HEAD",
           redirect: "manual",
@@ -177,7 +220,7 @@ export class HttpClient {
           }
         }
 
-        const response = await fetch(url, {
+        const response = await safeFetch(url, {
           method,
           headers,
           body: method !== "GET" ? body : undefined,

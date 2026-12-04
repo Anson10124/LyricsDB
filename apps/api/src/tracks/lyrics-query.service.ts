@@ -1,5 +1,17 @@
-import { Inject, Injectable, NotFoundException } from "@nestjs/common";
-import { DatabaseClient, ilike, Track, tracks } from "@repo/database";
+import {
+  HttpException,
+  Inject,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from "@nestjs/common";
+import {
+  DatabaseClient,
+  ilike,
+  Track,
+  trackColumnsWithoutLyrics,
+  tracks,
+} from "@repo/database";
 import {
   buildPlatformUrl,
   DeezerAdapter,
@@ -30,11 +42,13 @@ import { PlatformIdService } from "./platform-id.service";
 import { TrackLyricsService } from "./track-lyrics.service";
 import { SYNC_TIMEOUT_MESSAGE, TrackSyncService } from "./track-sync.service";
 import { TrackLookupService } from "./track-lookup.service";
+import { publicErrorMessage } from "../common/filters/public-error";
 
 // Looks up lyrics by track, loose metadata or search, as one response or a live stream
 @Injectable()
 export class LyricsQueryService {
   private lyricsEngine = new LyricsEngine();
+  private readonly logger = new Logger(LyricsQueryService.name);
 
   constructor(
     @Inject(DATABASE_CONNECTION) private readonly db: DatabaseClient,
@@ -156,8 +170,10 @@ export class LyricsQueryService {
     this.ipRateLimiter.consume(clientIp, "cached");
     const titleKey = normalizeSongTitle(query.title).cleanTitle || query.title;
     const escaped = titleKey.trim().replace(/[%_\\]/g, "\\$&");
+    // Up to 50 candidates are compared by their details only; formatTrackLyrics
+    // loads the lyrics of the one picked (served by idx_tracks_title_trgm)
     const rows = await this.db
-      .select()
+      .select(trackColumnsWithoutLyrics)
       .from(tracks)
       .where(ilike(tracks.title, `%${escaped}%`))
       .limit(50);
@@ -287,16 +303,18 @@ export class LyricsQueryService {
       }
     }
 
-    // Step 2: Check Database Cache (unless forceRefresh)
-    let cachedTrack: Track | null = null;
-    if (!forceRefresh && targetPlatform && targetId) {
-      cachedTrack = await this.platformIds.findByPlatformId(targetPlatform, targetId);
-    }
+    // Step 2: Check Database Cache (one lookup serves both the cache and the
+    // refresh lock check below)
+    const storedTrack =
+      targetPlatform && targetId
+        ? await this.platformIds.findByPlatformId(targetPlatform, targetId)
+        : null;
+    let cachedTrack: Track | null = forceRefresh ? null : storedTrack;
 
     // Verified and community-edited tracks are locked; reject before spending any upstream budget
     if (forceRefresh && targetPlatform && targetId) {
       this.ipRateLimiter.consume(clientIp, "cached");
-      const lockedTrack = await this.platformIds.findByPlatformId(targetPlatform, targetId);
+      const lockedTrack = storedTrack;
       const lockError = refreshLockError(lockedTrack);
       if (lockedTrack && lockError) {
         emitEvent({
@@ -550,10 +568,13 @@ export class LyricsQueryService {
       if (currentAbortSignal()?.aborted) {
         throw err;
       }
-      const message =
-        err instanceof Error
-          ? err.message
-          : "An error occurred during resolution";
+      if (!(err instanceof HttpException)) {
+        this.logger.warn(
+          `Lyrics resolution failed: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+      // Internal failures (database, upstream) aren't spelled out to the client
+      const message = publicErrorMessage(err);
       emitEvent({
         stage: "error",
         data: { error: message },

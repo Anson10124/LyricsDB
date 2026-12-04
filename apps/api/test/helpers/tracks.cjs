@@ -35,7 +35,7 @@ function createTracks(
   // Stub `lookup` to fake Spotify (the Canvas itself is read from the track's
   // artwork). Unstubbed, lookup does nothing without SPOTIFY_SP_DC.
   const canvas = guarded(new CanvasService(db));
-  const trackLyrics = new TrackLyricsService(storageService);
+  const trackLyrics = new TrackLyricsService(storageService, db);
   const sync = guarded(
     new TrackSyncService(
       db,

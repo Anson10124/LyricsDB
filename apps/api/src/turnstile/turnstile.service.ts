@@ -27,9 +27,19 @@ export class TurnstileService {
   private readonly secretKey = process.env.TURNSTILE_SECRET_KEY?.trim() || "";
   private readonly expectedHostnames = this.resolveExpectedHostnames();
 
+  // In production a missing secret refuses protected actions rather than
+  // letting them through, unless checks are switched off on purpose
+  private readonly failClosed =
+    process.env.NODE_ENV === "production" &&
+    process.env.TURNSTILE_DISABLED?.trim().toLowerCase() !== "true";
+
   constructor() {
     if (!this.secretKey) {
-      if (this.siteKey) {
+      if (this.failClosed) {
+        this.logger.error(
+          "TURNSTILE_SECRET_KEY is not set in production; edits are refused. Set it, or set TURNSTILE_DISABLED=true to run without human verification.",
+        );
+      } else if (this.siteKey) {
         this.logger.warn(
           "TURNSTILE_SITE_KEY is set without TURNSTILE_SECRET_KEY; Turnstile checks are disabled.",
         );
@@ -48,7 +58,7 @@ export class TurnstileService {
     }
   }
 
-  // Checks are only enforced when a secret key is configured
+  // Tokens are only checked when a secret key is configured (see failClosed)
   isEnabled(): boolean {
     return Boolean(this.secretKey);
   }
@@ -63,7 +73,14 @@ export class TurnstileService {
     expectedAction: string,
     remoteIp?: string,
   ): Promise<void> {
-    if (!this.isEnabled()) return;
+    if (!this.isEnabled()) {
+      if (this.failClosed) {
+        throw new ForbiddenException(
+          "Human verification isn't configured on this server.",
+        );
+      }
+      return;
+    }
 
     if (
       typeof token !== "string" ||

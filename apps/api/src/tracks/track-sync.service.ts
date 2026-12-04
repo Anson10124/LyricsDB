@@ -32,6 +32,10 @@ import type {
 
 import { ActivityService } from "../activity/activity.service";
 import { DATABASE_CONNECTION } from "../database/database.constants";
+import {
+  errorMessages,
+  isUniqueViolation as isPostgresUniqueViolation,
+} from "../database/database-errors";
 import { ResolverService } from "../resolver/resolver.service";
 import { StorageService } from "../storage/storage.service";
 import { IpRateLimiterService } from "../common/rate-limiter/ip-rate-limiter.service";
@@ -46,14 +50,12 @@ import { PlatformIdService, toPlatformIdRef } from "./platform-id.service";
 import { TrackLyricsService } from "./track-lyrics.service";
 import { CanvasService } from "./canvas.service";
 
-// Postgres unique_violation, or a driver message saying the same
+// Postgres unique_violation, or a driver message saying the same. drizzle
+// wraps driver errors, so both checks look through the error's cause chain.
 function isUniqueViolation(err: unknown): boolean {
-  if (err && typeof err === "object" && (err as { code?: string }).code === "23505") {
-    return true;
-  }
-  return (
-    err instanceof Error &&
-    /unique|duplicate key|violates unique constraint/.test(err.message)
+  if (isPostgresUniqueViolation(err)) return true;
+  return errorMessages(err).some((message) =>
+    /unique|duplicate key|violates unique constraint/.test(message),
   );
 }
 

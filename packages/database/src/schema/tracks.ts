@@ -4,6 +4,7 @@ import type {
   PlatformIdKind,
   SyncedLyricsPayload,
 } from "@repo/types";
+import { sql } from "drizzle-orm";
 import {
   boolean,
   index,
@@ -85,6 +86,21 @@ export const tracks = pgTable(
 
     // Search index on title
     index("idx_tracks_title").on(table.title),
+
+    // Trigram indexes for the substring searches (ILIKE '%q%') on title, album and
+    // artists; a B-tree can't serve a pattern with a leading wildcard. Needs the
+    // pg_trgm extension (created by scripts/prepare-db.mjs before db:push).
+    index("idx_tracks_title_trgm").using("gin", table.title.op("gin_trgm_ops")),
+    index("idx_tracks_album_trgm").using("gin", table.album.op("gin_trgm_ops")),
+    index("idx_tracks_artists_trgm").using(
+      "gin",
+      sql`(${table.artists}::text) gin_trgm_ops`,
+    ),
+
+    // Previous/next track and the newest tracks, in (createdAt, id) order. Not
+    // partial: nearly every track is synced, and a parameterized lyrics_type
+    // filter couldn't be matched against a partial index's predicate anyway.
+    index("idx_tracks_created_at_id").on(table.createdAt, table.id),
   ],
 );
 

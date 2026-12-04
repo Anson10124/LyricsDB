@@ -3,6 +3,21 @@ import { COVER_IMAGE_HOSTS } from './lib/image-hosts.js';
 
 const withMDX = createMDX();
 
+const SECURITY_HEADERS = [
+  { key: 'Content-Security-Policy', value: "frame-ancestors 'self'" },
+  { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
+  { key: 'X-Content-Type-Options', value: 'nosniff' },
+  { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+  // The listen page records the microphone or a shared tab; nothing else is used
+  {
+    key: 'Permissions-Policy',
+    value: 'camera=(), geolocation=(), payment=(), usb=(), microphone=(self), display-capture=(self)',
+  },
+  ...(process.env.NODE_ENV === 'production'
+    ? [{ key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' }]
+    : []),
+];
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   output: 'standalone',
@@ -16,6 +31,13 @@ const nextConfig = {
     // Only the web app's own route; the rest of /api is proxied and gets the
     // header from the API itself (setting it here too would duplicate it)
     return [
+      // Every page except the embeddable player and the proxied API (which
+      // sets its own): no framing by other sites, so the editor's buttons
+      // can't be clickjacked, plus the usual hardening headers
+      {
+        source: '/:path((?!embed(?:/|$)|api(?:/|$)).*)',
+        headers: SECURITY_HEADERS,
+      },
       {
         source: '/api/search',
         headers: [{ key: 'Access-Control-Allow-Origin', value: '*' }],

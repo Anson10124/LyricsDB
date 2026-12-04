@@ -179,7 +179,7 @@ Once it's running:
 1. **Search.** Type a song or artist, or paste a Spotify, Apple Music or Deezer link. Use <kbd>↑</kbd> <kbd>↓</kbd> and <kbd>Enter</kbd> to pick a result.
 2. **Listen along.** The **Interactive** tab plays the lyrics in sync. Use the buttons to restart, show or hide the translation and romanization, or open the **fullscreen** player.
 3. **Export.** Switch to any format tab (TTML, LRC, YRC, QRC, ASS, JSON…) to view the file, then **Copy** or **Download** it.
-4. **Help keep it accurate.** If the song and lyrics are right, click **Mark as Correct**. Verified tracks are locked against automatic refreshes. If something looks wrong, click **Edit**. **Refetch** in its Lyrics tab asks every source for the lyrics again and lists what they have, ranked by score; every result has a small preview, all following one silent clock, so you can compare their timing side by side and load one into the editor. It only fetches lyrics and never changes platform IDs. You can also fix things yourself: change line times or the whole offset, fix text, drag a translation or romaji onto the right line, mark duet parts, delete lines, or correct the platform IDs if the wrong song was matched. Edits go live immediately (after a Cloudflare Turnstile check). Verified tracks can't be edited. Lyrics someone edited can't be replaced by a refresh, and an ID someone removed is never matched to that track again.
+4. **Help keep it accurate.** Tracks an admin has verified are locked against edits and automatic refreshes. If something looks wrong, click **Edit**. **Refetch** in its Lyrics tab asks every source for the lyrics again and lists what they have, ranked by score; every result has a small preview, all following one silent clock, so you can compare their timing side by side and load one into the editor. It only fetches lyrics and never changes platform IDs. You can also fix things yourself: change line times or the whole offset, fix text, drag a translation or romaji onto the right line, mark duet parts, delete lines, or correct the platform IDs if the wrong song was matched. Edits go live immediately (after a Cloudflare Turnstile check). Verified tracks can't be edited. Lyrics someone edited can't be replaced by a refresh, and an ID someone removed is never matched to that track again.
 
 The **Stats** page (top right) shows how many tracks are cached, how they're synced, and which sources they came from.
 
@@ -389,7 +389,10 @@ Every setting is **optional**. LyricsDB runs locally without editing `.env`. See
 | `STORAGE_*`                                        | S3-compatible storage for lyrics files (Supabase Storage, R2, AWS S3, MinIO) |
 | `PORT`                                             | API port (default `4000`)                                                     |
 | `PUBLIC_URL`                                       | Your public domain, used in the API docs                                      |
-| `TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY`      | Cloudflare Turnstile human check for **Mark as Correct** (off when empty)     |
+| `TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY`      | Cloudflare Turnstile human check for community edits (required in production unless `TURNSTILE_DISABLED=true`) |
+| `ADMIN_TOKEN`                                      | Bearer token for the admin routes: verify, unverify, edit history, revert (off when empty) |
+| `IP_HASH_SECRET`                                   | Key for the hash of an editor's IP kept with each edit                        |
+| `TRUST_PROXY` / `CLIENT_IP_HEADER`                 | How the API finds a visitor's IP for rate limiting ([see `.env.example`](.env.example)) |
 | `API_INTERNAL_URL` / `NEXT_PUBLIC_API_URL`         | Where the website sends API requests (auto-detected by default)               |
 | `APPLE_MUSIC_USER_TOKEN`                           | Enables the optional Apple Music source ([see above](#where-the-lyrics-come-from)) |
 | `LYRICIFY_*`                                       | Enables the optional Lyricify source ([see above](#where-the-lyrics-come-from)) |
@@ -432,15 +435,19 @@ lyricsdb/
 
 ### Undoing a bad edit
 
-Before an edit is saved, the track's previous lyrics, Verified flag and platform IDs are stored in the `track_revisions` table. To roll a track back, run this from `apps/api` (after `pnpm build`):
+Before an edit is saved, the track's previous lyrics, Verified flag and platform IDs are stored in the `track_revisions` table. With `ADMIN_TOKEN` set, roll a track back through the API:
 
 ```bash
 # List a track's edits, newest first
-node --env-file=../../.env scripts/revert-track-edit.mts <trackId>
+curl -H "Authorization: Bearer $ADMIN_TOKEN" https://your-api/api/tracks/<trackId>/revisions
 
-# Preview, then apply, a rollback to just before one of them
-node --env-file=../../.env scripts/revert-track-edit.mts <trackId> <revisionId>
-node --env-file=../../.env scripts/revert-track-edit.mts <trackId> <revisionId> --apply
+# Restore the track to how it was just before one of them (works on verified tracks)
+curl -X POST -H "Authorization: Bearer $ADMIN_TOKEN" \
+  https://your-api/api/tracks/<trackId>/revisions/<revisionId>/revert
+
+# Verify a track, or take the flag off again
+curl -X POST -H "Authorization: Bearer $ADMIN_TOKEN" https://your-api/api/tracks/<trackId>/verify
+curl -X POST -H "Authorization: Bearer $ADMIN_TOKEN" https://your-api/api/tracks/<trackId>/unverify
 ```
 
 The rollback is saved as a revision too, so it can be undone the same way.

@@ -1,4 +1,4 @@
-import pako from "pako";
+import { inflate } from "pako";
 
 // S-Boxes for QQ Music DES
 const SBOX1 = new Uint8Array([
@@ -419,7 +419,7 @@ export function decodeQrcBuffer(encryptedBytes: Uint8Array): string {
     const step2 = qrcDesProcess(step1, KEY2, true); // des
     const step3 = qrcDesProcess(step2, KEY3, false); // Ddes
 
-    const decompressed = pako.inflate(step3);
+    const decompressed = inflate(step3);
     return new TextDecoder("utf-8", { fatal: false }).decode(decompressed);
   } catch {
     return "";

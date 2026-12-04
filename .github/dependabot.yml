@@ -1,0 +1,11 @@
+# Keeps the GitHub Actions used by the workflows up to date (security fixes
+# included). npm packages are updated by hand with pnpm.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]

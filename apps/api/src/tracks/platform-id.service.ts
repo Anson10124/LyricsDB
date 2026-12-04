@@ -13,6 +13,7 @@ import {
   isPlatformIdKey,
   or,
   PLATFORM_ID_COLUMNS,
+  sql,
   Track,
   trackPlatformIds,
   trackRejectedPlatformIds,
@@ -93,10 +94,19 @@ export class PlatformIdService implements OnApplicationBootstrap {
         ),
       );
 
+    // `id = ANY(ARRAY(subquery))` rather than `id IN (subquery)`: Postgres can't
+    // use an index for an IN subquery inside an OR, so that form scanned the
+    // whole table. ARRAY() runs the subquery once up front, which lets both
+    // sides of the OR use their indexes.
     const result = await this.db
       .select()
       .from(tracks)
-      .where(or(eq(PLATFORM_ID_COLUMNS[norm], id), inArray(tracks.id, aliasOwner)))
+      .where(
+        or(
+          eq(PLATFORM_ID_COLUMNS[norm], id),
+          sql`${tracks.id} = any(array(${aliasOwner}))`,
+        ),
+      )
       .limit(1);
     return result[0] ?? null;
   }
@@ -169,8 +179,18 @@ export class PlatformIdService implements OnApplicationBootstrap {
             ),
           ),
         ),
+      // Only the ID columns: the rest of the row (lyrics above all) isn't needed
       this.db
-        .select()
+        .select({
+          id: tracks.id,
+          isrc: tracks.isrc,
+          spotifyId: tracks.spotifyId,
+          appleMusicId: tracks.appleMusicId,
+          deezerId: tracks.deezerId,
+          neteaseId: tracks.neteaseId,
+          qqMusicId: tracks.qqMusicId,
+          youtubeId: tracks.youtubeId,
+        })
         .from(tracks)
         .where(
           or(

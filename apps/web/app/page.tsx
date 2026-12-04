@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import type {
@@ -10,7 +11,6 @@ import type {
 } from "@repo/types";
 import { InputBar } from "@/components/input-bar";
 import { TaskProgressState, TaskRows } from "@/components/task-rows";
-import { TrackView } from "@/components/track/track-view";
 import { SiteHeader } from "@/components/site-header";
 import { LibraryShowcase } from "@/components/home/library-showcase";
 import { fade, rise, spring, stagger } from "@/lib/motion";
@@ -18,6 +18,12 @@ import { LiveActivityToaster } from "@/components/live-activity-toaster";
 import type { DeezerTrack } from "@/lib/deezer";
 
 import { getLyricsStreamUrl } from "@/lib/api-client";
+
+// The player only shows once a song is looked up, so its code (AMLL, the
+// player controls) is fetched then rather than with the search page
+const loadTrackView = () =>
+  import("@/components/track/track-view").then((mod) => mod.TrackView);
+const TrackView = dynamic(loadTrackView, { ssr: false });
 import {
   applyStreamEvent,
   completeProgress,
@@ -68,6 +74,8 @@ export default function Home() {
     id?: string;
     initialMeta?: TaskProgressState["metaData"];
   }) => {
+    // Start fetching the player while the lookup runs
+    void loadTrackView();
     if (eventSourceRef.current) {
       eventSourceRef.current.close();
     }

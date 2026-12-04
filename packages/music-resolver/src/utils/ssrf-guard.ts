@@ -1,3 +1,4 @@
+import { lookup as dnsLookup } from "node:dns/promises";
 import { isIP } from "node:net";
 
 export class SsrfError extends Error {
@@ -160,5 +161,73 @@ export function assertSafeUrl(urlString: string): void {
     throw new SsrfError(
       `Outbound request blocked: URL "${urlString}" is invalid or targets a restricted host/network.`,
     );
+  }
+}
+
+// Whether a resolved address is private, loopback, link-local or reserved
+export function isPrivateAddress(ip: string): boolean {
+  const version = isIP(ip);
+  if (version === 4) return isPrivateIPv4(ip);
+  if (version === 6) return isPrivateIPv6(ip);
+  return true;
+}
+
+type Lookup = (
+  hostname: string,
+  options: { all: true; verbatim: true },
+) => Promise<Array<{ address: string; family: number }>>;
+
+// Longest a lookup may hold up a request; past it the request goes ahead and
+// does its own lookup
+const LOOKUP_TIMEOUT_MS = 2_000;
+// Verdicts are reused for a minute, so busy hosts aren't looked up per request
+const VERDICT_TTL_MS = 60_000;
+const MAX_CACHED_VERDICTS = 500;
+const safeHosts = new Map<string, number>();
+
+/**
+ * assertSafeUrl, plus a DNS lookup of the host: a public-looking name that
+ * points at a private address (127.0.0.1.nip.io, an internal record) is
+ * refused too. A name that doesn't resolve in time is left for the request
+ * itself to fail on.
+ */
+export async function assertSafeResolvedUrl(
+  urlString: string,
+  lookup: Lookup = dnsLookup as Lookup,
+  signal?: AbortSignal,
+): Promise<void> {
+  assertSafeUrl(urlString);
+  const hostname = new URL(urlString.trim()).hostname.replace(/^\[|\]$/g, "");
+  if (isIP(hostname)) return;
+
+  const custom = lookup !== (dnsLookup as Lookup);
+  const checkedAt = safeHosts.get(hostname);
+  if (!custom && checkedAt && Date.now() - checkedAt < VERDICT_TTL_MS) return;
+
+  let addresses: Array<{ address: string }>;
+  try {
+    addresses = await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("lookup timed out")), LOOKUP_TIMEOUT_MS);
+      const onAbort = () => reject(signal?.reason);
+      signal?.addEventListener("abort", onAbort, { once: true });
+      lookup(hostname, { all: true, verbatim: true })
+        .then(resolve, reject)
+        .finally(() => {
+          clearTimeout(timer);
+          signal?.removeEventListener("abort", onAbort);
+        });
+    });
+  } catch {
+    return;
+  }
+  if (addresses.some(({ address }) => isPrivateAddress(address))) {
+    safeHosts.delete(hostname);
+    throw new SsrfError(
+      `Outbound request blocked: "${hostname}" resolves to a restricted network address.`,
+    );
+  }
+  if (!custom) {
+    if (safeHosts.size >= MAX_CACHED_VERDICTS) safeHosts.clear();
+    safeHosts.set(hostname, Date.now());
   }
 }

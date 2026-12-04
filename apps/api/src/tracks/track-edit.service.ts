@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHmac } from "node:crypto";
 import {
   BadRequestException,
   ConflictException,
@@ -10,6 +10,7 @@ import {
 import {
   and,
   DatabaseClient,
+  desc,
   eq,
   ne,
   PLATFORM_ID_COLUMNS,
@@ -33,6 +34,7 @@ import { YOUTUBE_ID_REGEX, type YouTubeVideo } from "@repo/music-resolver";
 import type { SyncedLyricsPayload } from "@repo/types";
 
 import { DATABASE_CONNECTION } from "../database/database.constants";
+import { isUniqueViolation } from "../database/database-errors";
 import { IpRateLimiterService } from "../common/rate-limiter/ip-rate-limiter.service";
 import { ResolverService } from "../resolver/resolver.service";
 import { StorageService } from "../storage/storage.service";
@@ -75,12 +77,21 @@ interface IdChange {
   to: string | null;
 }
 
-function isUniqueViolation(err: unknown): boolean {
-  return Boolean(
-    err &&
-      typeof err === "object" &&
-      (err as { code?: string }).code === "23505",
-  );
+// HMAC of the editor's IP for track_revisions.editor_hash
+export function hashEditorIp(
+  ip: string,
+  secret = process.env.IP_HASH_SECRET?.trim() ||
+    process.env.TURNSTILE_SECRET_KEY?.trim() ||
+    "",
+): string {
+  return createHmac("sha256", secret).update(ip).digest("hex");
+}
+
+export interface TrackRevisionSummary {
+  id: string;
+  changed: string[];
+  editorHash: string | null;
+  createdAt: Date;
 }
 
 @Injectable()
@@ -183,47 +194,7 @@ export class TrackEditService {
           .where(eq(tracks.id, track.id))
           .returning();
 
-        for (const change of idChanges) {
-          if (change.from) {
-            // The old ID was a wrong match: stop it resolving here, and keep it out
-            await tx
-              .delete(trackPlatformIds)
-              .where(
-                and(
-                  eq(trackPlatformIds.platform, change.platform),
-                  eq(trackPlatformIds.platformId, change.from),
-                  eq(trackPlatformIds.trackId, track.id),
-                ),
-              );
-            await tx
-              .insert(trackRejectedPlatformIds)
-              .values({
-                trackId: track.id,
-                platform: change.platform,
-                platformId: change.from,
-              })
-              .onConflictDoNothing();
-          }
-          if (change.to) {
-            await tx
-              .delete(trackRejectedPlatformIds)
-              .where(
-                and(
-                  eq(trackRejectedPlatformIds.trackId, track.id),
-                  eq(trackRejectedPlatformIds.platform, change.platform),
-                  eq(trackRejectedPlatformIds.platformId, change.to),
-                ),
-              );
-            await tx
-              .insert(trackPlatformIds)
-              .values({
-                trackId: track.id,
-                platform: change.platform,
-                platformId: change.to,
-              })
-              .onConflictDoNothing();
-          }
-        }
+        await this.applyIdChanges(tx, track.id, idChanges);
 
         if (!saved) throw new NotFoundException(`Track with id ${id} not found.`);
         return saved;
@@ -236,6 +207,183 @@ export class TrackEditService {
         );
       }
       throw err;
+    }
+  }
+
+  // A track's saved revisions, newest first (admin only)
+  async listRevisions(trackId: string): Promise<TrackRevisionSummary[]> {
+    const [track] = await this.db
+      .select({ id: tracks.id })
+      .from(tracks)
+      .where(eq(tracks.id, trackId))
+      .limit(1);
+    if (!track) throw new NotFoundException(`Track with id ${trackId} not found.`);
+
+    return this.db
+      .select({
+        id: trackRevisions.id,
+        changed: trackRevisions.changed,
+        editorHash: trackRevisions.editorHash,
+        createdAt: trackRevisions.createdAt,
+      })
+      .from(trackRevisions)
+      .where(eq(trackRevisions.trackId, trackId))
+      .orderBy(desc(trackRevisions.createdAt))
+      .limit(100);
+  }
+
+  /**
+   * Puts a track back the way it was before a revision's edit (admin only):
+   * its lyrics, their flags, its platform IDs and its verified flag. Works on
+   * verified tracks too. The state being replaced is saved as a new revision,
+   * so a revert can itself be reverted.
+   */
+  async revertToRevision(trackId: string, revisionId: string): Promise<Track> {
+    const [track] = await this.db
+      .select()
+      .from(tracks)
+      .where(eq(tracks.id, trackId))
+      .limit(1);
+    if (!track) throw new NotFoundException(`Track with id ${trackId} not found.`);
+
+    const [revision] = await this.db
+      .select()
+      .from(trackRevisions)
+      .where(
+        and(eq(trackRevisions.id, revisionId), eq(trackRevisions.trackId, trackId)),
+      )
+      .limit(1);
+    if (!revision) {
+      throw new NotFoundException(
+        `Revision ${revisionId} not found for track ${trackId}.`,
+      );
+    }
+    const previous = revision.previous;
+
+    const currentLyrics = await this.currentLyrics(track);
+    if (!currentLyrics && track.lyricsStoragePath) {
+      throw new ServiceUnavailableException(
+        "Couldn't load this track's current lyrics. Try again shortly.",
+      );
+    }
+
+    // Snapshots from before YouTube was supported have no youtubeId: leave it
+    const idChanges: IdChange[] = [];
+    for (const [platform, field] of Object.entries(PLATFORM_TRACK_FIELDS) as Array<
+      [PlatformIdKey, TrackIdField]
+    >) {
+      if (!(field in previous.ids)) continue;
+      const to = previous.ids[field as keyof TrackRevisionSnapshot["ids"]] ?? null;
+      const from = track[field] ?? null;
+      if (to !== from) idChanges.push({ platform, field, from, to });
+    }
+    await this.assertIdsAreFree(track.id, idChanges);
+
+    const [saved] = await this.db
+      .insert(trackRevisions)
+      .values({
+        trackId: track.id,
+        previous: this.snapshot(track, currentLyrics),
+        changed: ["revert", ...revision.changed.filter((c) => c !== "revert")],
+        editorHash: "admin",
+      })
+      .returning({ id: trackRevisions.id });
+
+    const update: Partial<Track> = {
+      updatedAt: new Date(),
+      lyricsType: previous.lyricsType,
+      lyricsProvider: previous.lyricsProvider,
+      hasTranslation: previous.hasTranslation,
+      hasRomaji: previous.hasRomaji,
+      isVerified: previous.isVerified,
+    };
+    if (previous.lyrics === null || previous.lyrics === undefined) {
+      Object.assign(update, { lyrics: null, lyricsStoragePath: null });
+    } else if (this.storageService.isConfigured()) {
+      const path = await this.storageService.saveLyrics(
+        `${track.id}_revert_${saved?.id ?? Date.now()}`,
+        previous.lyrics,
+      );
+      Object.assign(update, { lyrics: null, lyricsStoragePath: path });
+    } else {
+      Object.assign(update, { lyrics: previous.lyrics, lyricsStoragePath: null });
+    }
+    for (const change of idChanges) {
+      (update as Record<string, string | null>)[change.field] = change.to;
+    }
+    if (idChanges.some((c) => c.platform === "spotify")) {
+      (update as Record<string, unknown>).artwork =
+        sql`nullif(coalesce(${tracks.artwork}, '{}'::jsonb) - 'canvas', '{}'::jsonb)`;
+    }
+
+    try {
+      return await this.db.transaction(async (tx) => {
+        const [row] = await tx
+          .update(tracks)
+          .set(update)
+          .where(eq(tracks.id, track.id))
+          .returning();
+        await this.applyIdChanges(tx, track.id, idChanges);
+        if (!row) throw new NotFoundException(`Track with id ${trackId} not found.`);
+        return row;
+      });
+    } catch (err) {
+      if (isUniqueViolation(err)) {
+        throw new ConflictException(
+          "One of these IDs was just given to another track. Reload and try again.",
+        );
+      }
+      throw err;
+    }
+  }
+
+  // Keeps track_platform_ids in step with changed primary IDs: an old ID was a
+  // wrong match (stop it resolving here and keep it out), a new one resolves here
+  private async applyIdChanges(
+    tx: Pick<DatabaseClient, "insert" | "delete">,
+    trackId: string,
+    changes: IdChange[],
+  ): Promise<void> {
+    for (const change of changes) {
+      if (change.from) {
+        // The old ID was a wrong match: stop it resolving here, and keep it out
+        await tx
+          .delete(trackPlatformIds)
+          .where(
+            and(
+              eq(trackPlatformIds.platform, change.platform),
+              eq(trackPlatformIds.platformId, change.from),
+              eq(trackPlatformIds.trackId, trackId),
+            ),
+          );
+        await tx
+          .insert(trackRejectedPlatformIds)
+          .values({
+            trackId,
+            platform: change.platform,
+            platformId: change.from,
+          })
+          .onConflictDoNothing();
+      }
+      if (change.to) {
+        await tx
+          .delete(trackRejectedPlatformIds)
+          .where(
+            and(
+              eq(trackRejectedPlatformIds.trackId, trackId),
+              eq(trackRejectedPlatformIds.platform, change.platform),
+              eq(trackRejectedPlatformIds.platformId, change.to),
+            ),
+          );
+        await tx
+          .insert(trackPlatformIds)
+          .values({
+            trackId,
+            platform: change.platform,
+            platformId: change.to,
+          })
+          .onConflictDoNothing();
+      }
     }
   }
 
@@ -410,9 +558,10 @@ export class TrackEditService {
     return { ...fields, lyrics: null, lyricsStoragePath: path };
   }
 
-  // Salted so the stored value can't be reversed into an IP with a lookup table
+  // Keyed so the stored value can't be reversed into an IP by trying every
+  // address. IP_HASH_SECRET is its own secret; the Turnstile secret is only a
+  // fallback for servers set up before it existed.
   private hashIp(ip: string): string {
-    const salt = process.env.TURNSTILE_SECRET_KEY ?? "";
-    return createHash("sha256").update(`${salt}:${ip}`).digest("hex");
+    return hashEditorIp(ip);
   }
 }

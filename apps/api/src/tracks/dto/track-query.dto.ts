@@ -118,14 +118,14 @@ export class TrackSearchQueryDto {
 
   @ApiProperty({
     required: false,
-    description: "Maximum number of results to return (default: 20, max: 100)",
+    description: "Maximum number of results to return (default: 20, max: 50)",
     example: 20,
   })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(1, { message: "Search limit must be at least 1." })
-  @Max(100, { message: "Search limit cannot exceed 100." })
+  @Max(50, { message: "Search limit cannot exceed 50." })
   limit?: number = 20;
 }
 
@@ -239,19 +239,6 @@ export class PlatformSearchQueryDto {
   })
   @IsIn(SEARCHABLE_PLATFORMS)
   platform!: SearchablePlatform;
-}
-
-export class VerifyTrackDto {
-  @ApiProperty({
-    required: false,
-    description:
-      "Single-use Cloudflare Turnstile token (cf-turnstile-response). Required when human verification is enabled.",
-    example: "0.AbCdEf...",
-  })
-  @IsOptional()
-  @IsString()
-  @MaxLength(2048)
-  turnstileToken?: string;
 }
 
 export class EditTrackIdsDto {

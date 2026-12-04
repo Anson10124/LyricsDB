@@ -11,24 +11,21 @@ WORKDIR /app
 # Copy package manifests first for layer caching
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json turbo.json ./
 COPY apps/api/package.json ./apps/api/
-COPY apps/web/package.json ./apps/web/
 COPY packages/audio-fingerprint/package.json ./packages/audio-fingerprint/
 COPY packages/database/package.json ./packages/database/
-COPY packages/embed-protocol/package.json ./packages/embed-protocol/
 COPY packages/lyrics/package.json ./packages/lyrics/
 COPY packages/music-resolver/package.json ./packages/music-resolver/
 COPY packages/types/package.json ./packages/types/
 COPY packages/typescript-config/package.json ./packages/typescript-config/
 COPY packages/eslint-config/package.json ./packages/eslint-config/
 
-# Install dependencies using persistent BuildKit cache (ignore scripts until source is copied)
-RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile --ignore-scripts
+# Install only the API and the workspace packages it uses (the web app's Next.js,
+# Fumadocs, etc. stay out of this image). Persistent BuildKit cache; scripts are
+# skipped until the source is copied.
+RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile --ignore-scripts --filter "api..."
 
 # Copy application source code
 COPY . .
-
-# Run postinstall scripts now that source files are present
-RUN pnpm --filter web run postinstall
 
 # Build API and dependencies
 RUN pnpm turbo run build --filter=api...
@@ -38,10 +35,21 @@ FROM node:22-alpine AS runner
 WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=4000
-RUN corepack enable && corepack prepare pnpm@9.0.0 --activate
+# pnpm is fetched once here, into a folder the unprivileged user below can read,
+# so starting the container needs no network access for it
+ENV COREPACK_HOME=/usr/local/share/corepack
+RUN corepack enable && corepack prepare pnpm@9.0.0 --activate \
+  && chmod -R a+rX "$COREPACK_HOME"
 RUN apk add --no-cache libc6-compat
 
-COPY --from=builder /app /app
+# Run as an unprivileged user, like the web image, so a compromised process
+# can't modify the image's files or act as root in the container
+RUN addgroup --system --gid 1001 nodejs \
+  && adduser --system --uid 1001 --ingroup nodejs api
+
+COPY --from=builder --chown=root:root /app /app
+
+USER api
 
 EXPOSE 4000
 

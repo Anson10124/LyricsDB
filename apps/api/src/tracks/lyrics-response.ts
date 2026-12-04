@@ -1,9 +1,12 @@
-import type { MessageEvent } from "@nestjs/common";
+import { HttpException, Logger, type MessageEvent } from "@nestjs/common";
 import type { Response } from "express";
 import { Observable } from "rxjs";
 import type { FormattedLyricsResult, ProgressLogEvent } from "@repo/types";
 import type { TrackStreamQueryDto } from "./dto/track-query.dto";
 import type { LyricsQueryService } from "./lyrics-query.service";
+import { publicErrorMessage } from "../common/filters/public-error";
+
+const logger = new Logger("LyricsStream");
 
 // Runs a lyrics lookup as an SSE stream of its progress events
 export function lyricsEventStream(
@@ -36,8 +39,13 @@ export function lyricsEventStream(
         disconnect.signal,
       )
       .catch((err) => {
-        const message =
-          err instanceof Error ? err.message : "Unknown error during stream";
+        if (!(err instanceof HttpException)) {
+          logger.error(
+            `Lyrics stream failed: ${err instanceof Error ? err.message : String(err)}`,
+            err instanceof Error ? err.stack : undefined,
+          );
+        }
+        const message = publicErrorMessage(err);
         subscriber.next({
           data: {
             stage: "error",

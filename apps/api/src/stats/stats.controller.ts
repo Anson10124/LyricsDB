@@ -1,4 +1,4 @@
-import { Controller, Get } from "@nestjs/common";
+import { Controller, Get, Header } from "@nestjs/common";
 import { ApiOkResponse, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { LibraryStatsResponseDto } from "./dto/stats-response.dto";
 import { StatsService } from "./stats.service";
@@ -17,6 +17,8 @@ export class StatsController {
     type: LibraryStatsResponseDto,
     description: "Aggregate library statistics",
   })
+  // The service already shares one result per minute; this lets a CDN do the same
+  @Header("Cache-Control", "public, max-age=60, s-maxage=60")
   @Get()
   getStats(): Promise<LibraryStatsResponseDto> {
     return this.statsService.getStats();

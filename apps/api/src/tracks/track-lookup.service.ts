@@ -5,11 +5,13 @@ import {
   DatabaseClient,
   desc,
   eq,
+  getTableColumns,
   ilike,
   inArray,
   or,
   sql,
   Track,
+  trackColumnsWithoutLyrics,
   tracks,
 } from "@repo/database";
 import type { SanitizedTrack } from "@repo/types";
@@ -29,12 +31,18 @@ export class TrackLookupService {
     private readonly trackSync: TrackSyncService,
   ) {}
 
-  // Find a track by internal database UUID (fast cache -> 60 RPM per IP)
-  async findById(id: string, clientIp = "127.0.0.1"): Promise<Track> {
+  // Find a track by internal database UUID (fast cache -> 60 RPM per IP).
+  // Without `withLyrics` the lyrics are left out (see trackColumnsWithoutLyrics);
+  // TrackLyricsService.resolveTrackLyrics() still loads them when asked.
+  async findById(
+    id: string,
+    clientIp = "127.0.0.1",
+    { withLyrics = true }: { withLyrics?: boolean } = {},
+  ): Promise<Track> {
     this.ipRateLimiter.consume(clientIp, "cached");
 
     const result = await this.db
-      .select()
+      .select(withLyrics ? getTableColumns(tracks) : trackColumnsWithoutLyrics)
       .from(tracks)
       .where(eq(tracks.id, id))
       .limit(1);
@@ -111,12 +119,16 @@ export class TrackLookupService {
     }
 
     this.ipRateLimiter.consume(clientIp, "cached");
+    // Each search scans the table, so a caller can't ask for a huge page
+    const pageSize = Math.min(Math.max(Math.trunc(limit) || 20, 1), 50);
 
     // Escape SQL LIKE wildcards (%, _, \) to prevent pattern injection and excessive table scans
     const escapedQuery = query.trim().replace(/[%_\\]/g, "\\$&");
     const searchTerm = `%${escapedQuery}%`;
+    // Served by the trigram indexes (idx_tracks_*_trgm). Results never carry
+    // their lyrics, so those aren't fetched.
     return this.db
-      .select()
+      .select(trackColumnsWithoutLyrics)
       .from(tracks)
       .where(
         or(
@@ -125,16 +137,15 @@ export class TrackLookupService {
           ilike(tracks.album, searchTerm),
         ),
       )
-      .limit(limit);
+      .limit(pageSize);
   }
 
-  // Flag a track's metadata and lyrics as confirmed correct by a human
-  async markVerified(id: string, clientIp = "127.0.0.1"): Promise<Track> {
-    this.ipRateLimiter.consume(clientIp, "cached");
-
+  // Flag a track's metadata and lyrics as confirmed correct (admin only), or
+  // take the flag off again so the track can be edited and refreshed
+  async setVerified(id: string, isVerified: boolean): Promise<Track> {
     const result = await this.db
       .update(tracks)
-      .set({ isVerified: true, updatedAt: new Date() })
+      .set({ isVerified, updatedAt: new Date() })
       .where(eq(tracks.id, id))
       .returning();
 
