@@ -1,4 +1,4 @@
-import { Body, Controller, HttpCode, Post } from "@nestjs/common";
+import { Body, Controller, HttpCode, Optional, Post } from "@nestjs/common";
 import {
   ApiBadRequestResponse,
   ApiBody,
@@ -13,6 +13,8 @@ import {
 import { Throttle } from "@nestjs/throttler";
 import { ClientIp } from "../common/decorators/client-ip.decorator";
 import { ErrorResponseDto } from "../common/dto/error-response.dto";
+import { IpRateLimiterService } from "../common/rate-limiter/ip-rate-limiter.service";
+import { SHARED_BUDGETS } from "../common/rate-limiter/shared-budgets";
 import { MatchAudioDto } from "./dto/match-request.dto";
 import { AudioMatchResponseDto } from "./dto/match-response.dto";
 import { MatchService } from "./match.service";
@@ -23,7 +25,10 @@ export const MATCH_LIMIT_PER_MINUTE = 12;
 @ApiTags("Lyrics")
 @Controller(["api", ""])
 export class MatchController {
-  constructor(private readonly matchService: MatchService) {}
+  constructor(
+    private readonly matchService: MatchService,
+    @Optional() private readonly ipRateLimiter?: IpRateLimiterService,
+  ) {}
 
   @ApiOperation({
     summary: "Identify a song from an audio fingerprint",
@@ -59,6 +64,7 @@ export class MatchController {
   @HttpCode(200)
   @Post("match")
   async match(@Body() body: MatchAudioDto, @ClientIp() clientIp: string) {
+    this.ipRateLimiter?.consumeShared("match", SHARED_BUDGETS.match);
     return this.matchService.match(body, clientIp);
   }
 }

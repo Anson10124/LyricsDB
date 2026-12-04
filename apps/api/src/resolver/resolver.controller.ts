@@ -42,7 +42,7 @@ export class ResolverController {
     type: ErrorResponseDto,
     description: "Missing or invalid streaming URL parameter",
   })
-  @Throttle({ default: { limit: 30, ttl: 60000 } })
+  @Throttle({ medium: { limit: 30, ttl: 60_000 } })
   @Get()
   async resolveByQuery(
     @Query() query: ResolveQueryDto,
@@ -72,7 +72,7 @@ export class ResolverController {
     type: ErrorResponseDto,
     description: "Invalid request body or unsupported URL",
   })
-  @Throttle({ default: { limit: 30, ttl: 60000 } })
+  @Throttle({ medium: { limit: 30, ttl: 60_000 } })
   @Post()
   async resolveByBody(
     @Body() dto: ResolveDto,

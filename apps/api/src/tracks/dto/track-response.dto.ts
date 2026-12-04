@@ -344,3 +344,26 @@ export class LyricsCandidatesResponseDto {
   @ApiProperty({ type: [LyricsCandidateDto], description: "Best rated first" })
   candidates!: LyricsCandidateDto[];
 }
+
+export class TrackRevisionDto {
+  @ApiProperty({ example: "3c2b1a09-8f7e-4d6c-9b5a-4f3e2d1c0b9a" })
+  id!: string;
+
+  @ApiProperty({
+    example: ["lyrics"],
+    description: "What the edit changed: lyrics, ids, and revert for an admin revert",
+    type: [String],
+  })
+  changed!: string[];
+
+  @ApiProperty({
+    example: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+    description: "Keyed hash of the editor's IP (\"admin\" for reverts), to spot repeat edits from one person",
+    nullable: true,
+    type: String,
+  })
+  editorHash!: string | null;
+
+  @ApiProperty({ example: "2026-12-04T01:00:00.000Z" })
+  createdAt!: string;
+}

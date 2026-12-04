@@ -16,9 +16,9 @@ import { DATABASE_CONNECTION } from "../database/database.constants";
 
 // Counts are kept in memory and written in one statement this often
 const FLUSH_INTERVAL_MS = 15_000;
-// Anyone can send any user agent, so past this many in one window the rest
-// are counted under a shared placeholder instead
-const MAX_PENDING_KEYS = 2_000;
+// User agents are reduced to a short list of families (normalizeUserAgent), so
+// this only guards against a future change to that list
+const MAX_PENDING_KEYS = 200;
 const OVERFLOW_USER_AGENT = "(other)";
 
 // Sent by LyricsDB's own clients: "web", or "extension/<version>"
@@ -59,8 +59,38 @@ export function classifyRequest(headers: RequestHeaders): RequestClient {
   return "api";
 }
 
+// Checked in order: Edge and Opera also say "Chrome", Chrome also says "Safari"
+const USER_AGENT_FAMILIES: Array<[RegExp, string]> = [
+  [/bot\b|crawler|spider|slurp|facebookexternalhit/i, "Bot"],
+  [/\bEdgA?\//, "Edge"],
+  [/\bOPR\//, "Opera"],
+  [/\bSamsungBrowser\//, "Samsung Internet"],
+  [/\b(?:Firefox|FxiOS)\//, "Firefox"],
+  [/\b(?:Chrome|Chromium|CriOS)\//, "Chrome"],
+  [/\bSafari\//, "Safari"],
+  [/^curl\//i, "curl"],
+  [/^Wget\//i, "Wget"],
+  [/python-requests|python-httpx|aiohttp|python-urllib/i, "Python"],
+  [/^node-fetch|^undici|^axios|^node\b/i, "Node.js"],
+  [/Go-http-client/i, "Go"],
+  [/okhttp/i, "OkHttp"],
+  [/PostmanRuntime/i, "Postman"],
+  [/insomnia/i, "Insomnia"],
+  [/^Mozilla\//, "Other browser"],
+];
+
+/**
+ * The kind of client a user agent names (a browser family, a tool or "Bot"),
+ * never the raw string. Anyone can send any user agent, so storing them whole
+ * would let one script add a row for every request.
+ */
 export function normalizeUserAgent(headers: RequestHeaders): string {
-  return firstHeader(headers["user-agent"]).slice(0, REQUEST_USER_AGENT_MAX_LENGTH);
+  const raw = firstHeader(headers["user-agent"]);
+  if (!raw) return "";
+  for (const [pattern, family] of USER_AGENT_FAMILIES) {
+    if (pattern.test(raw)) return family.slice(0, REQUEST_USER_AGENT_MAX_LENGTH);
+  }
+  return OVERFLOW_USER_AGENT;
 }
 
 @Injectable()
