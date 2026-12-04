@@ -23,7 +23,8 @@
     "test": "tsc && node --test test/*.test.mjs",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "db:push": "drizzle-kit push",
+    "db:prepare": "node scripts/prepare-db.mjs",
+    "db:push": "node scripts/prepare-db.mjs && drizzle-kit push",
     "db:studio": "drizzle-kit studio"
   },
   "dependencies": {
