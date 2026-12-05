@@ -18,6 +18,7 @@ import { runWithAbortSignal } from "@repo/music-resolver";
 import type { LyricsCandidate, LyricsCandidatesResponse } from "@repo/types";
 
 import { DATABASE_CONNECTION } from "../database/database.constants";
+import { createLyricsEngine } from "../database/token-providers";
 
 // Sources that haven't answered by then are left out of the list
 const SOURCES_TIMEOUT_MS = 20_000;
@@ -35,13 +36,15 @@ interface CacheEntry {
 // Every source's lyrics for a stored track, for the editor to choose from
 @Injectable()
 export class LyricsCandidatesService {
-  private lyricsEngine = new LyricsEngine();
+  private lyricsEngine: LyricsEngine;
   private readonly cache = new Map<string, CacheEntry>();
   private readonly sourcesTimeoutMs = SOURCES_TIMEOUT_MS;
 
   constructor(
     @Inject(DATABASE_CONNECTION) private readonly db: DatabaseClient,
-  ) {}
+  ) {
+    this.lyricsEngine = createLyricsEngine(db);
+  }
 
   /**
    * Looks lyrics up by the track's stored details and IDs only: platforms are not

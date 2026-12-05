@@ -9,15 +9,11 @@ import {
   refreshSpotifyToken,
   type DatabaseClient,
 } from "@repo/database";
+import { LyricsEngine, type LyricsTokenGetter } from "@repo/lyrics";
 
 type StoredTokenFn = (
   client: DatabaseClient | undefined,
   options?: { timeout?: number },
-) => Promise<string>;
-
-type TokenGetter = (
-  options?: { timeout?: number },
-  forceRefresh?: boolean,
 ) => Promise<string>;
 
 // Upstream access tokens, kept in this app's database (the jwt table) so they
@@ -25,7 +21,7 @@ type TokenGetter = (
 // provides; without a client (some tests) they are only kept in memory.
 export function databaseTokenProviders(db: DatabaseClient | undefined) {
   const stored =
-    (get: StoredTokenFn, refresh: StoredTokenFn): TokenGetter =>
+    (get: StoredTokenFn, refresh: StoredTokenFn): LyricsTokenGetter =>
     (options, forceRefresh) =>
       (forceRefresh ? refresh : get)(db, { timeout: options?.timeout });
 
@@ -35,4 +31,10 @@ export function databaseTokenProviders(db: DatabaseClient | undefined) {
     musixmatch: stored(getMusixmatchToken, refreshMusixmatchToken),
     appleMusic: stored(getAppleMusicToken, refreshAppleMusicToken),
   };
+}
+
+// A lyrics engine that gets its provider tokens from this app's database
+export function createLyricsEngine(db: DatabaseClient | undefined): LyricsEngine {
+  const { deezer, musixmatch, appleMusic } = databaseTokenProviders(db);
+  return new LyricsEngine({ tokens: { deezer, musixmatch, appleMusic } });
 }

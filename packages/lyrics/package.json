@@ -37,7 +37,6 @@
   "dependencies": {
     "@applemusic-like-lyrics/lyric": "^1.1.0",
     "@applemusic-like-lyrics/ttml": "^1.0.1",
-    "@repo/database": "workspace:*",
     "@repo/music-resolver": "workspace:*",
     "@repo/types": "workspace:*",
     "@xmldom/xmldom": "^0.9.12",

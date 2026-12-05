@@ -19,6 +19,7 @@ import {
   fetchQQMusicLyrics,
   type QQMusicLyricsResponse,
 } from "../fetchers/qq-music.js";
+import type { LyricsTokenProviders } from "../tokens.js";
 import type { ResolveLyricsContext } from "./types.js";
 
 export type ProviderResponses = ReturnType<typeof createProviderResponses>;
@@ -28,6 +29,7 @@ export type ProviderResponses = ReturnType<typeof createProviderResponses>;
 export function createProviderResponses(
   context: ResolveLyricsContext,
   artist: string | undefined,
+  tokens: LyricsTokenProviders,
 ) {
   // Shared response caches across tiers to avoid duplicate network fetches
   let qqLyricsPromise: Promise<QQMusicLyricsResponse | null> | null = null;
@@ -55,7 +57,10 @@ export function createProviderResponses(
     }
     if (!deezerLyricsPromise && context.deezerId) {
       deezerLyricsPromise = globalProviderLimiter.schedule("deezer", () =>
-        fetchDeezerLyrics({ deezerId: context.deezerId }),
+        fetchDeezerLyrics(
+          { deezerId: context.deezerId },
+          { getToken: tokens.deezer },
+        ),
       );
     }
     return deezerLyricsPromise || Promise.resolve(null);
@@ -99,7 +104,7 @@ export function createProviderResponses(
           artist,
           artists: context.artists,
           durationMs: context.durationMs,
-        }),
+        }, { getToken: tokens.musixmatch }),
       );
     }
     return musixmatchLyricsPromise || Promise.resolve(null);

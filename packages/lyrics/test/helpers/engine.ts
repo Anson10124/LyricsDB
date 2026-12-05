@@ -122,12 +122,22 @@ export interface EngineRun {
   lyricify?: boolean;
   // Apple Music is only asked when a user token is configured
   appleMusic?: boolean;
+  // Off: the engine gets no token providers, so Deezer, Musixmatch and Apple
+  // Music can't be asked
+  tokens?: boolean;
   // Providers whose real fetcher runs, every request answered 404 and listed in
-  // `requests`. Not for Apple Music, Deezer or Musixmatch, whose tokens come from the database
+  // `requests`. Not for Apple Music, Deezer or Musixmatch, whose tokens the app supplies
   fetching?: string[];
   // Runs when a provider is called, before it answers
   onCall?: (provider: string) => void;
 }
+
+// Never called here (no fetcher runs), but the engine skips providers without one
+const TEST_TOKENS = {
+  deezer: async () => "deezer-token",
+  musixmatch: async () => "musixmatch-token",
+  appleMusic: async () => "apple-music-token",
+};
 
 const LYRICIFY_ENV = ["LYRICIFY_SPOTIFY_USER_ID", "LYRICIFY_SPOTIFY_EMAIL"];
 const APPLE_MUSIC_ENV = ["APPLE_MUSIC_USER_TOKEN"];
@@ -167,6 +177,7 @@ async function withProviders<T>(
     unavailable = [],
     lyricify = false,
     appleMusic = true,
+    tokens = true,
     fetching = [],
     onCall,
   }: EngineRun,
@@ -212,7 +223,8 @@ async function withProviders<T>(
   ];
 
   try {
-    const result = await lookUp(new LyricsEngine(), {
+    const engine = new LyricsEngine(tokens ? { tokens: TEST_TOKENS } : {});
+    const result = await lookUp(engine, {
       ...FULL_CONTEXT,
       ...context,
       onProgress: (event) =>

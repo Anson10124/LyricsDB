@@ -1,8 +1,4 @@
-import {
-  getDeezerJwt,
-  refreshDeezerJwt,
-  type DatabaseClient,
-} from "@repo/database";
+import type { LyricsTokenGetter } from "../tokens.js";
 import type {
   DeezerSyncedLine,
   DeezerWordByWordLine,
@@ -28,7 +24,8 @@ export interface DeezerLyricsResponse {
 
 export interface DeezerFetchOptions {
   timeout?: number;
-  dbClient?: DatabaseClient;
+  // Deezer's API needs a JWT; without a way to get one Deezer isn't asked
+  getToken?: LyricsTokenGetter;
 }
 
 const GET_LYRICS_QUERY = `query GetLyrics($trackId: String!) {
@@ -85,19 +82,16 @@ export async function fetchDeezerLyrics(
     typeof idOrParams === "string"
       ? idOrParams.trim()
       : idOrParams.deezerId?.trim();
-  if (!deezerId) return null;
+  const getToken = options?.getToken;
+  if (!deezerId || !getToken) return null;
 
   try {
-    let token = await getDeezerJwt(options?.dbClient, {
-      timeout: options?.timeout,
-    });
+    let token = await getToken({ timeout: options?.timeout });
     let res = await executeDeezerLyricsQuery(deezerId, token, options?.timeout);
 
     // If 401 Unauthorized, refresh JWT and retry once
     if (res.status === 401) {
-      token = await refreshDeezerJwt(options?.dbClient, {
-        timeout: options?.timeout,
-      });
+      token = await getToken({ timeout: options?.timeout }, true);
       res = await executeDeezerLyricsQuery(deezerId, token, options?.timeout);
     }
 

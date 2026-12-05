@@ -1,4 +1,3 @@
-import { getAppleMusicToken, refreshAppleMusicToken } from "@repo/database";
 
 const API_BASE = "https://amp-api.music.apple.com";
 const ISRC_PATTERN = /^[A-Z]{2}[A-Z0-9]{3}\d{7}$/;
@@ -25,6 +24,7 @@ export interface AppleMusicLyricsQuery {
 export interface AppleMusicFetchOptions {
   env?: Record<string, string | undefined>;
   timeout?: number;
+  // The web player's developer token; without a way to get one Apple Music isn't asked
   getDeveloperToken?: (forceRefresh: boolean) => Promise<string>;
 }
 
@@ -73,10 +73,11 @@ export async function fetchAppleMusicTtml(
   options: AppleMusicFetchOptions = {},
 ): Promise<string | null> {
   const env = options.env ?? process.env;
-  if (!canFetchAppleMusicLyrics(query, env)) return null;
+  const { getDeveloperToken } = options;
+  if (!getDeveloperToken || !canFetchAppleMusicLyrics(query, env)) return null;
 
   const userToken = userTokenFrom(env);
-  const get = createApiClient(userToken, options);
+  const get = createApiClient(userToken, getDeveloperToken, options.timeout);
   // Songs are only found in the account's own storefront
   const storefront = await getStorefront(userToken, get);
   const catalog = `/v1/catalog/${storefront}/songs`;
@@ -178,10 +179,8 @@ type ApiGet = (path: string) => Promise<Response>;
 
 function createApiClient(
   userToken: string,
-  {
-    timeout = 8000,
-    getDeveloperToken = storedDeveloperToken,
-  }: AppleMusicFetchOptions,
+  getDeveloperToken: (forceRefresh: boolean) => Promise<string>,
+  timeout = 8000,
 ): ApiGet {
   const request = async (path: string, forceRefresh: boolean) => {
     const developerToken = await getDeveloperToken(forceRefresh);
@@ -219,10 +218,6 @@ function createApiClient(
     }
     return response;
   };
-}
-
-function storedDeveloperToken(forceRefresh: boolean): Promise<string> {
-  return forceRefresh ? refreshAppleMusicToken() : getAppleMusicToken();
 }
 
 async function readJson<T>(response: Response): Promise<T | null> {

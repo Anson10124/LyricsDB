@@ -4,6 +4,7 @@ import {
   createProviderResponses,
   type ProviderResponses,
 } from "./provider-responses.js";
+import type { LyricsTokenProviders } from "../tokens.js";
 import type { ResolvedLyricsResult, ResolveLyricsContext } from "./types.js";
 
 export type LyricsTask = Promise<ResolvedLyricsResult | null>;
@@ -11,20 +12,25 @@ export type LyricsTask = Promise<ResolvedLyricsResult | null>;
 // One resolveLyrics() call: what is being looked up, and its provider responses
 export interface LyricsSearch {
   context: ResolveLyricsContext;
+  tokens: LyricsTokenProviders;
   artist: string | undefined;
   metadata: { title: string; artist?: string };
   responses: ProviderResponses;
   addLyricifyTask: (tasks: LyricsTask[], lyricsType: LyricsType) => void;
 }
 
-export function createLyricsSearch(context: ResolveLyricsContext): LyricsSearch {
+export function createLyricsSearch(
+  context: ResolveLyricsContext,
+  tokens: LyricsTokenProviders = {},
+): LyricsSearch {
   const artist = context.artist || context.artists?.[0];
   const metadata = { title: context.title, artist };
   return {
     context,
+    tokens,
     artist,
     metadata,
-    responses: createProviderResponses(context, artist),
+    responses: createProviderResponses(context, artist, tokens),
     addLyricifyTask: createLyricifyTasks(context, artist, metadata),
   };
 }
