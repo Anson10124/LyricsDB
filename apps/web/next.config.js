@@ -27,6 +27,10 @@ const nextConfig = {
     // Cover art URLs point at fixed files, so optimized copies can stay cached
     minimumCacheTTL: 60 * 60 * 24 * 31,
   },
+  agentRules: false,
+  experimental: {
+    agentUpgrade: false,
+  },
   async headers() {
     // Only the web app's own route; the rest of /api is proxied and gets the
     // header from the API itself (setting it here too would duplicate it)
