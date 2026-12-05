@@ -10,16 +10,9 @@ import {
   type ResolveResult,
   type YouTubeVideo,
 } from "@repo/music-resolver";
-import {
-  getAppleMusicToken,
-  getMusixmatchToken,
-  getSpotifyToken,
-  refreshAppleMusicToken,
-  refreshMusixmatchToken,
-  refreshSpotifyToken,
-  type DatabaseClient,
-} from "@repo/database";
+import type { DatabaseClient } from "@repo/database";
 import { DATABASE_CONNECTION } from "../database/database.constants";
+import { databaseTokenProviders } from "../database/token-providers";
 import { IpRateLimiterService } from "../common/rate-limiter/ip-rate-limiter.service";
 
 @Injectable()
@@ -33,35 +26,11 @@ export class ResolverService {
     @Optional()
     private readonly ipRateLimiter?: IpRateLimiterService,
   ) {
+    const tokens = databaseTokenProviders(this.db);
     this.resolver = new MusicResolver({
-      spotify: {
-        getToken: async (options, forceRefresh) => {
-          if (forceRefresh) {
-            return refreshSpotifyToken(this.db, { timeout: options?.timeout });
-          }
-          return getSpotifyToken(this.db, { timeout: options?.timeout });
-        },
-      },
-      musixmatch: {
-        getToken: async (options, forceRefresh) => {
-          if (forceRefresh) {
-            return refreshMusixmatchToken(this.db, {
-              timeout: options?.timeout,
-            });
-          }
-          return getMusixmatchToken(this.db, { timeout: options?.timeout });
-        },
-      },
-      appleMusic: {
-        getToken: async (options, forceRefresh) => {
-          if (forceRefresh) {
-            return refreshAppleMusicToken(this.db, {
-              timeout: options?.timeout,
-            });
-          }
-          return getAppleMusicToken(this.db, { timeout: options?.timeout });
-        },
-      },
+      spotify: { getToken: tokens.spotify },
+      musixmatch: { getToken: tokens.musixmatch },
+      appleMusic: { getToken: tokens.appleMusic },
     });
   }
 
