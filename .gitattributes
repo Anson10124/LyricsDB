@@ -1,0 +1,2 @@
+# Drizzle records a hash of each migration file; keep the bytes the same on every OS
+packages/database/drizzle/** text eol=lf
