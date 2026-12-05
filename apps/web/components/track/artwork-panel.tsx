@@ -6,7 +6,7 @@ import { Check, Copy, ExternalLink, ImageOff } from "lucide-react";
 import { toast } from "sonner";
 import type { ArtworkMetadata, SanitizedTrack, TrackRecord } from "@repo/types";
 import Image from "next/image";
-import { formatArtworkUrl } from "@/lib/artwork";
+import { artworkSizing, formatArtworkUrl } from "@/lib/artwork";
 import { isOptimizableImage } from "@/lib/image-hosts";
 import { cn } from "@/lib/utils";
 import { CoverImage } from "@/components/cover-image";
@@ -379,27 +379,56 @@ function MotionSection({ artwork }: { artwork: ArtworkMetadata }) {
 const SIZES = [100, 300, 600, 1000] as const;
 
 function StillSection({ artwork }: { artwork: ArtworkMetadata }) {
+  // The pixel size of a single stored image, read off it once it loads
+  const [measured, setMeasured] = useState<{
+    src: string;
+    width: number;
+    height: number;
+  } | null>(null);
+
   const hasTemplate = Boolean(artwork.templateUrl);
+  // Deezer, Spotify, NetEase, QQ Music and YouTube Music write the size into
+  // the link itself; other sizes come from rewriting it
+  const sizing = hasTemplate ? null : artworkSizing(artwork.url);
   const full = artwork.width && artwork.height ? artwork.width : null;
   const original = hasTemplate
     ? formatArtworkUrl(artwork, full ?? 3000)
-    : artwork.url;
+    : (sizing?.largest ?? artwork.url);
   if (!original) return null;
+
+  // Apple Music: any size; the others: the sizes their links offer
+  const sizes: readonly number[] = hasTemplate
+    ? SIZES
+    : sizing
+      ? (sizing.fixedSizes ?? SIZES.filter((s) => s <= sizing.maxSize))
+      : [];
+
+  // Stored with the artwork (Apple Music), known for the platform, or
+  // measured from the single stored file
+  const size =
+    full && artwork.height
+      ? { width: full, height: artwork.height }
+      : sizing?.largestSize
+        ? { width: sizing.largestSize, height: sizing.largestSize }
+        : measured?.src === original
+          ? measured
+          : null;
+
+  const hint = hasTemplate
+    ? "Any size from one template URL"
+    : sizing
+      ? sizing.fixedSizes
+        ? `The sizes ${sizing.source} offers`
+        : `Any size from the ${sizing.source} link`
+      : "Only one size is stored for this track";
 
   return (
     <section>
-      <SectionTitle
-        title="Cover image"
-        hint={
-          hasTemplate
-            ? "Any size from one template URL"
-            : "Only one size is stored for this track"
-        }
-      />
+      <SectionTitle title="Cover image" hint={hint} />
       <div className={`${card} flex flex-col gap-4 p-4`}>
-        {hasTemplate && (
+        {sizes.length > 0 && (
           <div className="flex flex-wrap items-end justify-center gap-4">
-            {SIZES.map((size) => {
+            {sizes.map((size) => {
               // Shown at a fixed small size; the label is the file's own size
               const shown = Math.round(24 + (size / 1000) * 72);
               const href = formatArtworkUrl(artwork, size)!;
@@ -429,10 +458,39 @@ function StillSection({ artwork }: { artwork: ArtworkMetadata }) {
             })}
           </div>
         )}
+        {sizes.length === 0 && (
+          // A link from elsewhere, in one size only: shown as it is, not
+          // resized, so its own size can be read once it loads
+          <a
+            href={original}
+            target="_blank"
+            rel="noreferrer"
+            className="group mx-auto"
+          >
+            <Image
+              src={original}
+              alt="Cover image, full size"
+              width={128}
+              height={128}
+              unoptimized
+              onLoad={(event) => {
+                const img = event.currentTarget;
+                if (img.naturalWidth && img.naturalHeight) {
+                  setMeasured({
+                    src: original,
+                    width: img.naturalWidth,
+                    height: img.naturalHeight,
+                  });
+                }
+              }}
+              className="size-32 rounded-md bg-white/10 object-cover ring-1 ring-white/10 transition-transform group-hover:scale-105"
+            />
+          </a>
+        )}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3">
           <span className="text-xs text-white/55">
             Original
-            {full && artwork.height ? ` · ${full}×${artwork.height}` : ""}
+            {size ? ` · ${size.width}×${size.height}` : ""}
           </span>
           <OpenLink href={original} label="Open full size" />
         </div>

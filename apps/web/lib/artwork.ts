@@ -1,7 +1,7 @@
-import { formatArtworkUrl } from "@repo/music-resolver/artwork";
+import { artworkSizing, formatArtworkUrl } from "@repo/music-resolver/artwork";
 import type { ArtworkMetadata } from "@repo/types";
 
-export { formatArtworkUrl };
+export { artworkSizing, formatArtworkUrl };
 
 export function resolveTrackArtwork(
   artwork?: ArtworkMetadata | null,
