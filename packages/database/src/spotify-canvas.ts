@@ -7,7 +7,7 @@ import {
   scrapeSpotifyCanvasHash,
   type SpotifyCanvas,
 } from "@repo/music-resolver";
-import { db as defaultDb, type DatabaseClient } from "./client.js";
+import type { DatabaseClient } from "./client.js";
 import {
   getSpotifyUserToken,
   isSpotifyUserTokenConfigured,
@@ -116,12 +116,13 @@ async function lookupWithToken(
 }
 
 // Asks Spotify for the Canvas of each track ID (at most 50). Doesn't touch the
-// stored artwork. Throws SpotifyCanvasError on auth or rate-limit errors.
+// stored artwork; `db` only keeps the logged-in token in the jwt table. Throws
+// SpotifyCanvasError on auth or rate-limit errors.
 export async function lookupSpotifyCanvases(
   trackIds: string[],
   options?: { db?: DatabaseClient; timeout?: number },
 ): Promise<CanvasLookup> {
-  const client = options?.db || defaultDb;
+  const client = options?.db;
   const ids = [...new Set(trackIds)].filter(isSpotifyTrackId);
   if (ids.length === 0) return new Map();
 
@@ -152,9 +153,8 @@ export function toStoredCanvas(
 // (a Canvas lookup isn't an edit of the track).
 export async function saveSpotifyCanvases(
   lookup: CanvasLookup,
-  dbClient?: DatabaseClient,
+  client: DatabaseClient,
 ): Promise<void> {
-  const client = dbClient || defaultDb;
   const now = new Date();
   const values = [...lookup].map(
     ([spotifyId, canvas]) =>
@@ -206,7 +206,7 @@ function spaced<T>(task: () => Promise<T>): Promise<T> {
 // callers never see an error. Pass the track row the caller already has.
 export async function getSpotifyCanvas(
   track: { spotifyId?: string | null; artwork?: ArtworkMetadata | null },
-  options?: { db?: DatabaseClient; timeout?: number },
+  options: { db: DatabaseClient; timeout?: number },
 ): Promise<SpotifyCanvas | null> {
   const spotifyId = track.spotifyId;
   const stored = canvasFromArtwork(track.artwork);
@@ -218,7 +218,7 @@ export async function getSpotifyCanvas(
   const pending = inFlight.get(spotifyId);
   if (pending) return pending;
 
-  const client = options?.db || defaultDb;
+  const client = options.db;
   const lookup = spaced(async () => {
     // Lookups queued before the pause began are dropped too
     if (Date.now() < pausedUntil) return stored;

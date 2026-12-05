@@ -1,8 +1,4 @@
-import {
-  getMusixmatchToken,
-  refreshMusixmatchToken,
-  type DatabaseClient,
-} from "@repo/database";
+import type { LyricsTokenGetter } from "../tokens.js";
 import {
   MUSIXMATCH_API_BASE,
   MUSIXMATCH_APP_ID,
@@ -43,7 +39,8 @@ export interface MusixmatchLyricsResponse {
 
 export interface MusixmatchFetchOptions {
   timeout?: number;
-  dbClient?: DatabaseClient;
+  // Musixmatch's API needs a user token; without a way to get one it isn't asked
+  getToken?: LyricsTokenGetter;
 }
 
 export async function fetchMusixmatchLyrics(
@@ -66,11 +63,11 @@ export async function fetchMusixmatchLyrics(
   if (!spotifyId && !isrc && !appleMusicId && !musixmatchId && !title) {
     return null;
   }
+  const getToken = options?.getToken;
+  if (!getToken) return null;
 
   try {
-    let token = await getMusixmatchToken(options?.dbClient, {
-      timeout: options?.timeout,
-    });
+    let token = await getToken({ timeout: options?.timeout });
     let res = await executeMusixmatchMacroQuery(
       params,
       token,
@@ -79,9 +76,7 @@ export async function fetchMusixmatchLyrics(
 
     // If 401 Unauthorized or captcha hint, refresh token and retry once
     if (res?.message?.header?.status_code === 401) {
-      token = await refreshMusixmatchToken(options?.dbClient, {
-        timeout: options?.timeout,
-      });
+      token = await getToken({ timeout: options?.timeout }, true);
       res = await executeMusixmatchMacroQuery(params, token, options?.timeout);
     }
 

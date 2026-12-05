@@ -9,7 +9,7 @@ import {
   isUsableMusixmatchToken,
   runWithoutAbortSignal,
 } from "@repo/music-resolver";
-import { db as defaultDb, type DatabaseClient } from "./client.js";
+import type { DatabaseClient } from "./client.js";
 import { jwts } from "./schema/jwt.js";
 
 const DEEZER_PROVIDER = "deezer";
@@ -23,6 +23,10 @@ interface CachedToken {
   expireAt: number;
 }
 
+// Every token helper takes the caller's database client and keeps tokens in its
+// jwt table, so they survive restarts. Without a client (scripts, tests) tokens
+// are only kept in this process's memory; no connection is ever opened here.
+
 // Process-local cache in front of the jwt table, so hot paths skip a DB read
 const memoryTokens = new Map<string, CachedToken>();
 // One refresh per provider at a time; concurrent callers share its promise
@@ -34,13 +38,14 @@ const refreshFailures = new Map<string, { error: unknown; until: number }>();
 
 async function getStoredToken(
   provider: string,
-  client: DatabaseClient,
+  client: DatabaseClient | undefined,
   refresh: () => Promise<string>,
 ): Promise<string> {
   const cached = memoryTokens.get(provider);
   if (cached && cached.expireAt > Date.now()) {
     return cached.token;
   }
+  if (!client) return refresh();
 
   try {
     const existing = await client
@@ -66,7 +71,7 @@ async function getStoredToken(
 
 function refreshStoredToken(
   provider: string,
-  client: DatabaseClient,
+  client: DatabaseClient | undefined,
   fetchToken: () => Promise<{ token: string; expireAt: Date }>,
 ): Promise<string> {
   const inFlight = inFlightRefreshes.get(provider);
@@ -94,6 +99,7 @@ function refreshStoredToken(
     const { token, expireAt } = fetched;
     refreshFailures.delete(provider);
     memoryTokens.set(provider, { token, expireAt: expireAt.getTime() });
+    if (!client) return token;
 
     try {
       await client
@@ -160,20 +166,18 @@ export async function fetchAnonymousDeezerJwt(options?: {
 }
 
 export async function getDeezerJwt(
-  dbClient?: DatabaseClient,
+  client?: DatabaseClient,
   options?: { timeout?: number },
 ): Promise<string> {
-  const client = dbClient || defaultDb;
   return getStoredToken(DEEZER_PROVIDER, client, () =>
     refreshDeezerJwt(client, options),
   );
 }
 
 export async function refreshDeezerJwt(
-  dbClient?: DatabaseClient,
+  client?: DatabaseClient,
   options?: { timeout?: number },
 ): Promise<string> {
-  const client = dbClient || defaultDb;
   return refreshStoredToken(DEEZER_PROVIDER, client, async () => ({
     token: await fetchAnonymousDeezerJwt(options),
     expireAt: new Date(Date.now() + DEEZER_JWT_CACHE_TTL_MS),
@@ -183,20 +187,18 @@ export async function refreshDeezerJwt(
 export { fetchAnonymousSpotifyToken };
 
 export async function getSpotifyToken(
-  dbClient?: DatabaseClient,
+  client?: DatabaseClient,
   options?: { timeout?: number },
 ): Promise<string> {
-  const client = dbClient || defaultDb;
   return getStoredToken(SPOTIFY_PROVIDER, client, () =>
     refreshSpotifyToken(client, options),
   );
 }
 
 export async function refreshSpotifyToken(
-  dbClient?: DatabaseClient,
+  client?: DatabaseClient,
   options?: { timeout?: number },
 ): Promise<string> {
-  const client = dbClient || defaultDb;
   return refreshStoredToken(SPOTIFY_PROVIDER, client, async () => ({
     token: await fetchAnonymousSpotifyToken(options),
     expireAt: new Date(Date.now() + SPOTIFY_TOKEN_CACHE_TTL_MS),
@@ -214,20 +216,18 @@ export function isSpotifyUserTokenConfigured(): boolean {
 }
 
 export async function getSpotifyUserToken(
-  dbClient?: DatabaseClient,
+  client?: DatabaseClient,
   options?: { timeout?: number },
 ): Promise<string> {
-  const client = dbClient || defaultDb;
   return getStoredToken(SPOTIFY_USER_PROVIDER, client, () =>
     refreshSpotifyUserToken(client, options),
   );
 }
 
 export async function refreshSpotifyUserToken(
-  dbClient?: DatabaseClient,
+  client?: DatabaseClient,
   options?: { timeout?: number },
 ): Promise<string> {
-  const client = dbClient || defaultDb;
   return refreshStoredToken(SPOTIFY_USER_PROVIDER, client, async () => {
     const spDc = process.env.SPOTIFY_SP_DC?.trim();
     if (!spDc) {
@@ -311,20 +311,18 @@ export async function fetchAnonymousMusixmatchToken(options?: {
 }
 
 export async function getMusixmatchToken(
-  dbClient?: DatabaseClient,
+  client?: DatabaseClient,
   options?: { timeout?: number },
 ): Promise<string> {
-  const client = dbClient || defaultDb;
   return getStoredToken(MUSIXMATCH_PROVIDER, client, () =>
     refreshMusixmatchToken(client, options),
   );
 }
 
 export async function refreshMusixmatchToken(
-  dbClient?: DatabaseClient,
+  client?: DatabaseClient,
   options?: { timeout?: number },
 ): Promise<string> {
-  const client = dbClient || defaultDb;
   return refreshStoredToken(MUSIXMATCH_PROVIDER, client, async () => ({
     token: await fetchAnonymousMusixmatchToken(options),
     expireAt: new Date(Date.now() + MUSIXMATCH_TOKEN_CACHE_TTL_MS),
@@ -415,20 +413,18 @@ export async function fetchAnonymousAppleMusicToken(options?: {
 }
 
 export async function getAppleMusicToken(
-  dbClient?: DatabaseClient,
+  client?: DatabaseClient,
   options?: { timeout?: number },
 ): Promise<string> {
-  const client = dbClient || defaultDb;
   return getStoredToken(APPLE_MUSIC_PROVIDER, client, () =>
     refreshAppleMusicToken(client, options),
   );
 }
 
 export async function refreshAppleMusicToken(
-  dbClient?: DatabaseClient,
+  client?: DatabaseClient,
   options?: { timeout?: number },
 ): Promise<string> {
-  const client = dbClient || defaultDb;
   return refreshStoredToken(APPLE_MUSIC_PROVIDER, client, () =>
     fetchAnonymousAppleMusicToken(options),
   );

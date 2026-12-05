@@ -44,7 +44,9 @@ export function startWordSources(search: LyricsSearch): LyricsTask[] {
   }
 
   // 2. Apple Music TTML (needs a subscriber's token; word timing only)
+  const appleMusicToken = search.tokens.appleMusic;
   if (
+    appleMusicToken &&
     canFetchAppleMusicLyrics(context) &&
     globalProviderLimiter.isAvailable("applemusiclyrics")
   ) {
@@ -52,7 +54,10 @@ export function startWordSources(search: LyricsSearch): LyricsTask[] {
     tasks.push(
       attempt(async () => {
         const ttml = await globalProviderLimiter.schedule("applemusiclyrics", () =>
-          fetchAppleMusicTtml(context),
+          fetchAppleMusicTtml(context, {
+            getDeveloperToken: (forceRefresh) =>
+              appleMusicToken(undefined, forceRefresh),
+          }),
         );
         if (!ttml) return null;
         const parsed = parseTtml(ttml, metadata);

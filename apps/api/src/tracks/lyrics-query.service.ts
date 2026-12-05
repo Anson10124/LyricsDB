@@ -35,6 +35,7 @@ import type {
 } from "@repo/types";
 
 import { DATABASE_CONNECTION } from "../database/database.constants";
+import { createLyricsEngine } from "../database/token-providers";
 import { ResolverService } from "../resolver/resolver.service";
 import { IpRateLimiterService } from "../common/rate-limiter/ip-rate-limiter.service";
 import { refreshLockError } from "./refresh-lock";
@@ -51,7 +52,7 @@ export type TrackLyricsResult = FormattedLyricsResult & { trackId: string };
 
 @Injectable()
 export class LyricsQueryService {
-  private lyricsEngine = new LyricsEngine();
+  private lyricsEngine: LyricsEngine;
   private readonly logger = new Logger(LyricsQueryService.name);
 
   constructor(
@@ -62,7 +63,9 @@ export class LyricsQueryService {
     private readonly trackLyrics: TrackLyricsService,
     private readonly trackSync: TrackSyncService,
     private readonly trackLookup: TrackLookupService,
-  ) {}
+  ) {
+    this.lyricsEngine = createLyricsEngine(db);
+  }
 
   // Get formatted lyrics by url or platform + id, or else for the best search match
   async findLyrics(

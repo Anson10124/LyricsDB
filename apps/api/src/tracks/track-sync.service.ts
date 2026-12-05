@@ -33,6 +33,7 @@ import type {
 
 import { ActivityService } from "../activity/activity.service";
 import { DATABASE_CONNECTION } from "../database/database.constants";
+import { createLyricsEngine } from "../database/token-providers";
 import {
   errorMessages,
   isUniqueViolation as isPostgresUniqueViolation,
@@ -79,7 +80,7 @@ export class TrackSyncService {
   private inFlightRequests = new Map<string, Promise<Track>>();
   // Last background enrichment attempt per imported track
   private enrichAttempts = new Map<string, number>();
-  private lyricsEngine = new LyricsEngine();
+  private lyricsEngine: LyricsEngine;
   private readonly syncTimeoutMs = SYNC_TIMEOUT_MS;
 
   constructor(
@@ -92,7 +93,9 @@ export class TrackSyncService {
     private readonly trackLyrics: TrackLyricsService,
     private readonly canvas: CanvasService,
     @Optional() private readonly cdnCache?: CdnCacheService,
-  ) {}
+  ) {
+    this.lyricsEngine = createLyricsEngine(db);
+  }
 
   // Universal Read-Through Endpoint:
   // 1. Checks PostgreSQL database first (Instant ~2ms response, limited to 60 RPM / IP).

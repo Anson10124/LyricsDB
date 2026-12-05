@@ -12,6 +12,7 @@ import type {
   ResolveLyricsContext,
 } from "./engine/types.js";
 import { startWordSources } from "./engine/word-sources.js";
+import type { LyricsTokenProviders } from "./tokens.js";
 import { formatLyricsPayload } from "./utils/converter.js";
 
 export {
@@ -39,6 +40,14 @@ const TIERS = [
 ];
 
 export class LyricsEngine {
+  private readonly tokens: LyricsTokenProviders;
+
+  // `tokens` lets the engine ask the providers that need an access token
+  // (Deezer, Musixmatch, Apple Music); without them those are skipped
+  constructor(options: { tokens?: LyricsTokenProviders } = {}) {
+    this.tokens = options.tokens ?? {};
+  }
+
   // Resolves lyrics using a Tiered Concurrent Strategy to minimize latency and prevent rate limits:
   // Tier 1: Word-by-Word Sources (AMLL TTML DB, Apple Music TTML, QQ Music QRC, Deezer Word-by-Word, NetEase YRC, Musixmatch RichSync)
   //         -> If valid complete result found, returns immediately (Tiers 2 & 3 skipped).
@@ -48,7 +57,7 @@ export class LyricsEngine {
   async resolveLyrics(
     context: ResolveLyricsContext,
   ): Promise<ResolvedLyricsResult | null> {
-    const search = createLyricsSearch(context);
+    const search = createLyricsSearch(context, this.tokens);
 
     for (const { startSources, needsComplete } of TIERS) {
       const tasks = startSources(search);
@@ -72,7 +81,7 @@ export class LyricsEngine {
   listCandidates(
     context: ResolveLyricsContext,
   ): Promise<ListedLyricsCandidate[]> {
-    return listCandidates(createLyricsSearch(context));
+    return listCandidates(createLyricsSearch(context, this.tokens));
   }
 
   formatLyrics(
@@ -89,5 +98,3 @@ export class LyricsEngine {
   }
 
 }
-
-export const defaultLyricsEngine = new LyricsEngine();

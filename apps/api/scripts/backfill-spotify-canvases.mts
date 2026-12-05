@@ -15,13 +15,15 @@
 //   --recheck-days=N  also re-check tracks checked more than N days ago
 //   --dry-run         look up and print, but don't write to the database
 import {
-  db,
+  createDatabaseClient,
   isSpotifyUserTokenConfigured,
   lookupSpotifyCanvases,
   saveSpotifyCanvases,
   sql,
 } from "@repo/database";
 import { SpotifyCanvasError } from "@repo/music-resolver";
+
+const db = createDatabaseClient();
 
 function option(name: string): string | undefined {
   const prefix = `--${name}=`;
@@ -91,8 +93,8 @@ async function main(): Promise<void> {
     if (ids.length === 0) break;
 
     try {
-      const result = await lookupSpotifyCanvases(ids, { timeout: 20000 });
-      if (!dryRun) await saveSpotifyCanvases(result);
+      const result = await lookupSpotifyCanvases(ids, { db, timeout: 20000 });
+      if (!dryRun) await saveSpotifyCanvases(result, db);
 
       for (const canvas of result.values()) {
         if (!canvas) continue;

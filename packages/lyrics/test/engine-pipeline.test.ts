@@ -405,6 +405,12 @@ test("Apple Music is not asked without a user token or an ID to look up by", asy
   assert.ok(isrcOnly.calls.includes("call applemusiclyrics"));
 });
 
+test("providers that need a token are skipped when the app supplies none", async (t) => {
+  const { log, calls } = await runEngine(t, { tokens: false });
+  assert.ok(!log.some((l) => /apple/i.test(l)));
+  assert.ok(!calls.includes("call applemusiclyrics"));
+});
+
 test("Apple Music without word timing is ignored", async (t) => {
   const oneWordPerLine = ttml().replace(/<span[^>]*>/g, "").replace(/<\/span>/g, "");
   const { result } = await runEngine(t, { answers: { applemusiclyrics: [oneWordPerLine] } });

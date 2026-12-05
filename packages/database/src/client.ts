@@ -51,6 +51,3 @@ export function createDatabaseClient(connectionString?: string) {
 }
 
 export type DatabaseClient = ReturnType<typeof createDatabaseClient>;
-
-// Singleton database instance
-export const db = createDatabaseClient();
