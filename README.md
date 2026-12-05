@@ -9,6 +9,7 @@
   <a href="#quick-start">Quick start</a> •
   <a href="#using-the-web-app">Web app</a> •
   <a href="#using-the-api">API</a> •
+  <a href="#browser-extension">Extension</a> •
   <a href="#export-formats">Formats</a> •
   <a href="#self-hosting">Self-hosting</a> •
   <a href="#configuration">Configuration</a>
@@ -26,7 +27,7 @@
 
 LyricsDB finds **time-synced lyrics** for a song and keeps them in its own database, so the next lookup is instant.
 
-You can give it a song name, or paste a link from **Spotify**, **Apple Music** or **Deezer**. LyricsDB then:
+You can give it a song name, or paste a link from **Spotify**, **Apple Music**, **Deezer**, **YouTube Music**, **NetEase** or **QQ Music**. LyricsDB then:
 
 1. **Works out which song it is** on every major platform (Spotify, Apple Music, Deezer, NetEase Cloud Music, QQ Music, YouTube Music, and its ISRC code).
 2. **Asks several lyrics sources at once** and keeps the best result. Word-by-word timing beats line-by-line, which beats plain text.
@@ -41,9 +42,13 @@ It's useful if you're building a music player, a karaoke app, a Discord or Spoti
 - **Translations and romanization** (e.g. romaji), which you can toggle in the player
 - **Cross-platform matching** across Spotify, Apple Music, Deezer, NetEase, QQ Music, YouTube Music and ISRC
 - **11 export formats**: TTML, LRC, LRCA2, YRC, QRC, ESLRC, ASS, LYL, LYS, LQE and JSON
+- **Lookup by title and artist** (`/api/lyrics/fuzzy`) for players that don't know any platform ID
 - **Live progress** over Server-Sent Events while new lyrics are being fetched
-- **Community verification**: anyone can mark a track as correct, and verified tracks are protected from being overwritten
-- **Built-in lyrics editor**: fix timing (per line or with a global offset), text, duet parts and misplaced translations or romaji, delete lines, or correct a wrong platform match. Edits go live right away, every previous version is kept, and verified tracks are locked
+- **Artwork tab**: cover art at any size, Apple Music's colour palette, motion artwork and the Spotify Canvas
+- **Song recognition**: the Listen page hears what's playing through your microphone or a browser tab and follows its lyrics
+- **Browser extension** that puts LyricsDB's lyrics inside Spotify, Apple Music and YouTube Music on the web, plus an **embeddable player** for your own site
+- **Built-in lyrics editor**: fix timing (per line or with a global offset), text, duet parts and misplaced translations or romaji, delete lines, refetch from every source, or correct a wrong platform match. Edits go live right away and every previous version is kept
+- **Admin verification**: tracks an admin has confirmed are locked against edits and refreshes, and any edit can be rolled back
 - **Library stats page** showing what's cached, which sources it came from, and how it's synced
 - **Cheap to host**: PostgreSQL plus optional S3-compatible storage. It fits on Supabase or Cloudflare R2 free tiers.
 
@@ -66,7 +71,7 @@ It's useful if you're building a music player, a karaoke app, a Discord or Spoti
   </tr>
   <tr>
     <td align="center"><b>Track page:</b> metadata, platform links and the live player</td>
-    <td align="center"><b>Formats:</b> view, copy or download any export format</td>
+    <td align="center"><b>Get lyrics:</b> view, copy or download any export format</td>
   </tr>
   <tr>
     <td width="50%"><img src=".github/assets/stats.png" alt="Library stats with sync-type chart and provider breakdown"></td>
@@ -108,7 +113,7 @@ No API key and no sign-up. The public instance already has a **large, growing li
 | New songs (fetched live from lyrics sources)  | 6 per minute   |
 | Burst limit (all requests)                    | 15 per second  |
 
-If you go over a limit, you get an HTTP `429` with a `retryAfter` value telling you how many seconds to wait. See the [rate limit guide](https://lyricsdb.kollod.dev/docs/rate-limits) for details.
+If you go over a limit, you get an HTTP `429` with a `retryAfter` value (and a `Retry-After` header) telling you how many seconds to wait. See the [rate limit guide](https://lyricsdb.kollod.dev/docs/rate-limits) for details.
 
 ### Public API or self-hosting?
 
@@ -139,12 +144,13 @@ cp .env.example .env
 docker compose up -d
 ```
 
-This starts the database, the API and the website together. Open **http://localhost:3000** and search for a song. 
-> Don't want to build the images yourself? `docker-compose.image.yml` uses the prebuilt images from `ghcr.io/anson10124/lyricsdb-api` and `ghcr.io/anson10124/lyricsdb-web` instead.
+This starts the database, the API and the website together. Open **http://localhost:3000** and search for a song.
+
+> The containers run in production mode, so to use the lyrics editor locally add `TURNSTILE_DISABLED=true` to `.env` (or set up [Turnstile](https://lyricsdb.kollod.dev/docs/self-hosting#turnstile-human-check-for-edits)). For a real server, use `docker-compose.image.yml` (prebuilt images from `ghcr.io/anson10124/lyricsdb-api` and `lyricsdb-web`) or `docker-compose.prod.yml` (builds from source). Both require a `POSTGRES_PASSWORD`.
 
 ### Option 2: Run from source (for development)
 
-**You'll need:** Node.js 18 or newer, [pnpm](https://pnpm.io/installation) 9 or newer, and Docker (only for the local database).
+**You'll need:** Node.js 22.12 or newer, [pnpm](https://pnpm.io/installation) 9, and Docker (only for the local database).
 
 ```bash
 # 1. Get the code and install dependencies
@@ -169,19 +175,22 @@ Once it's running:
 | :---------------------- | :------------------------------------------------------- |
 | Website              | [http://localhost:3000](http://localhost:3000)           |
 | API                  | [http://localhost:4000](http://localhost:4000)           |
-| Interactive API docs | [http://localhost:4000/docs](http://localhost:4000/docs) |
+| Interactive API docs | [http://localhost:4000/api/docs](http://localhost:4000/api/docs) |
 | Guides               | [http://localhost:3000/docs](http://localhost:3000/docs) |
 
 ---
 
 ## Using the web app
 
-1. **Search.** Type a song or artist, or paste a Spotify, Apple Music or Deezer link. Use <kbd>↑</kbd> <kbd>↓</kbd> and <kbd>Enter</kbd> to pick a result.
-2. **Listen along.** The **Interactive** tab plays the lyrics in sync. Use the buttons to restart, show or hide the translation and romanization, or open the **fullscreen** player.
-3. **Export.** Switch to any format tab (TTML, LRC, YRC, QRC, ASS, JSON…) to view the file, then **Copy** or **Download** it.
-4. **Help keep it accurate.** Tracks an admin has verified are locked against edits and automatic refreshes. If something looks wrong, click **Edit**. **Refetch** in its Lyrics tab asks every source for the lyrics again and lists what they have, ranked by score; every result has a small preview, all following one silent clock, so you can compare their timing side by side and load one into the editor. It only fetches lyrics and never changes platform IDs. You can also fix things yourself: change line times or the whole offset, fix text, drag a translation or romaji onto the right line, mark duet parts, delete lines, or correct the platform IDs if the wrong song was matched. Edits go live immediately (after a Cloudflare Turnstile check). Verified tracks can't be edited. Lyrics someone edited can't be replaced by a refresh, and an ID someone removed is never matched to that track again.
+1. **Search.** Type a song or artist, or paste a link from Spotify, Apple Music, Deezer, YouTube Music, NetEase or QQ Music. Use <kbd>↑</kbd> <kbd>↓</kbd> and <kbd>Enter</kbd> to pick a result.
+2. **Listen along.** The track page plays the lyrics in sync, with an audio preview where one exists. Show or hide the translation and romanization, or open the **fullscreen** player.
+3. **Look at the artwork.** The **Artwork** tab (next to **Lyrics**) shows the motion artwork and Spotify Canvas when a track has them, the cover image in several sizes, and its colour palette. Click a colour to copy it; each one shows its contrast against the background.
+4. **Export.** Click **Get lyrics** to open the export sheet. Pick a format (TTML, LRC, ESLRC, YRC, QRC, ASS or JSON) to view the file, then **Copy** or **Download** it. The **Metadata** and **API** tabs show the track's details and ready-made `curl` commands.
+5. **Help keep it accurate.** If something looks wrong, click **Edit**. **Refetch** in its Lyrics tab asks every source for the lyrics again and lists what they have, ranked by score; every result has a small preview, all following one silent clock, so you can compare their timing side by side and load one into the editor. You can also fix things yourself: change line times or the whole offset, fix text, drag a translation or romaji onto the right line, mark duet parts, delete lines, or correct the platform IDs if the wrong song was matched. Edits go live immediately (after a Cloudflare Turnstile check). Tracks an admin has verified are locked and can't be edited. Lyrics someone edited can't be replaced by a refresh, and an ID someone removed is never matched to that track again.
 
-The **Stats** page (top right) shows how many tracks are cached, how they're synced, and which sources they came from.
+The **Listen** page identifies a song playing near you (through the microphone) or in another browser tab, then follows along with its lyrics. Only a few-KB audio fingerprint made in your browser is sent, never the audio itself.
+
+The **Stats** page shows how many tracks are cached, how they're synced, and which sources they came from.
 
 ---
 
@@ -209,6 +218,20 @@ curl "https://lyricsdb.kollod.dev/api/lyrics?platform=spotify&id=4cOdK2wGLETKBW3
 curl "https://lyricsdb.kollod.dev/api/tracks?platform=spotify&id=4cOdK2wGLETKBW3PvgPWqT"
 ```
 
+**Find lyrics by title and artist (when you have no platform ID):**
+
+```bash
+curl -i "https://lyricsdb.kollod.dev/api/lyrics/fuzzy?title=Never%20Gonna%20Give%20You%20Up&artist=Rick%20Astley&duration=213&format=lrc"
+```
+
+The `X-Match-Score` header (0 to 1) tells you how close the match is.
+
+**Get lyrics again for a track you've already looked up (cheapest call):**
+
+```bash
+curl "https://lyricsdb.kollod.dev/api/tracks/<trackId>/lyrics?format=lrc"
+```
+
 **Watch progress live while new lyrics are fetched (Server-Sent Events):**
 
 ```bash
@@ -216,6 +239,20 @@ curl -N "https://lyricsdb.kollod.dev/api/lyrics/stream?url=https://open.spotify.
 ```
 
 > Already-cached tracks return instantly. To re-check a cached track against all sources, add `&forceRefresh=true` to the stream URL. If the refresh finds nothing usable, the existing lyrics are kept. Verified tracks and community-edited lyrics are never overwritten.
+
+More recipes (JavaScript, TypeScript, Python, handling rate limits, parsing the JSON format, artwork sizes) are in the [code examples](https://lyricsdb.kollod.dev/docs/examples), and every endpoint is listed in the [API overview](https://lyricsdb.kollod.dev/docs/api-overview).
+
+---
+
+## Browser extension
+
+The **LyricsDB Lyrics** extension swaps the built-in lyrics on **Spotify**, **Apple Music** and **YouTube Music** (in the browser) for LyricsDB's word-synced lyrics, with translation, romanization and a timing offset. It works in Chrome, Brave and other Chromium browsers.
+
+It isn't on the Chrome Web Store yet. Download the zip from the [extension page](https://lyricsdb.kollod.dev/extension) or the [latest release](https://github.com/Anson10124/LyricsDB/releases/latest), then load it unpacked from `chrome://extensions`. Each release is built by GitHub Actions and can be checked with `gh attestation verify lyricsdb-extension-chrome.zip --repo Anson10124/LyricsDB`.
+
+In its settings you can point it at your own LyricsDB server instead of the public one (an `https://` address).
+
+Want lyrics on your own site instead? The [embeddable player](https://lyricsdb.kollod.dev/docs/embed) is the same player in an iframe, kept in time with your audio through `postMessage`.
 
 ---
 
@@ -227,13 +264,15 @@ Pick a format with the `format=` query parameter.
 | :------------------ | :------------------------- | :----------------- | :---------------------- | :-------------------------------------------------------------- |
 | **JSON**            | `format=json`              | `application/json` | Syllable / Word / Plain | Compact token array `[vocalType, startMs, lengthMs, text]`      |
 | **TTML**            | `format=ttml`              | `application/xml`  | Syllable / Word         | Apple Music–style Timed Text XML with background vocals & duets |
-| **LRC**             | `format=lrc`               | `text/plain`       | Line                    | Classic `[mm:ss.xx]` lyrics supported by most players           |
+| **LRC**             | `format=lrc`               | `text/plain`       | Line                    | Classic `[mm:ss.xxx]` lyrics supported by most players          |
 | **LRCA2**           | `format=lrca2`             | `text/plain`       | Syllable                | Enhanced A2 LRC with per-syllable timing                        |
 | **YRC**             | `format=yrc`               | `text/plain`       | Syllable                | NetEase Cloud Music format                                      |
 | **QRC**             | `format=qrc`               | `text/plain`       | Syllable                | QQ Music format                                                 |
 | **ESLRC**           | `format=eslrc`             | `text/plain`       | Syllable                | Extended Synced LRC                                             |
 | **ASS**             | `format=ass`               | `text/plain`       | Syllable / Karaoke      | Karaoke subtitles for video players (Aegisub, mpv, VLC…)        |
-| **LYL / LYS / LQE** | `format=lyl`, `lys`, `lqe` | `text/plain`       | Line / Syllable         | Specialized karaoke & lyric player formats                      |
+| **LYL / LYS / LQE** | `format=lyl`, `lys`, `lqe` | `text/plain`       | Line / Syllable         | Lyricify Lines, Lyricify Syllable and Lyricify Quick Export     |
+
+Real samples of every format are in the [format guide](https://lyricsdb.kollod.dev/docs/formats).
 
 ---
 
@@ -322,8 +361,8 @@ This runs PostgreSQL, the NestJS API and the Next.js website on your machine. Ly
 
    ```env
    # Database
-   DATABASE_URL=postgres://postgres:[PASSWORD]@db.[PROJECT_REF].supabase.co:5432/postgres
-   DIRECT_URL=postgres://postgres:[PASSWORD]@db.[PROJECT_REF].supabase.co:5432/postgres
+   DATABASE_URL=postgres://postgres.[PROJECT_REF]:[PASSWORD]@aws-0-[REGION].pooler.supabase.com:6543/postgres?pgbouncer=true
+   DIRECT_URL=postgres://postgres.[PROJECT_REF]:[PASSWORD]@aws-0-[REGION].pooler.supabase.com:5432/postgres
    DATABASE_SSL=require
 
    # Storage (S3 protocol)
@@ -335,10 +374,9 @@ This runs PostgreSQL, the NestJS API and the Next.js website on your machine. Ly
    STORAGE_FORCE_PATH_STYLE=true
    ```
 
-4. Create the tables and start the app:
+4. Start the app. The API creates the tables when it starts (it needs to be able to run `CREATE EXTENSION pg_trgm`, which Supabase allows):
 
    ```bash
-   pnpm db:push
    docker compose up -d api web
    ```
 
@@ -363,16 +401,18 @@ STORAGE_FORCE_PATH_STYLE=false
 </details>
 
 <details>
-<summary><b>D. Coolify</b></summary>
+<summary><b>D. Coolify</b> (how the public instance runs)</summary>
 
 <br>
 
-1. In your Coolify dashboard, create a **Docker Compose** resource from this repository.
-2. Under **Domains**, set your domain (e.g. `https://lyricsdb.yourdomain.com`) on the `web` service, port `3000`. The website forwards all `/api/*` requests to the `api` service on port `4000`.
-3. Add your database and storage environment variables.
-4. Click **Deploy**.
+1. In your Coolify dashboard, create a **Docker Compose** resource from this repository, using `docker-compose.image.yml` (prebuilt images) or `docker-compose.prod.yml` (built on the server).
+2. Under **Domains**, set your domain (e.g. `https://lyricsdb.yourdomain.com`) on the `web` service, port `3000`. The website forwards all `/api/*` requests to the `api` service on port `4000`. Optionally give the `api` service the same domain with the `/api` path, so API calls skip the website.
+3. Add the environment variables: at least `POSTGRES_PASSWORD`, `PUBLIC_URL`, `ADMIN_TOKEN`, `IP_HASH_SECRET` and the Turnstile keys, plus your database and storage settings if you use hosted ones.
+4. Click **Deploy**. To redeploy automatically after every push to `main`, add the `COOLIFY_WEBHOOK_URL` and `COOLIFY_TOKEN` secrets to the GitHub repository.
 
 </details>
+
+The full **[self-hosting guide](https://lyricsdb.kollod.dev/docs/self-hosting)** covers each option step by step, plus Cloudflare (getting visitors' real IPs, Turnstile and cache rules), backups, updating and troubleshooting.
 
 > **Why object storage?** The lyrics files are kept in S3-compatible storage, and PostgreSQL only holds a small index. That keeps the database tiny, so a free tier can hold **1,000,000+ tracks**. Without storage settings, everything stays in PostgreSQL, which works fine for smaller libraries.
 
@@ -385,17 +425,22 @@ Every setting is **optional**. LyricsDB runs locally without editing `.env`. See
 | Variable                                           | What it does                                                                  |
 | :------------------------------------------------- | :---------------------------------------------------------------------------- |
 | `DATABASE_URL` / `DIRECT_URL`                      | PostgreSQL connection (defaults to the local Docker database)                 |
-| `DATABASE_SSL`                                     | Set to `require` for hosted databases (auto-enabled for Supabase)             |
+| `DATABASE_SSL` / `DATABASE_PREPARE`                | SSL and prepared statements for hosted databases and poolers (auto-detected for Supabase) |
+| `POSTGRES_PASSWORD`                                | Password for the bundled PostgreSQL (required by the server compose files)    |
 | `STORAGE_*`                                        | S3-compatible storage for lyrics files (Supabase Storage, R2, AWS S3, MinIO) |
 | `PORT`                                             | API port (default `4000`)                                                     |
-| `PUBLIC_URL`                                       | Your public domain, used in the API docs                                      |
+| `PUBLIC_URL`                                       | Your public domain, used in the API docs and as the Turnstile hostname        |
 | `TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY`      | Cloudflare Turnstile human check for community edits (required in production unless `TURNSTILE_DISABLED=true`) |
-| `ADMIN_TOKEN`                                      | Bearer token for the admin routes: verify, unverify, edit history, revert (off when empty) |
+| `TURNSTILE_HOSTNAMES`                              | Hostnames Turnstile tokens may come from (defaults to `PUBLIC_URL`'s host)    |
+| `ADMIN_TOKEN`                                      | Bearer token for the admin routes: verify, unverify, edit history, revert (off when empty or under 32 characters) |
 | `IP_HASH_SECRET`                                   | Key for the hash of an editor's IP kept with each edit                        |
-| `TRUST_PROXY` / `CLIENT_IP_HEADER`                 | How the API finds a visitor's IP for rate limiting ([see `.env.example`](.env.example)) |
-| `API_INTERNAL_URL` / `NEXT_PUBLIC_API_URL`         | Where the website sends API requests (auto-detected by default)               |
+| `TRUST_PROXY` / `CLIENT_IP_HEADER`                 | How the API finds a visitor's IP for rate limiting ([see the guide](https://lyricsdb.kollod.dev/docs/self-hosting#getting-visitors-real-ips)) |
+| `API_INTERNAL_URL` / `NEXT_PUBLIC_API_URL`         | Where the website sends API requests (read when the web app is built)         |
+| `NEXT_PUBLIC_SITE_URL`                             | Your site's address for canonical links, share cards and the sitemap (read at build time) |
 | `APPLE_MUSIC_USER_TOKEN`                           | Enables the optional Apple Music source ([see above](#where-the-lyrics-come-from)) |
 | `LYRICIFY_*`                                       | Enables the optional Lyricify source ([see above](#where-the-lyrics-come-from)) |
+| `SPOTIFY_SP_DC`                                    | Enables Spotify Canvas lookups for the Artwork tab                            |
+| `NETEASE_REAL_IP`                                  | The address sent to NetEase when fetching audio previews                      |
 
 ---
 
@@ -407,16 +452,20 @@ LyricsDB is a [Turborepo](https://turbo.build/) monorepo:
 lyricsdb/
 ├── apps/
 │   ├── api/                 # NestJS backend: REST API, SSE streaming, Swagger docs
-│   └── web/                 # Next.js 16 website: search, lyrics player, stats & Fumadocs docs
+│   ├── web/                 # Next.js 16 website: search, player, artwork, listen, stats & Fumadocs docs
+│   └── extension/           # WXT browser extension for Spotify, Apple Music & YouTube Music
 ├── packages/
 │   ├── database/            # Drizzle ORM schema, migrations and PostgreSQL client
 │   ├── lyrics/              # Lyrics fetching, matching and format conversion engine
-│   ├── music-resolver/      # Cross-platform link & ISRC resolver
+│   ├── music-resolver/      # Cross-platform link & ISRC resolver, provider rate limiter
+│   ├── embed-protocol/      # postMessage types shared by the embed and the extension
+│   ├── audio-fingerprint/   # Shazam & NetEase audio fingerprints (WebAssembly) for the Listen page
 │   ├── types/               # Shared TypeScript types
-│   ├── ui/                  # Shared React components
 │   ├── eslint-config/       # Shared ESLint config
 │   └── typescript-config/   # Shared tsconfig presets
-├── docker-compose.yml       # Build & run the full stack
+├── docker-compose.yml       # Run the full stack locally
+├── docker-compose.prod.yml  # Server setup, built from source
+├── docker-compose.image.yml # Server setup with the prebuilt images
 └── turbo.json               # Turborepo task pipeline
 ```
 
@@ -429,13 +478,16 @@ lyricsdb/
 | `pnpm build`                  | Build everything for production               |
 | `pnpm db:up` / `pnpm db:down` | Start / stop the local PostgreSQL container   |
 | `pnpm db:push`                | Create or update the database tables          |
+| `pnpm db:generate`            | Write a SQL migration from schema changes     |
 | `pnpm db:studio`              | Browse the database in Drizzle Studio         |
 | `pnpm lint` / `pnpm check-types` | Lint and type-check the whole repo         |
 | `pnpm test`                   | Run every package's tests                     |
+| `pnpm --filter extension dev` | Run the browser extension with hot reload     |
+| `pnpm --filter web generate:api` | Rebuild the API reference pages in the docs from `apps/web/openapi.json`, which the API rewrites when it starts in development |
 
 ### Undoing a bad edit
 
-Before an edit is saved, the track's previous lyrics, Verified flag and platform IDs are stored in the `track_revisions` table. With `ADMIN_TOKEN` set, roll a track back through the API:
+Before an edit is saved, the track's previous lyrics, Verified flag and platform IDs are stored in the `track_revisions` table. With `ADMIN_TOKEN` set (generate one with `openssl rand -hex 32`), roll a track back through the API:
 
 ```bash
 # List a track's edits, newest first
