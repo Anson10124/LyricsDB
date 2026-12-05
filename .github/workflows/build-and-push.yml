@@ -36,6 +36,20 @@ jobs:
       - name: Lint, type-check and test
         run: pnpm turbo run lint check-types test --ui=stream
 
+      # The api container applies only the committed migrations, so a schema change
+      # without one would never reach the database. drizzle-kit writes a new file
+      # here if the schema differs from the last migration's snapshot.
+      - name: Check every schema change has a migration
+        timeout-minutes: 5
+        run: |
+          pnpm --filter @repo/database db:generate
+          changes=$(git status --porcelain -- packages/database/drizzle)
+          if [ -n "$changes" ]; then
+            echo "$changes"
+            echo "::error::The database schema changed without a migration. Run pnpm db:generate and commit the new file in packages/database/drizzle."
+            exit 1
+          fi
+
   build-and-push:
     needs: verify
     if: github.event_name != 'pull_request'
