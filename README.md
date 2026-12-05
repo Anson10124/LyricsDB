@@ -412,7 +412,7 @@ STORAGE_FORCE_PATH_STYLE=false
 
 </details>
 
-The full **[self-hosting guide](https://lyricsdb.kollod.dev/docs/self-hosting)** covers each option step by step, plus Cloudflare (getting visitors' real IPs, Turnstile and cache rules), backups, updating and troubleshooting.
+The full **[self-hosting guide](https://lyricsdb.kollod.dev/docs/self-hosting)** covers each option step by step, plus Cloudflare (getting visitors' real IPs, Turnstile, cache rules and optional cache purging), backups, updating and troubleshooting.
 
 > **Why object storage?** The lyrics files are kept in S3-compatible storage, and PostgreSQL only holds a small index. That keeps the database tiny, so a free tier can hold **1,000,000+ tracks**. Without storage settings, everything stays in PostgreSQL, which works fine for smaller libraries.
 

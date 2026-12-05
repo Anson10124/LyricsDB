@@ -149,7 +149,7 @@ TURNSTILE_SITE_KEY=<from Cloudflare>
 TURNSTILE_SECRET_KEY=<from Cloudflare>
 ```
 
-plus any storage, proxy and optional-source settings from the [reference](#environment-variables) below.
+plus any storage, proxy and optional-source settings from the [reference](#environment-variables) below. Behind Cloudflare, `CLOUDFLARE_ZONE_ID` and `CLOUDFLARE_PURGE_TOKEN` are worth adding too (see [CDN caching and purging](#cdn-caching-and-purging-optional)).
 
 <Callout title="Coolify keeps its own copy of the compose file" type="info">
   Coolify stores the compose file when you create the resource. If a later version of LyricsDB adds a new environment variable to the repository's compose files, add it to Coolify's copy as well, or the container never receives it.
@@ -265,9 +265,37 @@ The API marks the responses a CDN may keep with `Cache-Control` (see [Caching](/
 | 2 | API, by origin headers | Method is `GET` and URI path starts with `/api/` | Eligible for cache, edge TTL "use cache-control header if present, bypass cache if not", browser TTL "respect origin" |
 | 3 | Never cache | Request has an `Authorization` header, or the path contains `/stream`, `/revisions`, `/verify` or `/edit` | Bypass cache |
 
-To keep track data cached for an hour instead of a minute, let the API purge it when a track changes: create an API token (My Profile → API Tokens) with the **Zone → Cache Purge → Purge** permission for your zone, and set `CLOUDFLARE_ZONE_ID` (on the zone's overview page) and `CLOUDFLARE_PURGE_TOKEN` on the API. It purges by cache tag, which works on every plan; on the Free plan Cloudflare allows 5 tag purges a minute, so the API groups changes and sends at most 4 a minute. It also purges every API response once at startup, since a new version may answer differently.
-
 Turning on **Tiered Cache** (Caching → Tiered Cache) helps too. Don't cache HTML pages unless you also purge the cache on every deploy, or visitors may get pages that point at old JavaScript files.
+
+### CDN caching and purging (optional)
+
+Every successful public `GET` (track lookups, lyrics, search, the resolver and so on) says how long a CDN may share it, and tags it with the track it shows. The full list is in [Caching](/docs/api-overview#caching). Browsers are always told `max-age=0`, so they check again on every load and a reload shows the newest copy the CDN has. Errors, streams, admin routes, `POST` requests and the editor's lookups are never marked cacheable.
+
+How long track data stays cached depends on your setup:
+
+| Your setup | What happens |
+| :--- | :--- |
+| No CDN in front | Nothing changes. The headers are harmless and browsers still check again every time. |
+| Cloudflare with the cache rules above, no purge token | Track data and lyrics are cached for **60 seconds** (plus up to 60 seconds of stale-while-revalidate). After an edit, people see the new version within about 1 to 2 minutes. |
+| Cloudflare with `CLOUDFLARE_ZONE_ID` and `CLOUDFLARE_PURGE_TOKEN` set | Track data and lyrics are cached for **an hour**, and the API purges a track from the cache as soon as it's edited, reverted, verified, unverified or refreshed, so changes show within seconds. |
+
+To turn purging on:
+
+1. In Cloudflare, open **My Profile → API Tokens → Create Token → Custom token**.
+2. Give it one permission, **Zone → Cache Purge → Purge**, and under **Zone Resources** pick only your site's zone. It needs nothing else.
+3. Copy the **Zone ID** from the zone's **Overview** page.
+4. Set both on the API container and redeploy:
+
+```dotenv
+CLOUDFLARE_ZONE_ID=<zone ID>
+CLOUDFLARE_PURGE_TOKEN=<the token>
+```
+
+The API logs `Cloudflare cache purging is on` when it starts. It purges by cache tag, which works on every Cloudflare plan. The Free plan allows 5 tag purges a minute for the whole account, so the API groups changes together and sends at most 4 a minute, leaving room for purges you make by hand. If Cloudflare is busy it tries again later; if a purge is refused (a wrong token or zone), it logs an error and the track simply expires after the hour. It also purges every API response once at startup, since a new version may answer differently.
+
+<Callout title="Request counts on the stats page" type="info">
+  Requests that Cloudflare answers from its cache never reach the API, so the request counts on the stats page only include the ones that did. With caching on, those numbers are lower than the real traffic.
+</Callout>
 
 ---
 
@@ -409,6 +437,13 @@ Every setting is optional for a local run. [`.env.example`](https://github.com/A
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | *(empty)* | Cloudflare Turnstile keys for the editor. |
 | `TURNSTILE_HOSTNAMES` | `PUBLIC_URL`'s host | Hostnames Turnstile tokens may come from, comma-separated. |
 | `TURNSTILE_DISABLED` | `false` | `true` allows edits in production without Turnstile. |
+
+### CDN caching
+
+| Variable | Default | What it does |
+| :--- | :--- | :--- |
+| `CLOUDFLARE_ZONE_ID` | *(empty)* | Optional. Your Cloudflare zone's ID, for purging cached API responses when a track changes. |
+| `CLOUDFLARE_PURGE_TOKEN` | *(empty)* | Optional. A Cloudflare API token with only **Zone → Cache Purge → Purge**. With both set, track data is cached for an hour and purged on change; without them, for 60 seconds. See [CDN caching and purging](#cdn-caching-and-purging-optional). |
 
 ### Optional sources
 
