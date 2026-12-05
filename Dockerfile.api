@@ -53,6 +53,13 @@ USER api
 
 EXPOSE 4000
 
+# Healthy while /health answers 200, which needs the database too, so Coolify
+# and Docker can tell when the API has lost it. While starting (the migrations
+# below) it is checked every 5 s, so a new container is used as soon as it is
+# up; after that every 30 s. The 5 s timeout is above /health's own 3 s limit.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --start-interval=5s --retries=3 \
+  CMD ["node", "-e", "fetch('http://127.0.0.1:' + (process.env.PORT || 4000) + '/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+
 # Applies any SQL migrations the database hasn't had yet (packages/database/drizzle),
 # then starts the NestJS API. A failed migration stops the container from starting.
 CMD ["sh", "-c", "pnpm --filter @repo/database db:migrate && pnpm --filter api start:prod"]

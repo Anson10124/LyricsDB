@@ -150,6 +150,7 @@ packages/
 | `pnpm db:studio`                 | Browse the database in Drizzle Studio                                   |
 | `pnpm lint` / `pnpm check-types` | Lint and type-check the whole repo                                      |
 | `pnpm test`                      | Run every package's tests                                               |
+| `pnpm --filter api test:db`      | Test the API on a real, emptied `*_test` DB in `TEST_DATABASE_URL`      |
 | `pnpm --filter extension dev`    | Run the browser extension with hot reload                               |
 | `pnpm --filter web generate:api` | Rebuild the API reference pages in the docs                             |
 

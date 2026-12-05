@@ -17,6 +17,21 @@ jobs:
     permissions:
       contents: read
 
+    # An empty database for the migration check and the database tests
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: lyricsdb_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d lyricsdb_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -35,6 +50,24 @@ jobs:
 
       - name: Lint, type-check and test
         run: pnpm turbo run lint check-types test --ui=stream
+
+      # What the api container does on start, on an empty database. The second
+      # run must find nothing left to apply.
+      - name: Apply the migrations to an empty database
+        timeout-minutes: 5
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/lyricsdb_test
+        run: |
+          pnpm --filter @repo/database db:migrate
+          pnpm --filter @repo/database db:migrate | tee second-run.log
+          grep -q "The database is up to date" second-run.log
+
+      # The SQL the other tests fake: search, duplicate-ID recovery, edits
+      - name: Test against the database
+        timeout-minutes: 10
+        env:
+          TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/lyricsdb_test
+        run: pnpm --filter api test:db
 
       # The api container applies only the committed migrations, so a schema change
       # without one would never reach the database. drizzle-kit writes a new file
