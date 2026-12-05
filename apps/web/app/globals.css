@@ -330,9 +330,16 @@ body {
   );
 }
 
-/* The lyrics' bottom fade (as in .lyrics-mask), alone */
+/* The lyrics' bottom fade (as in .lyrics-mask), and a top fade
+   --scroll-fade-top long (none unless set; see the artwork panel) */
 .scroll-fade-mask {
-  mask-image: linear-gradient(to bottom, black 82%, transparent 100%);
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    black var(--scroll-fade-top, 0px),
+    black 82%,
+    transparent 100%
+  );
 }
 
 /* Lyric lines seek on click; AMLL hashes its class names, so match by suffix */

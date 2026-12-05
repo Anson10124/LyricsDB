@@ -710,25 +710,28 @@ function ArtworkContent({
   const { palette, fromTrack } = resolvePalette(artwork);
 
   return (
-    // The scroll area spans the window (see the track view). When everything
-    // fits there is nothing to scroll and nothing fades; otherwise the bottom
-    // fades like the lyrics. --art: the size of the track page's own cover
-    // (400px), smaller on screens too short to show it whole.
+    // The scroll area spans the window, top to bottom (see the track view;
+    // --panel-top is how far down it the panel sits). When everything fits
+    // there is nothing to scroll and nothing fades; otherwise the bottom
+    // fades like the lyrics, and the top fades from the window's top edge to
+    // where the content starts, so it is clear at rest. --art: the size of
+    // the track page's own cover (400px), smaller on screens too short to
+    // show it whole.
     <div
       ref={scrollerRef}
       className={cn(
-        "h-full overscroll-contain [--art:clamp(160px,calc(100svh-16rem),400px)] [scrollbar-width:thin]",
+        "h-full overscroll-contain [--art:clamp(160px,calc(100svh-16rem),400px)] [--scroll-fade-top:var(--panel-top,0px)] [scrollbar-width:thin]",
         fits ? "overflow-y-hidden" : "scroll-fade-mask overflow-y-auto",
       )}
     >
       {/* The page's own column (max-w-6xl, centred, px-5) plus the panel's
-          4px inset. Placed by the window's width, so a scrollbar can't shift
-          or narrow it; no right padding, so nothing reaches under the
-          scrollbar. When it scrolls, room at the end so the last row scrolls
-          clear of the fade. */}
+          4px inset, starting where the panel sits. Placed by the window's
+          width, so a scrollbar can't shift or narrow it; no right padding, so
+          nothing reaches under the scrollbar. When it scrolls, room at the
+          end so the last row scrolls clear of the fade. */}
       <div
         className={cn(
-          "@container ml-[calc(50vw-min(50vw,36rem))] w-[calc(min(100vw,72rem)-1.5rem)] pt-2 pl-6",
+          "@container ml-[calc(50vw-min(50vw,36rem))] w-[calc(min(100vw,72rem)-1.5rem)] pt-[calc(var(--panel-top,0px)+0.5rem)] pl-6",
           !fits && "pb-[18svh]",
         )}
       >

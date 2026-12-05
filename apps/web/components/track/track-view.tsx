@@ -72,7 +72,7 @@ function TrackTabs({
       transition={spring.smooth}
       role="tablist"
       aria-label="Track view"
-      className="flex w-fit gap-1 rounded-full bg-white/10 p-1 ring-1 ring-white/15 backdrop-blur-xl"
+      className="pointer-events-auto flex w-fit gap-1 rounded-full bg-white/10 p-1 ring-1 ring-white/15 backdrop-blur-xl"
     >
       {TRACK_TABS.map((item) => {
         const selected = tab === item.key;
@@ -508,6 +508,33 @@ export function TrackView({
     };
   }, [swapCount, view, animateSwap, reduceMotion, swapScope]);
 
+  // How far down the window the artwork panel sits. Its scroll area reaches
+  // up to the window's top edge, as it does down to the bottom one, so
+  // content fades out at the top of the window. Measured from the tab row and
+  // the grid, which never animate (the panel slides in), before the panel
+  // paints and again on resize (phones space the rows differently).
+  const tabRowRef = useRef<HTMLDivElement | null>(null);
+  const [panelTop, setPanelTop] = useState(0);
+  useLayoutEffect(() => {
+    if (!artworkOpen) return;
+    const measure = () => {
+      const row = tabRowRef.current;
+      const grid = swapScope.current;
+      if (!row || !grid) return;
+      const rowGap = parseFloat(getComputedStyle(grid).rowGap) || 0;
+      setPanelTop(
+        Math.round(
+          row.getBoundingClientRect().bottom -
+            grid.getBoundingClientRect().top +
+            rowGap,
+        ),
+      );
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [artworkOpen, swapScope]);
+
   const artwork = resolveTrackArtwork(track.artwork, 1000);
   const videoCover = artwork.videoCover;
   // The still cover goes through next/image, which picks its own size. The
@@ -551,8 +578,14 @@ export function TrackView({
               : "relative z-10 mx-auto grid h-full w-full max-w-6xl grid-rows-[auto_minmax(0,1fr)] gap-6 px-5 pt-24 pb-6 lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)] lg:grid-rows-1 lg:gap-14 lg:pb-8 phone:gap-2 phone:pt-16 phone:pb-3 phone-wide:grid-cols-[280px_minmax(0,1fr)] phone-wide:grid-rows-1 phone-wide:gap-6"
         }
       >
+        {/* Above the artwork panel's scroll area, which reaches up behind it;
+            only the switch itself takes the pointer, so the wheel scrolls the
+            panel from either side of it */}
         {showTabs && (
-          <div className="order-2 flex justify-center lg:order-first lg:col-span-full phone-wide:order-first phone-wide:col-span-full">
+          <div
+            ref={tabRowRef}
+            className="pointer-events-none relative z-20 order-2 flex justify-center lg:order-first lg:col-span-full phone-wide:order-first phone-wide:col-span-full"
+          >
             <TrackTabs tab={tab} onChange={switchTab} />
           </div>
         )}
@@ -779,16 +812,19 @@ export function TrackView({
             )}
 
             {/* Fades in and out with the lyrics area around it. Its scroll
-                area reaches past this column to both sides of the window and
-                down to its bottom edge (the grid's pb), so it scrolls from
-                anywhere and the scrollbar sits at the window's edge; the
-                panel lines its content back up with this column. */}
+                area reaches past this column to both sides of the window,
+                down to its bottom edge (the grid's pb) and up to its top edge
+                (--panel-top, measured above), so it scrolls from anywhere,
+                the scrollbar sits at the window's edge and content fades out
+                at the top and bottom of the window; the panel lines its
+                content back up with this column. */}
             {artworkOpen && (
               <div
                 id="track-panel-artwork"
                 role="tabpanel"
                 aria-labelledby="track-tab-artwork"
-                className="absolute top-0 right-[calc(50%-50vw)] -bottom-6 left-[calc(50%-50vw)] z-10 lg:-bottom-8 phone:-bottom-3"
+                style={{ "--panel-top": `${panelTop}px` } as React.CSSProperties}
+                className="absolute -top-(--panel-top) right-[calc(50%-50vw)] -bottom-6 left-[calc(50%-50vw)] z-10 lg:-bottom-8 phone:-bottom-3"
               >
                 <ArtworkPanel track={track} />
               </div>
