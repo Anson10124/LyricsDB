@@ -60,6 +60,7 @@ async function bootstrap() {
     exposedHeaders: [
       "X-Preview-Start-Ms",
       "X-Preview-End-Ms",
+      "Retry-After",
       "Retry-After-medium",
       "X-Match-Score",
       "X-Match-Track-Id",
