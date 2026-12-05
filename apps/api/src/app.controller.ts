@@ -1,6 +1,22 @@
-import { Controller, Get } from "@nestjs/common";
-import { ApiOkResponse, ApiOperation, ApiTags } from "@nestjs/swagger";
-import { AppService } from "./app.service";
+import { Controller, Get, HttpStatus, Res } from "@nestjs/common";
+import {
+  ApiOkResponse,
+  ApiOperation,
+  ApiServiceUnavailableResponse,
+  ApiTags,
+} from "@nestjs/swagger";
+import type { Response } from "express";
+import { AppService, type HealthStatus } from "./app.service";
+
+const healthSchema = (status: string, message: string, database: string) => ({
+  type: "object" as const,
+  properties: {
+    status: { type: "string", example: status },
+    message: { type: "string", example: message },
+    database: { type: "string", example: database },
+    timestamp: { type: "string", example: "2026-08-20T22:31:20.790Z" },
+  },
+});
 
 @ApiTags("System")
 @Controller(["api", ""])
@@ -31,21 +47,28 @@ export class AppController {
 
   @ApiOperation({
     summary: "Health Check",
-    description: "Returns current server health status and timestamp.",
+    description:
+      "Whether the API is up and can reach its database. Answers 503 when the database doesn't answer within 3 seconds.",
   })
   @ApiOkResponse({
-    description: "Health check response",
-    schema: {
-      type: "object",
-      properties: {
-        status: { type: "string", example: "ok" },
-        message: { type: "string", example: "LyricsDB API is running" },
-        timestamp: { type: "string", example: "2026-08-20T22:31:20.790Z" },
-      },
-    },
+    description: "The API and its database are working",
+    schema: healthSchema("ok", "LyricsDB API is running", "ok"),
+  })
+  @ApiServiceUnavailableResponse({
+    description: "The API is running but can't reach its database",
+    schema: healthSchema(
+      "error",
+      "LyricsDB API can't reach its database",
+      "unreachable",
+    ),
   })
   @Get("health")
-  getHealth() {
-    return this.appService.getHealth();
+  async getHealth(
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<HealthStatus> {
+    const health = await this.appService.getHealth();
+    // Same body either way, so uptime monitors can read both
+    if (health.status !== "ok") res.status(HttpStatus.SERVICE_UNAVAILABLE);
+    return health;
   }
 }

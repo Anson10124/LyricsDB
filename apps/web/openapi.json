@@ -83,12 +83,12 @@
     },
     "/api/health": {
       "get": {
-        "description": "Returns current server health status and timestamp.",
+        "description": "Whether the API is up and can reach its database. Answers 503 when the database doesn't answer within 3 seconds.",
         "operationId": "AppController_getHealth[0]",
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Health check response",
+            "description": "The API and its database are working",
             "content": {
               "application/json": {
                 "schema": {
@@ -101,6 +101,38 @@
                     "message": {
                       "type": "string",
                       "example": "LyricsDB API is running"
+                    },
+                    "database": {
+                      "type": "string",
+                      "example": "ok"
+                    },
+                    "timestamp": {
+                      "type": "string",
+                      "example": "2026-08-20T22:31:20.790Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The API is running but can't reach its database",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "example": "error"
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "LyricsDB API can't reach its database"
+                    },
+                    "database": {
+                      "type": "string",
+                      "example": "unreachable"
                     },
                     "timestamp": {
                       "type": "string",
@@ -120,12 +152,12 @@
     },
     "/health": {
       "get": {
-        "description": "Returns current server health status and timestamp.",
+        "description": "Whether the API is up and can reach its database. Answers 503 when the database doesn't answer within 3 seconds.",
         "operationId": "AppController_getHealth[1]",
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Health check response",
+            "description": "The API and its database are working",
             "content": {
               "application/json": {
                 "schema": {
@@ -138,6 +170,38 @@
                     "message": {
                       "type": "string",
                       "example": "LyricsDB API is running"
+                    },
+                    "database": {
+                      "type": "string",
+                      "example": "ok"
+                    },
+                    "timestamp": {
+                      "type": "string",
+                      "example": "2026-08-20T22:31:20.790Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The API is running but can't reach its database",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "example": "error"
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "LyricsDB API can't reach its database"
+                    },
+                    "database": {
+                      "type": "string",
+                      "example": "unreachable"
                     },
                     "timestamp": {
                       "type": "string",

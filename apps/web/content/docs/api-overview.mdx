@@ -69,7 +69,7 @@ Every route also answers without the `/api` prefix when you call the API contain
 
 | Method & path | Reference | What it does |
 | :--- | :--- | :--- |
-| `GET /api/health` | [Health check](/docs/system/getHealth) | `{"status":"ok"}` while the API is up. Good for uptime checks. |
+| `GET /api/health` | [Health check](/docs/system/getHealth) | `{"status":"ok"}` while the API is up and can reach its database, HTTP 503 when it can't. Good for uptime checks. |
 | `GET /api/system/providers` | [Provider health](/docs/system/getProviderMetrics) | Each upstream source's queue, limits and cooldown. |
 | `GET /api/turnstile/config` | | The public Turnstile site key the editor needs. |
 
