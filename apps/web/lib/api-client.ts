@@ -96,6 +96,14 @@ export function getActivityStreamUrl(): string {
 }
 
 /**
+ * Builds the SSE URL for the live library stats on the stats page.
+ */
+export function getStatsStreamUrl(): string {
+  const apiBase = getApiBaseUrl();
+  return `${apiBase}/api/stats/stream`;
+}
+
+/**
  * Fetches sanitized track metadata by internal UUID.
  */
 export async function fetchTrackById(

@@ -1,5 +1,6 @@
 import type { LyricsType } from "./lyrics.js";
 import type { ArtworkMetadata } from "./track.js";
+import type { ActivityTrackSummary } from "./activity.js";
 
 export interface LibraryStatsTotals {
   tracks: number;
@@ -75,3 +76,16 @@ export interface LibraryStats {
   recentlyAdded: LibraryRecentTrack[];
   requests: LibraryRequestStats;
 }
+
+// Messages on the live stats stream (/api/stats/stream). "stats" is a whole
+// snapshot: the first one when the stream opens, then a fresh one shortly after
+// tracks are added. "added" names a new track as soon as it is saved.
+export type StatsStreamEvent =
+  | { type: "stats"; stats: LibraryStats }
+  | {
+      type: "added";
+      id: string;
+      track: ActivityTrackSummary;
+      timestamp: number;
+    }
+  | { type: "heartbeat"; timestamp: number };

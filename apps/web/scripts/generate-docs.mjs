@@ -29,6 +29,7 @@ const PAGES = {
   'resolver/resolveByQuery': { op: 'ResolverController_resolveByQuery' },
   'resolver/resolveByBody': { op: 'ResolverController_resolveByBody' },
   'library/getStats': { op: 'StatsController_getStats' },
+  'library/streamStats': { op: 'StatsController_streamStats' },
   'library/getActivityCount': { op: 'ActivityController_getCount' },
   'library/streamActivity': { op: 'ActivityController_streamActivity' },
   'system/getProviderMetrics': { op: 'SystemController_getProviderMetrics' },

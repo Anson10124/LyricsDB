@@ -2,8 +2,8 @@
 
 import { useEffect, useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { toast } from "sonner";
 import { getActivityStreamUrl } from "@/lib/api-client";
+import { showNewTrackToast } from "@/components/new-track-toast";
 
 interface LiveActivityToasterProps {
   enabled?: boolean;
@@ -69,25 +69,7 @@ export function LiveActivityToaster({
               return;
             }
 
-            const title = trackData.title || "Unknown Track";
-            const artist =
-              trackData.artist ||
-              (Array.isArray(trackData.artists)
-                ? trackData.artists.join(", ")
-                : "Unknown Artist");
-            const description = `${title} • ${artist}`;
-
-            const action = trackData.id
-              ? {
-                  label: "View",
-                  onClick: () => router.push(`/track/${trackData.id}`),
-                }
-              : undefined;
-
-            toast.success("New Track Available", {
-              description,
-              action,
-            });
+            showNewTrackToast(trackData, (id) => router.push(`/track/${id}`));
           }
         } catch (err) {
           console.error("Failed to parse activity event:", err);

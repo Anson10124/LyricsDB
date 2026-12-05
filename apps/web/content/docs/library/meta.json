@@ -1,4 +1,4 @@
 {
   "title": "Library & Activity",
-  "pages": ["getStats", "getActivityCount", "streamActivity"]
+  "pages": ["getStats", "streamStats", "getActivityCount", "streamActivity"]
 }

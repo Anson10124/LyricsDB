@@ -26,6 +26,9 @@ const TOTAL_TRACKS_TTL_MS = 60_000;
 @Injectable()
 export class ActivityService {
   private readonly activitySubject = new Subject<ActivityEvent>();
+  // Every track added to the database, for other services that react to it
+  public readonly trackAdded$: Observable<ActivityEvent> =
+    this.activitySubject.asObservable();
   private readonly recentAddedIds = new Set<string>();
   private readonly openStreams = new Map<string, number>();
   private openStreamsTotal = 0;
@@ -110,12 +113,22 @@ export class ActivityService {
    * total limits until it closes. Throws HTTP 429 when either is reached.
    */
   public openActivityStream(clientKey: string): Observable<MessageEvent> {
+    return this.openLiveStream(clientKey, this.getActivityStream());
+  }
+
+  /**
+   * Counts a live stream (activity, stats) against the per-client and total
+   * limits until it closes. The limits are shared, so a client can't hold more
+   * by spreading its streams over several endpoints. Throws HTTP 429 when
+   * either limit is reached.
+   */
+  public openLiveStream<T>(clientKey: string, stream: Observable<T>): Observable<T> {
     const held = this.openStreams.get(clientKey) ?? 0;
     if (held >= MAX_STREAMS_PER_CLIENT || this.openStreamsTotal >= MAX_STREAMS_TOTAL) {
       throw new HttpException(
         {
           statusCode: HttpStatus.TOO_MANY_REQUESTS,
-          message: "Too many open activity streams. Close one and try again.",
+          message: "Too many open live streams. Close one and try again.",
           error: "Too Many Requests",
         },
         HttpStatus.TOO_MANY_REQUESTS,
@@ -133,7 +146,7 @@ export class ActivityService {
       if (left > 0) this.openStreams.set(clientKey, left);
       else this.openStreams.delete(clientKey);
     };
-    return this.getActivityStream().pipe(finalize(release));
+    return stream.pipe(finalize(release));
   }
 
   public getActivityStream(): Observable<MessageEvent> {

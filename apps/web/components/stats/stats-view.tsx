@@ -2,10 +2,12 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { ArrowLeft, RotateCw } from "lucide-react";
-import type { LibraryStats } from "@repo/types";
-import { fetchLibraryStats } from "@/lib/api-client";
+import type { LibraryStats, StatsStreamEvent } from "@repo/types";
+import { fetchLibraryStats, getStatsStreamUrl } from "@/lib/api-client";
 import { Card } from "@/components/ui/card";
+import { showNewTrackToast } from "@/components/new-track-toast";
 import { KpiCards } from "@/components/stats/kpi-cards";
 import { SyncTypeChart } from "@/components/stats/sync-type-chart";
 import { ProviderBreakdown } from "@/components/stats/provider-breakdown";
@@ -19,6 +21,86 @@ const updatedAt = new Intl.DateTimeFormat("en-US", {
   hour: "numeric",
   minute: "2-digit",
 });
+
+// How long to wait before reopening a live stream that dropped
+const RECONNECT_DELAY_MS = 5_000;
+
+// The newer of two snapshots. A fetch can return a copy cached by the browser
+// or CDN that is older than one the live stream has already delivered.
+function newest(current: LibraryStats | null, next: LibraryStats): LibraryStats {
+  return current && current.generatedAt > next.generatedAt ? current : next;
+}
+
+function LiveBadge() {
+  return (
+    <span
+      className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"
+      title="These numbers update as tracks are added"
+    >
+      <span className="relative flex size-2 shrink-0">
+        <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-500 opacity-75 motion-reduce:hidden" />
+        <span className="relative inline-flex size-2 rounded-full bg-emerald-500" />
+      </span>
+      Live
+    </span>
+  );
+}
+
+/**
+ * Keeps the stats up to date over the live stats stream (SSE): every snapshot
+ * it sends goes to onStats, and a toast announces each added track. Reconnects
+ * after a drop; the snapshot sent on reconnect covers anything missed.
+ * Returns whether the stream is connected.
+ */
+function useLiveStats(onStats: (stats: LibraryStats) => void): boolean {
+  const router = useRouter();
+  const [live, setLive] = useState(false);
+
+  useEffect(() => {
+    let source: EventSource | null = null;
+    let reconnect: ReturnType<typeof setTimeout> | null = null;
+    let closed = false;
+
+    function connect() {
+      if (closed) return;
+      const es = new EventSource(getStatsStreamUrl());
+      source = es;
+
+      es.onopen = () => setLive(true);
+
+      es.onmessage = (message) => {
+        let event: StatsStreamEvent;
+        try {
+          event = JSON.parse(message.data) as StatsStreamEvent;
+        } catch {
+          return;
+        }
+        if (event.type === "stats") {
+          onStats(event.stats);
+        } else if (event.type === "added") {
+          showNewTrackToast(event.track, (id) => router.push(`/track/${id}`));
+        }
+      };
+
+      es.onerror = () => {
+        es.close();
+        source = null;
+        setLive(false);
+        if (!closed) reconnect = setTimeout(connect, RECONNECT_DELAY_MS);
+      };
+    }
+
+    connect();
+
+    return () => {
+      closed = true;
+      if (reconnect) clearTimeout(reconnect);
+      source?.close();
+    };
+  }, [onStats, router]);
+
+  return live;
+}
 
 function LoadingSkeleton() {
   return (
@@ -47,17 +129,23 @@ export function StatsView() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
+  const applyStats = useCallback((next: LibraryStats) => {
+    setStats((current) => newest(current, next));
+  }, []);
+
+  const live = useLiveStats(applyStats);
+
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      setStats(await fetchLibraryStats());
+      applyStats(await fetchLibraryStats());
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load stats");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [applyStats]);
 
   useEffect(() => {
     void load();
@@ -84,15 +172,18 @@ export function StatsView() {
             </p>
           </div>
           {stats && (
-            <button
-              type="button"
-              onClick={() => void load()}
-              disabled={loading}
-              className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground disabled:opacity-60 cursor-pointer"
-            >
-              <RotateCw className={loading ? "size-3.5 animate-spin" : "size-3.5"} />
-              Updated {updatedAt.format(stats.generatedAt)}
-            </button>
+            <div className="flex items-center gap-3">
+              {live && <LiveBadge />}
+              <button
+                type="button"
+                onClick={() => void load()}
+                disabled={loading}
+                className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground disabled:opacity-60 cursor-pointer"
+              >
+                <RotateCw className={loading ? "size-3.5 animate-spin" : "size-3.5"} />
+                Updated {updatedAt.format(stats.generatedAt)}
+              </button>
+            </div>
           )}
         </header>
 

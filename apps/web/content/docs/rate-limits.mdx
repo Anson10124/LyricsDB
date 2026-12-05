@@ -85,7 +85,7 @@ Lyrics refetches, platform ID searches, audio previews and song recognition also
 
 #### How clients are counted
 
-Limits are per IPv4 address, and per **/64** for IPv6, since one connection is usually given a whole /64. The live activity stream (`/api/activity/stream`) allows at most 4 open connections per client.
+Limits are per IPv4 address, and per **/64** for IPv6, since one connection is usually given a whole /64. The live streams (`/api/activity/stream` and `/api/stats/stream`) allow at most 4 open connections per client between them.
 
 ```mermaid
 flowchart TD

@@ -1,4 +1,21 @@
-import { Inject, Injectable, Optional } from "@nestjs/common";
+import {
+  Inject,
+  Injectable,
+  Logger,
+  MessageEvent,
+  OnModuleDestroy,
+  OnModuleInit,
+  Optional,
+} from "@nestjs/common";
+import {
+  from,
+  interval,
+  map,
+  merge,
+  Observable,
+  Subject,
+  type Subscription,
+} from "rxjs";
 import { artworkWithoutCanvas } from "../tracks/canvas.service";
 import {
   count,
@@ -11,6 +28,7 @@ import {
   tracks,
 } from "@repo/database";
 import type {
+  ActivityEvent,
   LibraryDailyStats,
   LibraryPlatform,
   LibraryProviderStats,
@@ -19,9 +37,11 @@ import type {
   LibraryStats,
   LibraryStatsTotals,
   RequestClient,
+  StatsStreamEvent,
 } from "@repo/types";
 
 import { DATABASE_CONNECTION } from "../database/database.constants";
+import { ActivityService } from "../activity/activity.service";
 import { RequestStatsService } from "./request-stats.service";
 
 // Aggregates scan the whole table, so a busy stats page shares one result per window
@@ -29,6 +49,12 @@ const STATS_CACHE_TTL_MS = 60_000;
 const DAILY_WINDOW_DAYS = 30;
 const RECENT_TRACKS_LIMIT = 12;
 const DAY_MS = 24 * 60 * 60 * 1000;
+// While someone watches the live stats, added tracks trigger a fresh snapshot.
+// The first one after a quiet spell is sent straight away; a burst of
+// additions then shares one recompute per this window.
+export const STATS_REFRESH_INTERVAL_MS = 5_000;
+// Keeps proxies from closing an idle stream
+const HEARTBEAT_INTERVAL_MS = 25_000;
 
 type TotalsRow = Omit<LibraryStatsTotals, "none"> &
   Record<LibraryPlatform, number>;
@@ -57,33 +83,139 @@ const countWhere = (condition: ReturnType<typeof sql>) =>
   sql<number>`count(*) filter (where ${condition})`.mapWith(Number);
 
 @Injectable()
-export class StatsService {
+export class StatsService implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger(StatsService.name);
   private cached: { value: LibraryStats; expiresAt: number } | null = null;
   private inFlight: Promise<LibraryStats> | null = null;
   private readonly ttlMs = STATS_CACHE_TTL_MS;
 
+  // Live stats stream: what is sent to every open stream, how many are open,
+  // and the refresh waiting to run after tracks were added
+  private readonly updates = new Subject<StatsStreamEvent>();
+  private watchers = 0;
+  private lastRefreshAt = 0;
+  private refreshTimer: NodeJS.Timeout | null = null;
+  private trackAddedSub: Subscription | null = null;
+
   constructor(
     @Inject(DATABASE_CONNECTION) private readonly db: DatabaseClient,
     @Optional() private readonly requestStatsService?: RequestStatsService,
+    @Optional() private readonly activityService?: ActivityService,
   ) {}
+
+  onModuleInit() {
+    this.trackAddedSub =
+      this.activityService?.trackAdded$.subscribe((event) =>
+        this.onTrackAdded(event),
+      ) ?? null;
+  }
+
+  onModuleDestroy() {
+    this.trackAddedSub?.unsubscribe();
+    this.trackAddedSub = null;
+    if (this.refreshTimer) clearTimeout(this.refreshTimer);
+    this.refreshTimer = null;
+  }
 
   public async getStats(): Promise<LibraryStats> {
     if (this.cached && this.cached.expiresAt > Date.now()) {
       return this.cached.value;
     }
-    if (this.inFlight) {
-      return this.inFlight;
-    }
+    return this.inFlight ?? this.recompute();
+  }
 
-    this.inFlight = this.computeStats()
+  // Computes fresh stats even when a cached copy is still valid, and shares
+  // them with getStats() callers while it runs. A slower, older computation
+  // that finishes later never replaces a newer one in the cache.
+  private recompute(): Promise<LibraryStats> {
+    const run: Promise<LibraryStats> = this.computeStats()
       .then((value) => {
-        this.cached = { value, expiresAt: Date.now() + this.ttlMs };
-        return value;
+        if (!this.cached || value.generatedAt >= this.cached.value.generatedAt) {
+          this.cached = { value, expiresAt: Date.now() + this.ttlMs };
+        }
+        return this.cached.value;
       })
       .finally(() => {
-        this.inFlight = null;
+        if (this.inFlight === run) this.inFlight = null;
       });
-    return this.inFlight;
+    this.inFlight = run;
+    return run;
+  }
+
+  /**
+   * The live stats stream: a snapshot straight away, then "added" as soon as a
+   * track is saved and a fresh snapshot shortly after. Callers should count it
+   * against the live stream limits (see openStatsStream).
+   */
+  public getStatsStream(): Observable<MessageEvent> {
+    return new Observable<MessageEvent>((subscriber) => {
+      this.watchers++;
+      const snapshot$ = from(this.getStats()).pipe(
+        map((stats): StatsStreamEvent => ({ type: "stats", stats })),
+      );
+      const heartbeat$ = interval(HEARTBEAT_INTERVAL_MS).pipe(
+        map((): StatsStreamEvent => ({ type: "heartbeat", timestamp: Date.now() })),
+      );
+      // Merged rather than in sequence, so nothing added while the first
+      // snapshot loads is missed (clients keep the newest by generatedAt)
+      const subscription = merge(snapshot$, this.updates, heartbeat$)
+        .pipe(map((data): MessageEvent => ({ data })))
+        .subscribe(subscriber);
+      return () => {
+        this.watchers--;
+        subscription.unsubscribe();
+      };
+    });
+  }
+
+  /**
+   * The live stats stream for one client, counted against the same limits as
+   * the activity stream. Throws HTTP 429 when they are reached.
+   */
+  public openStatsStream(clientKey: string): Observable<MessageEvent> {
+    const stream = this.getStatsStream();
+    return this.activityService
+      ? this.activityService.openLiveStream(clientKey, stream)
+      : stream;
+  }
+
+  private onTrackAdded(event: ActivityEvent): void {
+    // Nobody is watching: the next request computes fresh stats when the
+    // cached ones expire, as before
+    if (this.watchers === 0) return;
+    this.updates.next({
+      type: "added",
+      id: event.id,
+      track: event.track,
+      timestamp: event.timestamp,
+    });
+    this.scheduleRefresh();
+  }
+
+  private scheduleRefresh(): void {
+    // A refresh is already waiting, and will include this track
+    if (this.refreshTimer) return;
+    const wait = Math.max(
+      0,
+      this.lastRefreshAt + STATS_REFRESH_INTERVAL_MS - Date.now(),
+    );
+    this.refreshTimer = setTimeout(() => {
+      this.refreshTimer = null;
+      void this.refresh();
+    }, wait);
+  }
+
+  private async refresh(): Promise<void> {
+    if (this.watchers === 0) return;
+    this.lastRefreshAt = Date.now();
+    try {
+      const stats = await this.recompute();
+      this.updates.next({ type: "stats", stats });
+    } catch (err) {
+      this.logger.warn(
+        `Failed to refresh live stats: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
   }
 
   private async computeStats(): Promise<LibraryStats> {

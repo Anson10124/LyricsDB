@@ -1,11 +1,17 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
+const { Subject } = require("rxjs");
 const {
   StatsService,
+  STATS_REFRESH_INTERVAL_MS,
   fillDailyRows,
   foldProviderRows,
   foldRequestRows,
 } = require("../dist/stats/stats.service.js");
+const {
+  ActivityService,
+  MAX_STREAMS_PER_CLIENT,
+} = require("../dist/activity/activity.service.js");
 const {
   RequestStatsService,
   classifyRequest,
@@ -30,7 +36,7 @@ const totals = {
 };
 
 function serviceWith(overrides = {}) {
-  const s = new StatsService({});
+  const s = new StatsService({}, undefined, overrides.activity);
   let calls = 0;
   s.queryTotals = async () => {
     calls++;
@@ -236,4 +242,150 @@ test("request totals list every client and add counts not saved yet", () => {
       ],
     },
   );
+});
+
+// ---------- Live stats stream ----------
+
+const tick = () => new Promise((resolve) => setImmediate(resolve));
+
+function addedEvent(id) {
+  return {
+    id: `event-${id}`,
+    type: "added",
+    track: { id, title: `Song ${id}`, artist: "Artist", artworkUrl: null },
+    timestamp: Date.now(),
+  };
+}
+
+// A StatsService wired to a stand-in for ActivityService's added tracks
+function liveService() {
+  const added = new Subject();
+  const activity = {
+    trackAdded$: added.asObservable(),
+    openLiveStream: (_key, stream) => stream,
+  };
+  const service = serviceWith({ activity });
+  service.s.onModuleInit();
+  return { ...service, added };
+}
+
+function watch(s) {
+  const events = [];
+  const subscription = s.getStatsStream().subscribe((message) => {
+    events.push(message.data);
+  });
+  return { events, subscription };
+}
+
+test("the stats stream opens with a snapshot", async () => {
+  const { s } = liveService();
+  const { events, subscription } = watch(s);
+  await tick();
+  try {
+    assert.equal(events.length, 1);
+    assert.equal(events[0].type, "stats");
+    assert.equal(events[0].stats.totals.tracks, 10);
+  } finally {
+    subscription.unsubscribe();
+    s.onModuleDestroy();
+  }
+});
+
+test("added tracks are ignored while nobody watches the stats", async () => {
+  const { s, calls, added } = liveService();
+  added.next(addedEvent("a"));
+  await tick();
+  assert.equal(calls(), 0);
+  assert.equal(s.refreshTimer, null);
+  s.onModuleDestroy();
+});
+
+test("a burst of added tracks is announced at once and shares one recompute", async () => {
+  const { s, calls, added } = liveService();
+  const { events, subscription } = watch(s);
+  await tick();
+  try {
+    assert.equal(calls(), 1); // the opening snapshot
+
+    added.next(addedEvent("a"));
+    added.next(addedEvent("b"));
+    added.next(addedEvent("c"));
+    assert.deepEqual(
+      events.filter((e) => e.type === "added").map((e) => e.track.id),
+      ["a", "b", "c"],
+    );
+
+    // The refresh runs on a zero-delay timer, then recomputes
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    // Recomputed although the cached snapshot was still valid
+    assert.equal(calls(), 2);
+    const snapshots = events.filter((e) => e.type === "stats");
+    assert.equal(snapshots.length, 2);
+    assert.equal(snapshots[1].stats, s.cached.value);
+
+    // Another track this soon waits for the refresh window
+    added.next(addedEvent("d"));
+    await tick();
+    assert.equal(calls(), 2);
+    assert.notEqual(s.refreshTimer, null);
+    assert.ok(STATS_REFRESH_INTERVAL_MS >= 1000);
+  } finally {
+    subscription.unsubscribe();
+    s.onModuleDestroy();
+  }
+  assert.equal(s.watchers, 0);
+  assert.equal(s.refreshTimer, null);
+});
+
+test("an older computation that finishes last does not replace a newer one", async () => {
+  const { s } = serviceWith();
+  let releaseSlow;
+  const slow = new Promise((resolve) => {
+    releaseSlow = resolve;
+  });
+  s.queryTotals = async () => {
+    await slow;
+    return { ...totals, tracks: 10 };
+  };
+  const older = s.getStats();
+  await new Promise((resolve) => setTimeout(resolve, 5));
+
+  s.queryTotals = async () => ({ ...totals, tracks: 11 });
+  const newer = await s.recompute();
+  assert.equal(newer.totals.tracks, 11);
+
+  releaseSlow();
+  await older;
+  assert.equal(s.cached.value.totals.tracks, 11);
+  assert.equal(s.inFlight, null);
+});
+
+test("stats and activity streams share one client's live stream limit", () => {
+  const db = {
+    select: () => ({ from: async () => [{ value: 42 }] }),
+  };
+  const activity = new ActivityService(db);
+  const { s } = serviceWith({ activity });
+  const subscriptions = [];
+  try {
+    for (let i = 0; i < MAX_STREAMS_PER_CLIENT; i++) {
+      const stream =
+        i % 2 === 0
+          ? s.openStatsStream("198.51.100.1")
+          : activity.openActivityStream("198.51.100.1");
+      subscriptions.push(stream.subscribe());
+    }
+    assert.throws(
+      () => s.openStatsStream("198.51.100.1"),
+      (err) => err.getStatus() === 429,
+    );
+    assert.throws(
+      () => activity.openActivityStream("198.51.100.1"),
+      (err) => err.getStatus() === 429,
+    );
+  } finally {
+    for (const subscription of subscriptions) subscription.unsubscribe();
+  }
+  assert.equal(activity.openStreamsTotal, 0);
+  assert.equal(s.watchers, 0);
 });
