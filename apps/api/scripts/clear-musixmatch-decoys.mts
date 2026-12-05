@@ -7,8 +7,10 @@
 //
 // Run from apps/api after `pnpm build` so the workspace packages are up to date.
 import { GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
-import { db, eq, ilike, inArray, tracks } from "@repo/database";
+import { createDatabaseClient, eq, ilike, inArray, tracks } from "@repo/database";
 import { isMusixmatchDecoyLyrics } from "@repo/lyrics";
+
+const db = createDatabaseClient();
 
 const apply = process.argv.includes("--apply");
 
