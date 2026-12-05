@@ -1,4 +1,12 @@
-import { Controller, Get, MessageEvent, Query, Res, Sse } from "@nestjs/common";
+import {
+  Controller,
+  Get,
+  MessageEvent,
+  Optional,
+  Query,
+  Res,
+  Sse,
+} from "@nestjs/common";
 import {
   ApiBadRequestResponse,
   ApiNotFoundResponse,
@@ -20,6 +28,11 @@ import {
   TrackStreamQueryDto,
 } from "./dto/track-query.dto";
 import { ClientIp } from "../common/decorators/client-ip.decorator";
+import {
+  CDN_POLICIES,
+  CdnCacheService,
+  setCdnCache,
+} from "../common/cdn-cache/cdn-cache.service";
 
 const SUPPORTED_FORMATS = SUPPORTED_LYRIC_FORMATS;
 
@@ -27,7 +40,10 @@ const SUPPORTED_FORMATS = SUPPORTED_LYRIC_FORMATS;
 @ApiTags("Tracks")
 @Controller(["api", ""])
 export class LyricsController {
-  constructor(private readonly lyricsQuery: LyricsQueryService) {}
+  constructor(
+    private readonly lyricsQuery: LyricsQueryService,
+    @Optional() private readonly cdnCache?: CdnCacheService,
+  ) {}
 
   @ApiTags("Lyrics")
   @ApiOperation({
@@ -206,6 +222,16 @@ export class LyricsController {
     @Res() res?: Response,
   ) {
     const result = await this.lyricsQuery.findLyrics(query, clientIp);
+    // A keyword search (q) may pick another track as tracks are added, so it
+    // is kept briefly; a platform ID or URL always means the same track
+    const byKeyword = Boolean(query.q && !query.url && !(query.platform && query.id));
+    setCdnCache(
+      res,
+      byKeyword
+        ? CDN_POLICIES.search
+        : (this.cdnCache?.trackPolicy() ?? CDN_POLICIES.trackUnpurged),
+      [result.trackId],
+    );
     return sendLyricsResponse(result, res);
   }
 
@@ -257,6 +283,10 @@ export class LyricsController {
     res?.setHeader("X-Match-Score", score.toFixed(3));
     res?.setHeader("X-Match-Track-Id", trackId);
     res?.setHeader("X-Cached-In-DB", String(cachedInDb));
+    // Loose metadata may match better once more tracks are stored. A response
+    // that saved a new track isn't shared, since its X-Cached-In-DB: false
+    // would be wrong for everyone after.
+    if (cachedInDb) setCdnCache(res, CDN_POLICIES.search, [trackId]);
     return sendLyricsResponse(result, res);
   }
 }

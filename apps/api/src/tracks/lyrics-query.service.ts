@@ -45,6 +45,10 @@ import { TrackLookupService } from "./track-lookup.service";
 import { publicErrorMessage } from "../common/filters/public-error";
 
 // Looks up lyrics by track, loose metadata or search, as one response or a live stream
+// Formatted lyrics plus the track they came from (for the CDN cache tag; only
+// the content is sent)
+export type TrackLyricsResult = FormattedLyricsResult & { trackId: string };
+
 @Injectable()
 export class LyricsQueryService {
   private lyricsEngine = new LyricsEngine();
@@ -70,7 +74,7 @@ export class LyricsQueryService {
       format?: string;
     },
     clientIp = "127.0.0.1",
-  ): Promise<FormattedLyricsResult> {
+  ): Promise<TrackLyricsResult> {
     if (query.q && !query.url && !(query.platform && query.id)) {
       return this.getLyricsBySearch(
         query.q,
@@ -89,11 +93,11 @@ export class LyricsQueryService {
     );
   }
 
-  // Get formatted lyrics for a track
+  // Get formatted lyrics for a track, with the ID of the track they belong to
   async getLyrics(
     options: GetLyricsOptions,
     clientIp = "127.0.0.1",
-  ): Promise<FormattedLyricsResult> {
+  ): Promise<TrackLyricsResult> {
     let track: Track | null = null;
 
     if (options.trackId) {
@@ -110,8 +114,8 @@ export class LyricsQueryService {
       ? null
       : await this.platformIds.describeSource(options, track);
     return source?.timingReliable === false
-      ? { ...result, timingReliable: false }
-      : result;
+      ? { ...result, trackId: track.id, timingReliable: false }
+      : { ...result, trackId: track.id };
   }
 
   private async formatTrackLyrics(
@@ -238,7 +242,7 @@ export class LyricsQueryService {
     query: string,
     format = "json",
     clientIp = "127.0.0.1",
-  ): Promise<FormattedLyricsResult> {
+  ): Promise<TrackLyricsResult> {
     const matches = await this.trackLookup.search(query, 20, clientIp);
     const match = matches.find((t) => t.hasLyrics);
     if (!match) {

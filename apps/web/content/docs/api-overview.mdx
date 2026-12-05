@@ -195,15 +195,21 @@ The API caches in three places, so repeat requests are cheap:
 
 1. **The database.** Once a song is found, it's stored, and every later lookup is a quick database read that counts against the generous cached [rate limit](/docs/rate-limits).
 2. **In memory.** Library stats are worked out at most once a minute, the activity track count is shared, platform searches are kept for 10 minutes and lyrics-candidate lists for 5 minutes.
-3. **The CDN.** A few responses say they may be cached by a CDN in front of the API:
+3. **The CDN.** Successful responses to public `GET` routes say how long a CDN in front of the API may share them. `max-age=0` means browsers check again every time, so a reload always shows the latest version the CDN has.
 
 | Route | `Cache-Control` |
 | :--- | :--- |
-| `GET /api/tracks/{id}/lyrics` | `public, max-age=0, s-maxage=60, stale-while-revalidate=60` (browsers always check again, a CDN may share it for a minute) |
+| `GET /api/tracks/{id}`, `GET /api/tracks/{id}/lyrics`, `GET /api/tracks?platform=…&id=…` (or `url=`), `GET /api/lyrics?platform=…&id=…` (or `url=`) | `public, max-age=0, s-maxage=3600, stale-while-revalidate=60` when the server purges a track from the CDN as soon as it's edited, reverted, verified or refreshed ([how to set that up](/docs/self-hosting#cache-rules)). Without purging, `s-maxage=60`. |
+| `GET /api/tracks/search`, `GET /api/lyrics?q=…`, `GET /api/lyrics/fuzzy` | `public, max-age=0, s-maxage=60, stale-while-revalidate=60` (a fuzzy lookup that just saved a new track isn't cached) |
+| `GET /api/tracks/{id}/neighbors` | `public, max-age=0, s-maxage=300, stale-while-revalidate=300` |
+| `GET /api/tracks/{id}/preview` | `public, max-age=3600, s-maxage=86400` (`max-age=600, s-maxage=600` for a `204` with no preview) |
+| `GET /api/resolver?url=…` | `public, max-age=0, s-maxage=600, stale-while-revalidate=600` |
+| `GET /api/resolver/sample` | `public, max-age=0, s-maxage=86400, stale-while-revalidate=3600` |
 | `GET /api/stats` | `public, max-age=60, s-maxage=60` |
-| `GET /api/tracks/{id}/preview` | `public, max-age=86400` (`max-age=600` for a `204` with no preview) |
+| `GET /api/activity/count` | `public, max-age=0, s-maxage=30, stale-while-revalidate=30` |
+| `GET /api/turnstile/config` | `public, max-age=300, s-maxage=300` |
 
-Everything else is sent without `Cache-Control`, so it's always fresh. If you run your own instance behind Cloudflare, the [Self-Hosting Guide](/docs/self-hosting#cloudflare) has cache rules that follow these headers.
+Errors, streams, admin routes, `POST` requests, the editor's platform search and lyrics candidates, health and provider status are sent without `Cache-Control`, so they're always fresh. Cached responses also carry a `Cache-Tag` header (`lyricsdb-api`, plus `lyricsdb-track-{id}` for the track they show), which Cloudflare uses for purging and doesn't pass on. If you run your own instance behind Cloudflare, the [Self-Hosting Guide](/docs/self-hosting#cloudflare) has cache rules that follow these headers.
 
 ## CORS
 

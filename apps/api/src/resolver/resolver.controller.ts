@@ -13,6 +13,7 @@ import { ResolveResultDto } from "./dto/resolver-response.dto";
 import { ErrorResponseDto } from "../common/dto/error-response.dto";
 import { ResolveDto, ResolveQueryDto } from "./dto/resolver-query.dto";
 import { ClientIp } from "../common/decorators/client-ip.decorator";
+import { CDN_POLICIES, CdnCache } from "../common/cdn-cache/cdn-cache.service";
 
 export { ResolveDto };
 
@@ -43,6 +44,7 @@ export class ResolverController {
     description: "Missing or invalid streaming URL parameter",
   })
   @Throttle({ medium: { limit: 30, ttl: 60_000 } })
+  @CdnCache(CDN_POLICIES.resolve)
   @Get()
   async resolveByQuery(
     @Query() query: ResolveQueryDto,
@@ -96,6 +98,7 @@ export class ResolverController {
     type: ResolveResultDto,
     description: "Sample resolution result",
   })
+  @CdnCache(CDN_POLICIES.resolveSample)
   @Get("sample")
   async getSample(@ClientIp() clientIp: string) {
     return this.resolverService.resolveSample(clientIp);
