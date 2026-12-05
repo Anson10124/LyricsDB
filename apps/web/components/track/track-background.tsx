@@ -9,6 +9,17 @@ const BackgroundRender = dynamic(
   { ssr: false },
 );
 
+/**
+ * A static, tileable grey noise texture. The filters on the canvas squeeze the
+ * gradient into few colour levels and the blur wipes out the renderer's own
+ * dithering, so on its own the background shows bands. A faint layer of this
+ * noise on top, after the filters, breaks the bands up. The -0.3 offset centres
+ * the noise on a dark grey (about the background's level) so it doesn't lift
+ * the brightness.
+ */
+const GRAIN_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><filter id="n" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="3" stitchTiles="stitch"/><feColorMatrix values="1 0 0 0 -0.3 1 0 0 0 -0.3 1 0 0 0 -0.3 0 0 0 0 1"/></filter><rect width="100%" height="100%" filter="url(#n)"/></svg>`;
+const GRAIN_URL = `url("data:image/svg+xml,${encodeURIComponent(GRAIN_SVG)}")`;
+
 interface TrackBackgroundProps {
   imageCover?: string;
   videoCover?: string;
@@ -38,15 +49,22 @@ export function TrackBackground({
         className="absolute inset-0"
       >
         {album && (
-          <BackgroundRender
-            album={album}
-            albumIsVideo={albumIsVideo}
-            playing={playing}
-            fps={60}
-            flowSpeed={1.5}
-            renderScale={0.5}
-            className="size-full *:saturate-55 *:brightness-75 *:blur-xs"
-          />
+          <>
+            <BackgroundRender
+              album={album}
+              albumIsVideo={albumIsVideo}
+              playing={playing}
+              fps={60}
+              flowSpeed={1.5}
+              renderScale={0.5}
+              className="size-full *:saturate-55 *:brightness-75"
+            />
+            {/* A sibling, not a child: the `*:` filters above must not touch it */}
+            <div
+              className="absolute inset-0 opacity-[0.04]"
+              style={{ backgroundImage: GRAIN_URL }}
+            />
+          </>
         )}
       </motion.div>
     </div>
