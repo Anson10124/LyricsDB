@@ -1,82 +1,97 @@
 ---
 title: Streaming
-description: When searching for rare or uncached tracks, fetching lyrics across multiple platforms can take a few seconds. LyricsDB offers real-time streaming over Server-Sent Events (SSE) at `/api/lyrics/stream`.
+description: Fetching a song LyricsDB has never seen can take a few seconds. The SSE endpoint at /api/lyrics/stream reports each step live and ends with the lyrics.
 ---
 
-## Endpoint Specification
+A song that's already in LyricsDB comes back in milliseconds. A new one has to be matched across platforms and looked up in every lyrics source, which can take a few seconds. Instead of waiting on a silent request, you can open a **Server-Sent Events** (SSE) stream that reports each step as it happens and finishes with the track and its lyrics.
 
-- **URL**: `GET /api/lyrics/stream` (or alias `GET /api/tracks/stream`)
+## Endpoint
+
+- **URL**: `GET /api/lyrics/stream` (the same endpoint is also served at `GET /api/tracks/stream`)
 - **Headers**: `Accept: text/event-stream`
 - **Parameters**:
-  - `url`: Direct song/track URL from any streaming platform.
-  - `platform` + `id`: Target platform identifier (`spotify`, `apple`, `deezer`, `netease`, `qq`, `youtube`, `isrc`) and ID.
-  - `format`: Output format (default: `json`, supports `ttml`, `lrc`, `lrca2`, `yrc`, `qrc`, `eslrc`, `ass`, `lyl`, `lys`, `lqe`).
-  - `forceRefresh`: Set to `true` to bypass cached database entries and force a live re-fetch.
+  - `url`: a song link from any supported platform, **or**
+  - `platform` + `id`: a platform key (`spotify`, `apple`, `deezer`, `netease`, `qq`, `youtube`, `isrc`) and the ID on it.
+  - `format`: the lyrics format in the final event (default `json`; also `ttml`, `lrc`, `lrca2`, `yrc`, `qrc`, `eslrc`, `ass`, `lyl`, `lys`, `lqe`).
+  - `forceRefresh`: `true` asks every source again even if the song is cached (see [Refreshing a song](#refreshing-a-song)).
+
+Opening a stream counts against the same [rate limits](/docs/rate-limits) as `/api/lyrics`: the cached budget for a song that's already stored, the uncached budget for a new one. On top of that, one IP address can open at most **20 streams a minute**.
 
 ---
 
-## Event Lifecycle & Stages
+## Event stages
 
-The stream emits real-time events typed by `stage`:
+Every event has a `stage` that says what just happened:
 
-| Stage | Description | Key Payload Data |
+| Stage | What it means | Main fields in `data` |
 | :--- | :--- | :--- |
-| `init` | Stream connection established | `platform`, `id`, `url`, `format` |
-| `cache_hit` | Track found in PostgreSQL | `id`, `title`, `artists`, `lyricsType`, `lyricsProvider` |
-| `cache_miss` | Track not in database; starting live resolution | `platform`, `id`, `url` |
-| `resolving` | Platform adapter queries & metadata extraction | `step` (`extracting_metadata`, `parsed_metadata`, `searching_adapter`), metadata |
-| `platform_matched` | Cross-platform track match verified | `platform`, `id`, `score` |
-| `lyrics_searching` | Provider being queried for timed lyrics | `provider`, `lyricsType`, `status: "searching"` |
-| `lyrics_found` | Synced lyrics found and validated | `provider`, `lyricsType`, `status: "found"` |
-| `saving` | Ingesting track metadata and lyrics into database | `status: "saving"` |
-| `done` | Final payload with sanitized track and formatted lyrics | `track`, `lyrics`, `format`, `contentType` |
-| `error` | Resolution or network failure | `error` (error message) |
+| `init` | Stream opened (always the first event) | `platform`, `id`, `url`, `format` |
+| `cache_hit` | Track found in the database | `id`, `title`, `artists`, `isrc`, every platform ID, `source`, `lyricsType`, `lyricsProvider` |
+| `cache_miss` | Not in the database yet, so a live lookup starts | `platform`, `id`, `url` |
+| `resolving` | Reading the song's details, or searching another platform | `step` (`extracting_metadata`, `parsed_metadata`, `searching_adapter`), plus the details found |
+| `platform_matched` | The same song was found on another platform | `platform`, `id`, `score` |
+| `lyrics_searching` | A lyrics source is being asked | `provider`, `lyricsType`, `status: "searching"` |
+| `lyrics_found` | The winning lyrics were picked | `provider`, `lyricsType`, `status: "found"` |
+| `saving` | Saving the track and lyrics | `status: "saving"` |
+| `done` | Final event: the track and its lyrics in your format | `track`, `source`, `lyrics`, `format`, `contentType` |
+| `error` | Something went wrong (the stream ends after it) | `error` (a message you can show), sometimes `trackId` |
+
+A cached song sends just `init`, `cache_hit` and `done`. `lyrics` in `done` is a string for text formats and the parsed array (or `{ "plain": ... }`) for `json`. It is missing when no source had lyrics, while `track` is still filled in.
+
+`source` describes the ID you asked for: `kind` is `song` or `omv` (an official music video), and `timingReliable: false` warns that the lyrics may not line up with a music video's audio. See [Music videos](/docs/supported-platforms#music-videos).
 
 ---
 
-## Event Lifecycle
+## Sample stream
 
-As the server processes the request, it streams structured JSON progress events. A typical uncached Spotify request looks like this:
+Each event is one `data:` line of JSON with a `stage`, its `data` and a `timestamp`. A typical uncached Spotify request looks like this (shortened):
 
 ```
 id: 1
-data: {"stage":"cache_miss","data":{"platform":"spotify","id":"7bxaFZ1O3cHkgLKMsdC3xR","url":"https://open.spotify.com/track/7bxaFZ1O3cHkgLKMsdC3xR?si=d83d33f7b7664d34"},"timestamp":1787262677187}
+data: {"stage":"init","data":{"platform":"spotify","id":"7bxaFZ1O3cHkgLKMsdC3xR","format":"json"},"timestamp":1787262677185}
 
 id: 2
-data: {"stage":"resolving","data":{"step":"extracting_metadata","platform":"spotify","id":"7bxaFZ1O3cHkgLKMsdC3xR"},"timestamp":1787262677190}
+data: {"stage":"cache_miss","data":{"platform":"spotify","id":"7bxaFZ1O3cHkgLKMsdC3xR","url":"https://open.spotify.com/track/7bxaFZ1O3cHkgLKMsdC3xR?si=d83d33f7b7664d34"},"timestamp":1787262677187}
 
 id: 3
-data: {"stage":"resolving","data":{"step":"parsed_metadata","title":"Loser","artist":"Tame Impala","artists":["Tame Impala"],"durationMs":223069,"artwork":{"url":"https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/da/50/cc/da50cc80-3515-a38d-369b-0d700ffd249d/886444820448.jpg/1000x1000bb.jpg","templateUrl":"https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/da/50/cc/da50cc80-3515-a38d-369b-0d700ffd249d/886444820448.jpg/{w}x{h}bb.jpg","width":3000,"height":3000,"bgColor":"#18181d"}},"timestamp":1787262677616}
+data: {"stage":"resolving","data":{"step":"extracting_metadata","platform":"spotify","id":"7bxaFZ1O3cHkgLKMsdC3xR"},"timestamp":1787262677190}
 
 id: 4
-data: {"stage":"platform_matched","data":{"platform":"spotify","id":"7bxaFZ1O3cHkgLKMsdC3xR","score":1},"timestamp":1787262677776}
+data: {"stage":"resolving","data":{"step":"parsed_metadata","title":"Loser","artist":"Tame Impala","artists":["Tame Impala"],"durationMs":223069,"artwork":{"url":"https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/da/50/cc/da50cc80-3515-a38d-369b-0d700ffd249d/886444820448.jpg/1000x1000bb.jpg","templateUrl":"https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/da/50/cc/da50cc80-3515-a38d-369b-0d700ffd249d/886444820448.jpg/{w}x{h}bb.jpg","width":3000,"height":3000,"bgColor":"#18181d"}},"timestamp":1787262677616}
 
 id: 5
-data: {"stage":"resolving","data":{"step":"searching_adapter","platform":"appleMusic"},"timestamp":1787262677777}
+data: {"stage":"platform_matched","data":{"platform":"spotify","id":"7bxaFZ1O3cHkgLKMsdC3xR","score":1},"timestamp":1787262677776}
 
 id: 6
-data: {"stage":"platform_matched","data":{"platform":"deezer","id":"3537337561","score":1},"timestamp":1787262677877}
+data: {"stage":"resolving","data":{"step":"searching_adapter","platform":"appleMusic"},"timestamp":1787262677777}
 
 id: 7
-data: {"stage":"lyrics_searching","data":{"provider":"qqmusic","lyricsType":"word","status":"searching"},"timestamp":1787262679440}
+data: {"stage":"platform_matched","data":{"platform":"deezer","id":"3537337561","score":1},"timestamp":1787262677877}
 
 id: 8
-data: {"stage":"lyrics_found","data":{"provider":"qqmusic","lyricsType":"word","status":"found"},"timestamp":1787262680786}
+data: {"stage":"lyrics_searching","data":{"provider":"qqmusic","lyricsType":"word","status":"searching"},"timestamp":1787262679440}
 
 id: 9
-data: {"stage":"saving","data":{"status":"saving"},"timestamp":1787262680786}
+data: {"stage":"lyrics_found","data":{"provider":"qqmusic","lyricsType":"word","status":"found"},"timestamp":1787262680786}
 
 id: 10
+data: {"stage":"saving","data":{"status":"saving"},"timestamp":1787262680786}
+
+id: 11
 data: {"stage":"done","data":{"track":{"id":"791f8b9b-9593-46ce-9852-b1801d88a5d1","isrc":"USQX92504224","spotifyId":"7bxaFZ1O3cHkgLKMsdC3xR","appleMusicId":"1842957386","deezerId":"3537337561","neteaseId":"2755500197","qqMusicId":"000f1Vqw2ACkez","title":"Loser","artists":["Tame Impala"],"album":"Deadbeat","durationMs":223069,"artwork":{"url":"https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/da/50/cc/da50cc80-3515-a38d-369b-0d700ffd249d/886444820448.jpg/1000x1000bb.jpg","templateUrl":"https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/da/50/cc/da50cc80-3515-a38d-369b-0d700ffd249d/886444820448.jpg/{w}x{h}bb.jpg","width":3000,"height":3000,"bgColor":"#18181d"},"lyricsType":"word","lyricsProvider":"qqmusic","isVerified":false,"hasLyrics":true},"lyrics":[[[1,339,160,"Loser ("],[1,499,151,"Explicit) - "],[1,650,153,"Tame "],[1,803,216,"Impala "]]],"format":"json","contentType":"application/json"},"timestamp":1787262680794}
 ```
 
 ---
 
-## Frontend Integration Example (JavaScript / TypeScript)
+## Browser example (JavaScript / TypeScript)
+
+`EventSource` is built into every browser. The API allows cross-origin requests, so this works from any site:
 
 ```ts
 const eventSource = new EventSource(
-  "/api/lyrics/stream?url=" + encodeURIComponent(songUrl) + "&format=ttml",
+  "https://lyricsdb.kollod.dev/api/lyrics/stream?url=" +
+    encodeURIComponent(songUrl) +
+    "&format=ttml",
 );
 
 eventSource.onmessage = (event) => {
@@ -113,3 +128,19 @@ eventSource.onmessage = (event) => {
   }
 };
 ```
+
+<Callout title="Close the stream yourself" type="info">
+  The server ends the stream after `done` or `error`, but `EventSource` reconnects on its own when a stream ends, which would start the lookup again. Always call `close()` on those two events, as above.
+</Callout>
+
+For Node.js, which has no `EventSource`, see the [stream example in Code Examples](/docs/examples#stream-progress-for-a-new-song-nodejs).
+
+## Refreshing a song
+
+`forceRefresh=true` asks every source again for a song that's already stored, and saves the better result. It's safe to use:
+
+- If the refresh finds nothing usable, the stored lyrics are kept.
+- Lyrics someone edited by hand are never replaced by a refresh.
+- **Verified** tracks are locked. Refreshing one sends an `error` event (with the track's `trackId`) instead of fetching.
+
+A refresh always counts as a live lookup against the 6 a minute uncached limit, so don't use it for every play.

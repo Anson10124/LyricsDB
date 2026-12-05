@@ -1,6 +1,6 @@
 ---
-title: Self-Hosting & Storage Setup
-description: Learn how to host LyricsDB yourself using Docker, Supabase, Cloudflare R2, or local PostgreSQL.
+title: Self-Hosting Guide
+description: Run your own LyricsDB with Docker, deploy it on Coolify behind Cloudflare, use Supabase or R2 for storage, and keep it secure, cached and up to date.
 ---
 
 <Callout title="Do you actually need to self-host?" type="warn">
@@ -11,181 +11,423 @@ description: Learn how to host LyricsDB yourself using Docker, Supabase, Cloudfl
 
 | | Free public API | Self-hosting |
 | :--- | :--- | :--- |
-| **Setup** | None | Docker or Node.js, plus a database |
-| **Lyrics library** | Already built and large | Starts empty, grows as you look songs up |
-| **First lookup of a song** | Instant for most songs | Slow live lookup for every new song |
-| **Rate limits** | Fair-use limits | You choose |
-
-LyricsDB is designed to be lightweight and flexible. You can self-host it with zero external configuration (using local Docker PostgreSQL) or use free-tier cloud services (**Supabase** for managed PostgreSQL + **Cloudflare R2** or **Supabase Storage** for object storage) to store up to **1,000,000+ tracks** on 100% free tiers.
+| **Setup** | None | Docker (or Node.js) plus PostgreSQL |
+| **Lyrics library** | Already built and large | Starts empty, grows as songs are looked up |
+| **First lookup of a song** | Instant for most songs | A live lookup for every new song |
+| **Rate limits** | Fair-use limits | The same defaults, on your own IP budget |
 
 ---
 
-## 1. Quick Start with Docker
+## How it fits together
 
-### Option A: Local Stack (Zero Configuration)
-If you want to run everything locally on your own machine or VPS:
+A LyricsDB server is three containers, plus optional object storage:
+
+```mermaid
+graph LR
+  U["Browser, app or extension"] --> P["Reverse proxy<br/>(Traefik, Caddy, nginx...)"]
+  P -- "/ (pages)" --> W["web<br/>Next.js, port 3000"]
+  P -- "/api/*" --> A["api<br/>NestJS, port 4000"]
+  W -- "/api/* forwarded" --> A
+  A --> DB[("PostgreSQL")]
+  A -. "optional" .-> S3[("S3-compatible storage<br/>Supabase, R2, MinIO")]
+  A --> UP["Lyrics sources and<br/>streaming platforms"]
+```
+
+- **api** does all the work: matching songs, asking the lyrics sources, saving results and serving the API. It needs outbound internet access.
+- **web** is the website and docs. It forwards any `/api/*` request it receives to the api container, so a single domain pointed at **web** serves everything. You can also route `/api/*` straight to the api container in your proxy, which skips a hop (the public instance does this).
+- **PostgreSQL** holds the tracks. The lyrics themselves can live in PostgreSQL too, or in S3-compatible storage to keep the database small.
+
+The api container creates or updates the database tables every time it starts (`drizzle-kit push`, after making sure the `pg_trgm` extension exists), so there's no separate migration step.
+
+---
+
+## Option A: Docker on your own machine
+
+You only need [Docker](https://docs.docker.com/get-docker/) with Compose.
 
 ```bash
-# 1. Clone the repository
 git clone https://github.com/Anson10124/LyricsDB.git
 cd LyricsDB
-
-# 2. Copy the example environment file
 cp .env.example .env
-
-# 3. Start the full stack (PostgreSQL + API + Web UI)
 docker compose up -d
 ```
 
-- Web App: `http://localhost:3000`
-- API Backend: `http://localhost:4000`
-- Swagger Docs: `http://localhost:4000/docs`
+This starts PostgreSQL, the API and the website. When it's up:
+
+| What | Where |
+| :--- | :--- |
+| Website | `http://localhost:3000` |
+| API | `http://localhost:4000/api` |
+| Interactive API docs | `http://localhost:4000/api/docs` |
+| Health check | `http://localhost:4000/api/health` |
+
+`docker compose up -d --build` builds the images from your checkout instead of using the published ones, which you'll want after changing the code.
+
+<Callout title="Two things to set even locally" type="info">
+  The containers run in production mode, so:
+
+  - **Edits are refused** until you either set up Cloudflare Turnstile (see [Cloudflare](#cloudflare)) or add `TURNSTILE_DISABLED=true` to `.env`. On a machine only you use, `TURNSTILE_DISABLED=true` is fine.
+  - **Admin actions are off** until you set `ADMIN_TOKEN` (see [below](#admin-token-and-undoing-edits)).
+</Callout>
+
+`docker-compose.yml` is meant for local use: it falls back to the password `postgres` and publishes PostgreSQL on port 5432. Don't use it on a public server.
 
 ---
 
-### Option B: Cloud Database & Storage (Supabase / R2)
-If your `.env` is configured with external database and storage credentials, you can launch only the `api` and `web` services without running a local PostgreSQL container:
+## Option B: A server, with Docker Compose
+
+Two compose files are made for servers. Both refuse to start without `POSTGRES_PASSWORD`, and neither publishes the database port:
+
+| File | Images | Use it when |
+| :--- | :--- | :--- |
+| `docker-compose.image.yml` | Prebuilt `ghcr.io/anson10124/lyricsdb-api` and `lyricsdb-web` | You want to run the code as published |
+| `docker-compose.prod.yml` | Built on the server from your checkout | You've changed the code |
 
 ```bash
-docker compose up -d api web
+# On the server
+git clone https://github.com/Anson10124/LyricsDB.git
+cd LyricsDB
+cp .env.example .env
+# Edit .env: at least POSTGRES_PASSWORD, PUBLIC_URL, ADMIN_TOKEN and IP_HASH_SECRET
+docker compose -f docker-compose.image.yml up -d
 ```
 
+A good starting `.env` for a public server:
+
+```dotenv
+POSTGRES_PASSWORD=<a long random password>
+PUBLIC_URL=https://lyrics.example.com
+ADMIN_TOKEN=<openssl rand -hex 32>
+IP_HASH_SECRET=<openssl rand -hex 32>
+TURNSTILE_SITE_KEY=<from Cloudflare>
+TURNSTILE_SECRET_KEY=<from Cloudflare>
+# Behind a reverse proxy, see "Getting visitors' real IPs" below
+TRUST_PROXY=1
+```
+
+Put a reverse proxy with HTTPS in front (Caddy, Traefik, nginx, or Coolify, below) and point your domain at the **web** container on port 3000. The compose files also publish ports 3000 and 4000 on the host; close them in your firewall, or remove the `ports:` lines, once the proxy is in place.
+
+<Callout title="The published web image has two fixed settings" type="warn">
+  Next.js reads a few settings when the web app is **built**, not when it starts, so changing them on the container does nothing:
+
+  - **Where `/api` is forwarded**: always `http://api:4000` in the published image. Keep the API service named `api` on the same Docker network (the compose files do), or route `/api/*` to the API in your proxy.
+  - **`NEXT_PUBLIC_SITE_URL`**: the address used in canonical links, share cards, `robots.txt` and the sitemap. The published image uses `https://lyricsdb.kollod.dev`. To use your own domain there, build the web image yourself with `NEXT_PUBLIC_SITE_URL` set during the build, for example by adding `ENV NEXT_PUBLIC_SITE_URL=https://lyrics.example.com` to the build stage of `Dockerfile.web`.
+
+  Lyrics, search and the API work fine either way; this only affects links and SEO.
+</Callout>
+
 ---
 
-## 2. Using Supabase (500 MB DB + 1 GB Storage Free)
+## Option C: Coolify
 
-Supabase provides 500 MB of PostgreSQL storage and 1 GB of Object Storage on their free plan. Because word-by-word lyrics JSON files make up ~95% of data size, offloading lyrics to Storage allows a 500 MB database to easily hold ~1,000,000 tracks.
+[Coolify](https://coolify.io) is how the public instance runs. It handles HTTPS, deploys and environment variables for you.
 
-### Step 1: Get Supabase Database Connection
-1. In your [Supabase Dashboard](https://supabase.com), go to **Project Settings** -> **Database**.
-2. Under **Connection string** -> select the **URI** tab.
-3. Copy the Direct connection URI:
-   ```
-   postgres://postgres:[YOUR-PASSWORD]@db.[PROJECT_REF].supabase.co:5432/postgres
-   ```
+### 1. Create the resource
 
-### Step 2: Configure Supabase Storage (S3 API)
-1. Go to **Storage** -> Click **New bucket** -> Name it `lyrics` (can be public or private).
-2. Go to **Project Settings** -> **Storage** -> **S3 Access Keys** -> Click **Generate new token**.
-3. Copy the **Access Key ID** and **Secret Access Key**.
+1. In your Coolify project, click **+ New Resource**, then **Docker Compose**.
+2. Choose your Git source (the GitHub App, or **Public Repository** for `https://github.com/Anson10124/LyricsDB`) and the `main` branch.
+3. Set the compose file to `docker-compose.image.yml` to run the published images, or `docker-compose.prod.yml` to build on the server.
 
-### Step 3: Update `.env`
-```bash
-# Supabase PostgreSQL
-DATABASE_URL=postgres://postgres:[YOUR_PASSWORD]@db.[PROJECT_REF].supabase.co:5432/postgres
-DIRECT_URL=postgres://postgres:[YOUR_PASSWORD]@db.[PROJECT_REF].supabase.co:5432/postgres
+You can also use a hosted PostgreSQL instead of the compose file's own (see [Option D](#option-d-managed-database-and-storage)). Then set `DATABASE_URL` and remove or ignore the `postgres` service.
+
+### 2. Set the domains
+
+On the **web** service, set your domain, such as `https://lyrics.example.com`, on port **3000**. That alone serves the site and the API, because web forwards `/api/*` to the api service.
+
+Optionally, also give the **api** service the same domain with the `/api` path (`https://lyrics.example.com/api`) on port **4000**. Traefik then sends API calls straight to the API, which skips a hop and is a little better for the long-lived streaming endpoints. The API serves every route under `/api`, so no path rewriting is needed.
+
+### 3. Add the environment variables
+
+In the resource's **Environment Variables** tab, add at least:
+
+```dotenv
+POSTGRES_PASSWORD=<a long random password>
+PUBLIC_URL=https://lyrics.example.com
+ADMIN_TOKEN=<openssl rand -hex 32>
+IP_HASH_SECRET=<openssl rand -hex 32>
+TURNSTILE_SITE_KEY=<from Cloudflare>
+TURNSTILE_SECRET_KEY=<from Cloudflare>
+```
+
+plus any storage, proxy and optional-source settings from the [reference](#environment-variables) below.
+
+<Callout title="Coolify keeps its own copy of the compose file" type="info">
+  Coolify stores the compose file when you create the resource. If a later version of LyricsDB adds a new environment variable to the repository's compose files, add it to Coolify's copy as well, or the container never receives it.
+</Callout>
+
+### 4. Deploy
+
+Click **Deploy**. The api container prepares the database on start, then the site is live at your domain. Check `https://lyrics.example.com/api/health`.
+
+### 5. Deploy automatically from GitHub (optional)
+
+The repository's GitHub Actions workflow (`.github/workflows/build-and-push.yml`) lints and tests every push, builds both images and pushes them to GitHub Container Registry with a `latest` and a commit tag. On `main` it can then ask Coolify to redeploy. In your fork's **Settings → Secrets and variables → Actions**, add:
+
+| Secret | Value |
+| :--- | :--- |
+| `COOLIFY_WEBHOOK_URL` | `https://<your coolify>/api/v1/deploy?uuid=<resource uuid>` (shown under the resource's **Webhooks**) |
+| `COOLIFY_TOKEN` | A Coolify API token with only the **deploy** permission |
+
+Without these secrets the deploy step is simply skipped. In a fork, also change the image names in `docker-compose.image.yml` (or set `API_IMAGE` and `WEB_IMAGE`) to your own registry.
+
+---
+
+## Option D: Managed database and storage
+
+You can swap the bundled PostgreSQL for a hosted one, and keep the lyrics files in object storage. Word-synced lyrics make up most of the data, so moving them to storage lets a small free database hold a very large library.
+
+### Supabase (database and storage)
+
+Supabase's free plan has 500 MB of PostgreSQL and 1 GB of storage.
+
+1. In your [Supabase dashboard](https://supabase.com), open **Connect** and copy the connection strings. Use the **transaction pooler** (port 6543) for the API and the **session pooler** or direct connection (port 5432) for schema changes.
+2. In **Storage**, create a bucket named `lyrics` (private is fine).
+3. In **Project Settings → Storage → S3 Access Keys**, create an access key.
+4. Add to `.env` (or Coolify):
+
+```dotenv
+DATABASE_URL=postgres://postgres.[PROJECT_REF]:[PASSWORD]@aws-0-[REGION].pooler.supabase.com:6543/postgres?pgbouncer=true
+DIRECT_URL=postgres://postgres.[PROJECT_REF]:[PASSWORD]@aws-0-[REGION].pooler.supabase.com:5432/postgres
 DATABASE_SSL=require
+DATABASE_PREPARE=false
 
-# Supabase Storage (S3 API)
 STORAGE_BUCKET=lyrics
 STORAGE_ENDPOINT=https://[PROJECT_REF].supabase.co/storage/v1/s3
 STORAGE_REGION=us-east-1
-STORAGE_ACCESS_KEY_ID=[YOUR_S3_ACCESS_KEY_ID]
-STORAGE_SECRET_ACCESS_KEY=[YOUR_S3_SECRET_ACCESS_KEY]
+STORAGE_ACCESS_KEY_ID=[S3_ACCESS_KEY_ID]
+STORAGE_SECRET_ACCESS_KEY=[S3_SECRET_ACCESS_KEY]
 STORAGE_FORCE_PATH_STYLE=true
 ```
 
-### Step 4: Push Schema & Start
-```bash
-# Push database tables to Supabase
-pnpm db:push
+The transaction pooler can't use prepared statements. LyricsDB notices port 6543 or `pgbouncer=true` and turns them off by itself, and `DATABASE_PREPARE=false` makes that explicit. `DIRECT_URL` is used when the tables are created or changed.
 
-# Start development server
-pnpm dev
-```
+### Cloudflare R2 (storage)
 
----
+R2's free tier has 10 GB of storage and no fees for downloads. Create a bucket named `lyrics`, then an **R2 API token** with **Object Read & Write**, and add:
 
-## 3. Using Cloudflare R2 (10 GB Free Storage + Zero Egress Fees)
-
-If you need more storage capacity, Cloudflare R2 offers **10 GB free monthly storage** and **$0 egress fees**.
-
-### Step 1: Create R2 Bucket and API Token
-1. In [Cloudflare Dashboard](https://dash.cloudflare.com), go to **R2 Object Storage** -> **Create bucket** (name it `lyrics`).
-2. Click **Manage R2 API Tokens** -> **Create API Token**.
-3. Set permissions to **Object Read & Write** -> Create and copy the credentials.
-
-### Step 2: Update `.env`
-```bash
-# Supabase or Managed PostgreSQL
-DATABASE_URL=postgres://postgres:[YOUR_PASSWORD]@db.[PROJECT_REF].supabase.co:5432/postgres
-DIRECT_URL=postgres://postgres:[YOUR_PASSWORD]@db.[PROJECT_REF].supabase.co:5432/postgres
-DATABASE_SSL=require
-
-# Cloudflare R2 Storage (10 GB Free)
+```dotenv
 STORAGE_BUCKET=lyrics
-STORAGE_ENDPOINT=https://[YOUR_CLOUDFLARE_ACCOUNT_ID].r2.cloudflarestorage.com
+STORAGE_ENDPOINT=https://[ACCOUNT_ID].r2.cloudflarestorage.com
 STORAGE_REGION=auto
-STORAGE_ACCESS_KEY_ID=[YOUR_R2_ACCESS_KEY_ID]
-STORAGE_SECRET_ACCESS_KEY=[YOUR_R2_SECRET_ACCESS_KEY]
+STORAGE_ACCESS_KEY_ID=[R2_ACCESS_KEY_ID]
+STORAGE_SECRET_ACCESS_KEY=[R2_SECRET_ACCESS_KEY]
 STORAGE_FORCE_PATH_STYLE=false
 ```
 
----
+### Any other PostgreSQL
 
-## 4. Deploying to Coolify (Self-Hosted PaaS)
+Any recent PostgreSQL works (the compose files use version 17), as long as the user in `DIRECT_URL` (or `DATABASE_URL`) may run `CREATE EXTENSION pg_trgm`, or the extension already exists. Track search relies on it. Set `DATABASE_SSL=require` if your host needs SSL (it's turned on automatically for Supabase).
 
-You can easily deploy LyricsDB to your self-hosted **Coolify** instance with Docker Compose while sharing the same Supabase database as your local development environment.
+Without any `STORAGE_*` settings, lyrics are stored in PostgreSQL, which is fine for smaller libraries.
 
-### Step 1: Create a New Resource in Coolify
-1. In your Coolify dashboard, go to your Project/Environment.
-2. Click **+ New Resource** -> Select **Docker Compose**.
-3. Choose **GitHub App** or **Public Repository** and select your `LyricsDB` repository (branch `main`).
+### Running the stack without the bundled database
 
-### Step 2: Configure Domains in Coolify
-Under the **General** settings of your Docker Compose resource:
-- For the **`web`** service (Port 3000): Set the domain to:
-  ```
-  https://lyricsdb.yourdomain.com
-  ```
-- **How `/api` Routing Works**:
-  Next.js in the `web` container automatically reverse-proxies any requests matching `/api/*` (e.g. `https://lyricsdb.yourdomain.com/api/tracks`, `https://lyricsdb.yourdomain.com/api/lyrics`, etc.) internally to the `api` container on port 4000 over Docker's internal network (`http://api:4000`).
-  This means you **do not need separate Traefik path rules**—pointing `https://lyricsdb.yourdomain.com` to `web` seamlessly serves both the frontend UI and the REST API under the same domain.
-
-### Step 3: Configure Environment Variables in Coolify
-In the **Environment Variables** tab in Coolify, add your Supabase / Cloudflare credentials (the exact same ones as your local development `.env`):
+With `DATABASE_URL` pointing elsewhere, start only the app containers:
 
 ```bash
-# Database Connection (Supabase)
-DATABASE_URL=postgres://postgres:[YOUR_PASSWORD]@db.[PROJECT_REF].supabase.co:5432/postgres
-DIRECT_URL=postgres://postgres:[YOUR_PASSWORD]@db.[PROJECT_REF].supabase.co:5432/postgres
-DATABASE_SSL=require
-
-# Storage Connection (Supabase Storage or Cloudflare R2)
-STORAGE_BUCKET=lyrics
-STORAGE_ENDPOINT=https://[PROJECT_REF].supabase.co/storage/v1/s3
-STORAGE_REGION=us-east-1
-STORAGE_ACCESS_KEY_ID=[YOUR_S3_ACCESS_KEY_ID]
-STORAGE_SECRET_ACCESS_KEY=[YOUR_S3_SECRET_ACCESS_KEY]
-STORAGE_FORCE_PATH_STYLE=true
-
-# Service Networking & Public URLs
-PUBLIC_URL=https://lyricsdb.yourdomain.com
-API_INTERNAL_URL=http://api:4000
-NODE_ENV=production
+docker compose -f docker-compose.image.yml up -d api web
 ```
-
-### Step 4: Deploy
-Click **Deploy** in Coolify.
-During container start, `Dockerfile.api` automatically applies any missing database migrations to Supabase (`pnpm db:push`) before starting the NestJS server.
 
 ---
 
-## 5. Environment Variables Reference
+## Cloudflare
 
-| Variable | Default | Description |
+The public instance sits behind Cloudflare. If yours does too, these are the settings that matter.
+
+### DNS and SSL
+
+- Point an **A** record (proxied, orange cloud) at your server.
+- Set **SSL/TLS** to **Full (strict)**, with a real certificate on the server (Coolify and Caddy get one automatically).
+
+### Getting visitors' real IPs
+
+Rate limits are per visitor IP, so the API must see the visitor's address, not your proxy's. Otherwise everyone shares one budget. You have three choices, from simplest to strictest:
+
+1. **`TRUST_PROXY=1`** (the default in production) trusts one proxy in front of the API, such as Traefik. Behind Cloudflare **and** Traefik, that hop is Cloudflare's edge, so visitors are counted by Cloudflare data centre. Fine for a small private instance, not for a public one.
+2. **`TRUST_PROXY` with a list of trusted networks**: your Docker network plus [Cloudflare's IP ranges](https://www.cloudflare.com/ips/), comma-separated, for example `TRUST_PROXY=loopback,uniquelocal,173.245.48.0/20,103.21.244.0/22,...`. The API then walks back through `X-Forwarded-For` only past addresses you trust, so someone who bypasses Cloudflare can't fake an IP. Two things to watch: your reverse proxy must pass Cloudflare's `X-Forwarded-For` on rather than replace it (in Traefik, list Cloudflare's ranges under the entry point's `forwardedHeaders.trustedIPs`), and the lists need updating when Cloudflare's ranges change.
+3. **`CLIENT_IP_HEADER=cf-connecting-ip`** reads Cloudflare's own header. It's the most accurate, but **only safe when the server can't be reached except through Cloudflare** (a Cloudflare Tunnel, or a firewall that only admits Cloudflare's addresses). Otherwise anyone can send a fake header.
+
+### Turnstile (human check for edits)
+
+1. In the Cloudflare dashboard, open **Turnstile** and add a widget for your domain.
+2. Set `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` on the api container.
+3. Tokens must come from your site's hostname. It's taken from `PUBLIC_URL`, or set `TURNSTILE_HOSTNAMES=lyrics.example.com` (comma-separated for several). Never list `localhost` in production.
+
+In production, edits are refused when no secret key is set, unless you set `TURNSTILE_DISABLED=true` on purpose.
+
+### Cache rules
+
+The API marks the responses a CDN may keep with `Cache-Control` (see [Caching](/docs/api-overview#caching)), and sends nothing for the rest. Three **Cache Rules** make Cloudflare follow that safely:
+
+| Order | Rule | When | Then |
+| :--- | :--- | :--- | :--- |
+| 1 | Static files | URI path starts with `/_next/static/` | Eligible for cache, edge TTL 1 year |
+| 2 | API, by origin headers | Method is `GET` and URI path starts with `/api/` | Eligible for cache, edge TTL "use cache-control header if present, bypass cache if not", browser TTL "respect origin" |
+| 3 | Never cache | Request has an `Authorization` header, or the path contains `/stream`, `/revisions`, `/verify` or `/edit` | Bypass cache |
+
+Turning on **Tiered Cache** (Caching → Tiered Cache) helps too. Don't cache HTML pages unless you also purge the cache on every deploy, or visitors may get pages that point at old JavaScript files.
+
+---
+
+## Admin token and undoing edits
+
+Anyone can edit a track's lyrics or IDs (after a Turnstile check), and every edit is saved as a revision first. Verifying tracks and rolling edits back are **admin** actions, which need `ADMIN_TOKEN`:
+
+```bash
+openssl rand -hex 32   # use the output as ADMIN_TOKEN (at least 32 characters)
+```
+
+Without it, or with a shorter one, the admin routes answer `403`. With it, send it as a bearer token:
+
+```bash
+API="https://lyrics.example.com/api"
+AUTH="Authorization: Bearer $ADMIN_TOKEN"
+
+# List a track's edits, newest first
+curl -H "$AUTH" "$API/tracks/<trackId>/revisions"
+
+# Restore the track to how it was just before one of them (works on verified tracks)
+curl -X POST -H "$AUTH" "$API/tracks/<trackId>/revisions/<revisionId>/revert"
+
+# Verify a track (locks it against edits and refreshes), or unlock it again
+curl -X POST -H "$AUTH" "$API/tracks/<trackId>/verify"
+curl -X POST -H "$AUTH" "$API/tracks/<trackId>/unverify"
+```
+
+A rollback is saved as a revision too, so it can be undone the same way. `IP_HASH_SECRET` is the key for the hashed editor IP kept with each revision; set it once and keep it.
+
+---
+
+## Optional lyrics sources and extras
+
+### Apple Music
+
+Apple Music only gives word-synced lyrics to subscribers, so this source needs the `media-user-token` cookie of an account with an active subscription. Sign in at [music.apple.com](https://music.apple.com), copy the cookie from your browser's developer tools, and set:
+
+```dotenv
+APPLE_MUSIC_USER_TOKEN=<media-user-token>
+```
+
+Songs are looked up by ISRC (or Apple Music ID) in the account's country, and only word-synced lyrics are used. Treat the token like a password. When it expires, LyricsDB logs a warning and carries on with the other sources.
+
+### Lyricify
+
+Lyricify uses the Spotify ID LyricsDB already found, so no Spotify developer credentials are needed:
+
+```dotenv
+LYRICIFY_SPOTIFY_USER_ID=<your Spotify user ID>
+LYRICIFY_SPOTIFY_EMAIL=<your account email>
+# Optional
+LYRICIFY_SPOTIFY_DISPLAY_NAME=<display name>
+LYRICIFY_SPOTIFY_REGION=GB
+```
+
+### Spotify Canvas
+
+To show a track's Spotify Canvas (the looping video in the Artwork tab and the `artwork.canvas` field), set the `sp_dc` cookie of a spare Spotify account (open.spotify.com → developer tools → Application → Cookies):
+
+```dotenv
+SPOTIFY_SP_DC=<sp_dc cookie>
+```
+
+### Audio previews
+
+The play-along previews come from NetEase Cloud Music, which only serves them to addresses in mainland China. `NETEASE_REAL_IP` sets the address LyricsDB says it's calling from (a default is built in).
+
+---
+
+## Updating
+
+- **Published images**: pull and restart. On Coolify, click **Redeploy**, or let the GitHub workflow do it.
+
+  ```bash
+  docker compose -f docker-compose.image.yml pull
+  docker compose -f docker-compose.image.yml up -d
+  ```
+
+- **Built from source**: `git pull`, then `docker compose -f docker-compose.prod.yml up -d --build`.
+
+The api container brings the tables up to date when it starts. Back up the database before big updates:
+
+```bash
+docker compose -f docker-compose.image.yml exec postgres \
+  pg_dump -U postgres -Fc lyricsdb > lyricsdb-$(date +%F).dump
+```
+
+Restore with `pg_restore -U postgres -d lyricsdb --clean <file>`.
+
+---
+
+## Using your server with the browser extension
+
+Open the [browser extension](/extension)'s settings and enter your site's address, such as `https://lyrics.example.com`. The extension only accepts `https://` addresses (plain `http://` is allowed for `localhost`), and it loads your site's `/embed` page, so the web app must be reachable, not just the API.
+
+---
+
+## Troubleshooting
+
+| Problem | Likely cause and fix |
+| :--- | :--- |
+| Edits fail with a Turnstile error | No `TURNSTILE_SECRET_KEY` in production, a missing site key, or the hostname isn't in `TURNSTILE_HOSTNAMES` / `PUBLIC_URL`. Set them, or `TURNSTILE_DISABLED=true` for a private instance. |
+| Admin calls answer `403` | `ADMIN_TOKEN` isn't set or is shorter than 32 characters. |
+| Everyone hits `429` together | The API sees your proxy's IP for everyone. See [Getting visitors' real IPs](#getting-visitors-real-ips). |
+| The api container exits with `permission denied to create extension "pg_trgm"` | The database user can't create extensions. Create it once as a superuser (`CREATE EXTENSION pg_trgm;`) or use a user that may. |
+| The site loads but every API call fails | The web container can't reach `http://api:4000`. Keep the service named `api` on the same network, or route `/api/*` to the API in your proxy. |
+| New songs come back slowly or not at all | Normal on a fresh instance: every song is a live lookup. Check `/api/system/providers` for sources that are cooling down. |
+
+---
+
+## Environment variables
+
+Every setting is optional for a local run. [`.env.example`](https://github.com/Anson10124/LyricsDB/blob/main/.env.example) has the full list with comments.
+
+### Database and storage
+
+| Variable | Default | What it does |
 | :--- | :--- | :--- |
-| `DATABASE_URL` | `postgres://postgres:postgres@localhost:5432/lyricsdb` | Primary PostgreSQL connection URL. |
-| `DIRECT_URL` | *(Empty)* | Direct connection string on port 5432 (used by Drizzle for migrations). |
-| `DATABASE_SSL` | *(Auto-detected)* | Set to `require` for SSL database connections (e.g. Supabase, AWS RDS). |
-| `DATABASE_PREPARE` | `true` | Set to `false` when connecting via transaction poolers (Supavisor port 6543 / PgBouncer). |
-| `STORAGE_BUCKET` | *(Unset)* | S3 bucket name. If unset, lyrics are stored directly in PostgreSQL JSONB. |
-| `STORAGE_ENDPOINT` | *(Unset)* | S3-compatible endpoint (Supabase Storage, Cloudflare R2, MinIO, or AWS S3). |
-| `STORAGE_REGION` | `auto` | Storage region (e.g., `us-east-1`, `auto`). |
-| `STORAGE_ACCESS_KEY_ID` | *(Unset)* | S3 Access Key ID. |
-| `STORAGE_SECRET_ACCESS_KEY`| *(Unset)* | S3 Secret Access Key. |
-| `STORAGE_FORCE_PATH_STYLE` | `true` | Set to `true` for MinIO/Supabase, or `false` for standard S3/R2 virtual-host style. |
-| `PORT` | `4000` | Port for the NestJS API server. |
-| `PUBLIC_URL` | *(Auto-detected)* | Public API domain for Swagger documentation. |
-| `API_INTERNAL_URL` | `http://api:4000` | Internal URL for Next.js to proxy requests to NestJS backend. |
+| `DATABASE_URL` | the bundled PostgreSQL | Connection string the API uses. |
+| `DIRECT_URL` | *(empty)* | Direct connection (port 5432) for creating tables, when `DATABASE_URL` goes through a pooler. |
+| `DATABASE_SSL` | auto | `require` for hosted databases. Turned on automatically for Supabase. |
+| `DATABASE_PREPARE` | auto | `false` behind a transaction pooler. Already off for URLs with port 6543, `pgbouncer=true` or a Supabase pooler host. |
+| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_PORT` | `postgres`, *(required on servers)*, `lyricsdb`, `5432` | The bundled PostgreSQL container. |
+| `STORAGE_BUCKET` | *(unset)* | S3 bucket for lyrics files. Unset means lyrics stay in PostgreSQL. |
+| `STORAGE_ENDPOINT`, `STORAGE_REGION`, `STORAGE_ACCESS_KEY_ID`, `STORAGE_SECRET_ACCESS_KEY` | *(unset)*, `auto` | The S3-compatible service (Supabase Storage, R2, MinIO, AWS S3). |
+| `STORAGE_FORCE_PATH_STYLE` | `true` | `true` for MinIO and Supabase, `false` for R2 and AWS. |
 
+### API, security and proxies
+
+| Variable | Default | What it does |
+| :--- | :--- | :--- |
+| `PORT` | `4000` | API port inside the container. |
+| `PUBLIC_URL` | *(empty)* | Your public address. Used in the API docs and as the default Turnstile hostname. |
+| `ADMIN_TOKEN` | *(empty)* | Bearer token for the admin routes, at least 32 characters. Admin routes are off without it. |
+| `IP_HASH_SECRET` | falls back to `TURNSTILE_SECRET_KEY` | Key for the hashed editor IP saved with each edit. |
+| `TRUST_PROXY` | `1` in production | Which proxies to trust for `X-Forwarded-For`: a hop count, `true`, or a list of networks. |
+| `CLIENT_IP_HEADER` | *(empty)* | Read the visitor IP from this header (such as `cf-connecting-ip`). Only when the server is reachable through that proxy alone. |
+| `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | *(empty)* | Cloudflare Turnstile keys for the editor. |
+| `TURNSTILE_HOSTNAMES` | `PUBLIC_URL`'s host | Hostnames Turnstile tokens may come from, comma-separated. |
+| `TURNSTILE_DISABLED` | `false` | `true` allows edits in production without Turnstile. |
+
+### Optional sources
+
+| Variable | What it does |
+| :--- | :--- |
+| `APPLE_MUSIC_USER_TOKEN` | Turns on the Apple Music lyrics source. |
+| `LYRICIFY_SPOTIFY_USER_ID`, `LYRICIFY_SPOTIFY_EMAIL`, `LYRICIFY_SPOTIFY_DISPLAY_NAME`, `LYRICIFY_SPOTIFY_REGION`, `LYRICIFY_VERSION` | Turn on the Lyricify source. |
+| `SPOTIFY_SP_DC` | Turns on Spotify Canvas lookups. |
+| `NETEASE_REAL_IP` | The address sent to NetEase for audio previews. |
+
+### Web app
+
+| Variable | Default | What it does |
+| :--- | :--- | :--- |
+| `API_INTERNAL_URL` | `http://api:4000` (Docker), `http://localhost:4000` (dev) | Where the website forwards `/api/*`. Read at **build** time. |
+| `NEXT_PUBLIC_API_URL` | *(empty)* | Used instead of `API_INTERNAL_URL` when that's unset. Read at build time. |
+| `NEXT_PUBLIC_SITE_URL` | `https://lyricsdb.kollod.dev` | Your site's address for canonical links, share cards, `robots.txt` and the sitemap. Read at build time. |
+
+### Docker Compose
+
+| Variable | Default | What it does |
+| :--- | :--- | :--- |
+| `WEB_PORT`, `API_PORT` | `3000`, `4000` | Host ports for the two containers. |
+| `API_IMAGE`, `WEB_IMAGE` | `ghcr.io/anson10124/lyricsdb-api:latest`, `...-web:latest` | Which images `docker-compose.yml` and `docker-compose.image.yml` run. |

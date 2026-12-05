@@ -1,21 +1,23 @@
 ---
 title: Supported Platforms & Resolvers
-description: LyricsDB integrates cross-platform metadata resolvers and a tiered lyrics extraction engine across major streaming services and lyrics databases.
+description: Which streaming platforms and IDs LyricsDB understands, which lyrics sources it asks, and how it picks the best lyrics for a song.
 ---
 
-## Overview of Streaming Platforms
+## Streaming platforms
 
-LyricsDB accepts standard track URLs or direct platform identifiers:
+LyricsDB accepts a track link, or a platform key and ID. Once a song is found on one platform, LyricsDB looks for the same recording on all the others and stores every ID it finds.
 
-| Platform | Canonical Key | Accepted Aliases | Metadata | Syllable Sync | Line Sync |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **Spotify** | `spotify` | `spotify` | Full (ISRC, Album Art, Duration) | Yes (via RichSync / QQ / Deezer) | Yes (LRC) |
-| **Apple Music** | `apple` | `applemusic`, `apple`, `itunes` | Full (ISRC, Artwork, Duration) | Yes (TTML) | Yes |
-| **Deezer** | `deezer` | `deezer` | Full (ISRC, Artwork, Duration) | Yes (Word-by-Word) | Yes (Synced LRC) |
-| **NetEase Cloud Music** | `netease` | `netease`, `163`, `neteasemusic` | Full (Cover Art, Duration) | Yes (YRC) | Yes (LRC) |
-| **QQ Music** | `qq` | `qq`, `qqmusic` | Full (Cover Art, Duration) | Yes (QRC) | Yes (LRC) |
-| **YouTube / YouTube Music** | `youtube` | `youtube`, `youtubemusic`, `ytmusic`, `yt` | Song: Album, Cover Art, Duration (no ISRC) | Via other platforms | Via other platforms |
-| **ISRC Lookup** | `isrc` | `isrc` | Universal Cross-Match | Yes | Yes |
+| Platform | Key | Also accepted | Details it provides | Also a lyrics source? |
+| :--- | :--- | :--- | :--- | :--- |
+| **Spotify** | `spotify` | | ISRC, artwork, duration | No (but see Lyricify below) |
+| **Apple Music** | `apple` | `applemusic`, `itunes` | ISRC, artwork with colour palette and motion artwork, duration | Optional |
+| **Deezer** | `deezer` | | ISRC, artwork, duration | Yes |
+| **NetEase Cloud Music** | `netease` | `163`, `neteasemusic` | Artwork, duration | Yes |
+| **QQ Music** | `qq` | `qqmusic` | Artwork, duration | Yes |
+| **YouTube / YouTube Music** | `youtube` | `youtubemusic`, `ytmusic`, `yt` | Album, artwork, duration (no ISRC) | No |
+| **ISRC** | `isrc` | | Finds the recording on every platform | — |
+
+Links work too: pass them as `url=` and LyricsDB reads the platform and ID from them. Short links (such as `spotify.link` or `163cn.tv`) are followed first.
 
 ### Music videos
 
@@ -33,50 +35,53 @@ Lyrics are timed to the song, and a music video can add an intro or a pause. So 
 
 ---
 
-## Upstream Lyrics Providers
+## Lyrics sources
 
-When resolving lyrics, LyricsDB aggregates and scores candidates across multiple specialized lyrics providers:
+When a song is looked up for the first time, LyricsDB asks these sources and keeps the best result:
 
-| Provider | Identifier | Syllable / Word Precision | Line-by-Line | Plain Text |
+| Source | `lyricsProvider` value | Word timing | Line timing | Plain text |
 | :--- | :--- | :--- | :--- | :--- |
-| **AMLL TTML DB** | `amll-db` | Community-curated TTML (±100ms syllables, duets, BG vocals) | Synchronized TTML/LRC lines | Plain |
-| **QQ Music** | `qqmusic` | QRC XML with millisecond syllables | LRC line timing | Plain |
-| **Deezer** | `deezer` | Synchronized word-by-word lines | Synchronized line timestamps | Plain |
-| **NetEase** | `netease` | YRC syllable-level timed lyrics | LRC line timestamps | Plain |
-| **Musixmatch** | `musixmatch` | RichSync tokenized word timing | Subtitle line timestamps | Plain |
-| **LRCLIB** | `lrclib` | — | Synchronized LRC lines | Plain |
+| **AMLL TTML DB** | `amll-db` | Community-made TTML, with duets, background vocals and translations | — | — |
+| **Apple Music** *(optional)* | `apple-music` | Apple's own word-synced TTML (needs a subscriber's token) | — | — |
+| **Lyricify** *(optional)* | `Lyricify` | Yes | Yes | — |
+| **QQ Music** | `qqmusic` | QRC | LRC | — |
+| **Deezer** | `deezer` | Word-synced lines | Synced lines | Yes |
+| **NetEase Cloud Music** | `netease` | YRC | LRC | — |
+| **Musixmatch** | `musixmatch` | RichSync | Subtitles | Yes |
+| **LRCLIB** | `lrclib` | — | Synced LRC | Yes |
+
+Apple Music and Lyricify are off unless the server has an account set up for them; the free public API decides that for you, and a self-hosted copy can turn them on (see [Self-Hosting](/docs/self-hosting#optional-lyrics-sources-and-extras)). Translations from NetEase or QQ Music are added to lyrics from any source when the source has none of its own.
 
 ---
 
-## Tiered Concurrent Resolution Engine
+## How the best lyrics are picked
 
-To provide the fastest response times while maximizing lyric quality, LyricsDB executes a **3-tier prioritized resolution strategy**:
+LyricsDB works in three tiers, so a song gets word timing whenever any source has it:
 
 ```mermaid
 graph TD
-  REQ["Request Received (URL / Platform ID)"] --> CACHE{"PostgreSQL Cache Check"}
-  
-  CACHE -- "Cache Hit (~2ms)" --> HIT["Return Cached Track & Lyrics"]
-  CACHE -- "Cache Miss" --> TIER1["TIER 1: Word-by-Word Sources (Parallel)<br/>• AMLL TTML DB<br/>• QQ Music QRC<br/>• Deezer Word-by-Word<br/>• NetEase YRC<br/>• Musixmatch RichSync"]
-  
-  TIER1 --> EVAL1{"Complete Match Found?<br/>(Coverage >= 55%, Quality Score)"}
-  EVAL1 -- "Yes (Best Score)" --> SAVE["Save to PostgreSQL & Return Result"]
-  EVAL1 -- "No" --> TIER2["TIER 2: Line-by-Line / LRC Sources (Parallel)<br/>• QQ Music Full LRC<br/>• NetEase LRC<br/>• Deezer Synced<br/>• Musixmatch Subtitles<br/>• LRCLIB Synced"]
-  
-  TIER2 --> EVAL2{"Complete Match Found?"}
+  REQ["Request (link or platform ID)"] --> CACHE{"Already in the database?"}
+
+  CACHE -- "Yes" --> HIT["Return the stored track and lyrics"]
+  CACHE -- "No" --> TIER1["Tier 1: word timing, all at once<br/>AMLL TTML DB · Apple Music · Lyricify<br/>QQ Music · Deezer · NetEase · Musixmatch"]
+
+  TIER1 --> EVAL1{"A complete result?"}
+  EVAL1 -- "Yes" --> SAVE["Save and return the best one"]
+  EVAL1 -- "No" --> TIER2["Tier 2: line timing, all at once<br/>Lyricify · QQ Music · Deezer · NetEase<br/>Musixmatch · LRCLIB"]
+
+  TIER2 --> EVAL2{"A complete result?"}
   EVAL2 -- "Yes" --> SAVE
-  EVAL2 -- "No" --> TIER3["TIER 3: Plain Text Sources (Fallback)<br/>• Deezer Plain<br/>• Musixmatch Plain<br/>• LRCLIB Plain"]
-  
+  EVAL2 -- "No" --> TIER3["Tier 3: plain text<br/>Deezer · Musixmatch · LRCLIB"]
+
   TIER3 --> SAVE
 ```
 
-### Quality Scoring & Validation
+### What counts as complete, and how results are scored
 
-Every candidate lyric payload is evaluated using an automated scoring algorithm:
-- **Duration Coverage Ratio**: Candidate duration is compared against official track metadata (requiring &ge; 55% track coverage for songs &ge; 60 seconds).
-- **Timing Precision Bonus**: Syllable/word-by-word (+1000 base pts), Line-by-line (+500 base pts), Plain text (+100 base pts).
-- **Vocal Arrangement Scoring**: Extra score weighting for rich vocal roles including background vocals, duet leads, and duet background tracks.
-- **Deduplication & Thundering Herd Protection**: Concurrent requests for the same uncached track share a single in-flight resolution worker.
+- **Complete**: for songs of a minute or longer, the lyrics must reach at least 55% of the way through the song, span at least 40 seconds (unless the song is under 90 seconds), have at least 4 lines, and not run past the end of the song. Lyrics timed for a longer version (an extended mix, say) are thrown out.
+- **Timing comes first**: word timing scores 1000, line timing 500 and plain text 100, so a better timing type always wins.
+- **Then detail**: extra points for background vocals and duet parts, for how much of the song is covered, and for how many words are timed. Hand-checked AMLL TTML DB lyrics get a bonus, and complete Lyricify lyrics rank first within their tier.
+- **No duplicate work**: if several people ask for the same new song at once, they all share one lookup.
 
 ---
 

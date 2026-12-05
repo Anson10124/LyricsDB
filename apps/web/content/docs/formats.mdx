@@ -1,26 +1,34 @@
 ---
 title: Lyric Formats
-description: Comprehensive reference for all synchronized lyric formats supported by LyricsDB, ranging from compact syllable JSON tuples to Apple Music TTML, LRC, YRC, and QRC.
+description: Every lyric format LyricsDB can serve, with a real sample of each, from the compact syllable JSON to Apple Music TTML, LRC, YRC, QRC, ASS and the Lyricify formats.
 ---
 
-LyricsDB provides real-time conversion between multiple synchronized lyric standards. Request any format by supplying the `format` query parameter (e.g., `?format=json`, `?format=ttml`, `?format=lrc`, etc.).
+LyricsDB stores each song's lyrics once and converts them on the fly. Ask for a format with the `format` query parameter on any lyrics endpoint, such as `?format=ttml`. Without it you get `json`.
+
+The samples on this page are real output for *Never Gonna Give You Up*, which has word timing and a Chinese translation:
+
+```bash
+curl "https://lyricsdb.kollod.dev/api/lyrics?platform=spotify&id=4cOdK2wGLETKBW3PvgPWqT&format=<format>"
+```
 
 ---
 
-## 1. Compact Structured JSON (`format=json`)
+## 1. Compact JSON (`format=json`)
 
-The default JSON format is an ultra-compact, bandwidth-efficient tuple array designed for high-performance frontend playback engines (like AMLL Canvas / WebGL renderers).
+The default. A small array of lines, made for players that draw the lyrics themselves (like the AMLL player LyricsDB uses).
 
-### TypeScript Schema
+- **Content-Type**: `application/json; charset=utf-8`
+
+### Structure
 
 ```typescript
-// 1 = Main Lead
-// 2 = Main Background
-// 3 = Secondary Lead (Duet)
-// 4 = Secondary Background (Duet Background)
+// 1 = lead vocal
+// 2 = background vocal
+// 3 = second (duet) lead
+// 4 = second (duet) background
 export type VocalType = 1 | 2 | 3 | 4;
 
-// Word / Syllable Token: [vocalType, startMs, lengthMs, text]
+// One word or syllable: [vocalType, startMs, lengthMs, text]
 export type CompactLyricWord = [
   type: VocalType,
   startMs: number,
@@ -28,73 +36,50 @@ export type CompactLyricWord = [
   text: string,
 ];
 
-// A line containing word tokens, followed optionally by line translation and line romaji strings
+// The words of one line, then up to two strings: the translation, then the romanization
 export type CompactLyricLine = (CompactLyricWord | string)[];
 
-// Array of lines representing the complete synchronized lyric payload
+// The whole song
 export type SyncedLyricsPayload = CompactLyricLine[];
 ```
 
-### Example Synchronized JSON Response
+### Sample
 
-#### Track with Chinese Translation & Romaji (e.g. Japanese / Chinese Tracks)
 ```json
 [
   [
-    [1, 18500, 380, "君"],
-    [1, 18880, 410, "の "],
-    [1, 19290, 500, "声"],
-    [1, 19790, 610, "が "],
-    "你的声音",
-    "kimi no koe ga"
+    [1, 18809, 232, "We're "],
+    [1, 19041, 214, "no "],
+    [1, 19255, 588, "strangers "],
+    [1, 19843, 260, "to "],
+    [1, 20103, 1905, "love "],
+    "我们对爱情并不陌生",
+    ""
   ],
   [
-    [1, 22400, 600, "消"],
-    [1, 23000, 500, "え"],
-    [1, 23500, 450, "て"],
-    [1, 23950, 1050, "ゆく "],
-    "渐渐消逝",
-    "kiete yuku"
+    [1, 22775, 270, "You "],
+    [1, 23045, 220, "know "],
+    [1, 23265, 246, "the "],
+    [1, 23511, 662, "rules "],
+    "你知道规则我也一样",
+    ""
   ]
 ]
 ```
 
-#### English / Untranslated Track
-```json
-[
-  [
-    [1, 18500, 380, "Never "],
-    [1, 18900, 390, "gonna "],
-    [1, 19300, 480, "give "],
-    [1, 19800, 580, "you "],
-    [1, 20400, 1100, "up "]
-  ],
-  [
-    [1, 22400, 370, "Never "],
-    [1, 22800, 380, "gonna "],
-    [1, 23200, 490, "let "],
-    [1, 23700, 570, "you "],
-    [1, 24300, 980, "down "]
-  ]
-]
-```
+### How to read it
 
-### Token Semantics & Conventions
+- **`vocalType`**: who sings the word. `2` and `4` are background vocals (ad-libs, echoes), `3` and `4` belong to the second singer in a duet.
+- **`startMs`** and **`lengthMs`**: when the word starts, counted from the start of the song, and how long it lasts, both in milliseconds.
+- **`text`**: the word or syllable. Spaces are part of the text, so joining a line's words gives the line back.
+- **Translation and romanization**: the strings after the words. The first is the translation, the second the romanization (romaji, pinyin, and so on). Either one can be an empty string, and lines without either have no strings at all.
+- **Line-synced songs** use the same shape, with one entry covering the whole line.
 
-- **`vocalType` (`1 | 2 | 3 | 4`)**:
-  - `1`: **Main Lead** vocalist.
-  - `2`: **Main Background** vocals (e.g. ad-libs, chorus echoes).
-  - `3`: **Secondary Lead** (duet singer / alternate lead).
-  - `4`: **Secondary Background** (duet background vocals).
-- **`startMs`**: Start offset from song playback start in milliseconds.
-- **`lengthMs`**: Duration of the syllable or word in milliseconds.
-- **`text`**: Syllable or word text.
-- **`translation`** *(optional)*: Line-level Chinese translation attached to the first token of the line (or empty string if none).
-- **`romaji`** *(optional)*: Romanized lyric / Romaji / Pinyin attached to tokens for ruby annotation and subtitle rendering (or empty string if none).
+[Code Examples](/docs/examples#follow-playback-with-the-compact-json-typescript) has a short TypeScript parser.
 
-### Plain Text JSON Fallback
+### Plain-text songs
 
-If a track only has unsynchronized plain text lyrics, `format=json` returns an object containing the plain string:
+If a song only has unsynced lyrics, `format=json` returns an object instead of an array:
 
 ```json
 {
@@ -102,125 +87,181 @@ If a track only has unsynchronized plain text lyrics, `format=json` returns an o
 }
 ```
 
+The track's `lyricsType` field (`word`, `line` or `plain`) tells you which one to expect before you ask.
+
 ---
 
-## 2. Apple Music TTML (`format=ttml`)
+## 2. TTML (`format=ttml`)
 
-**Timed Text Markup Language (TTML)** is the XML standard used by Apple Music and karaoke software. It encodes syllable-level `<span begin="..." end="...">` timestamps, duet singer roles, and background vocals.
+**Timed Text Markup Language**, the XML format Apple Music uses. It keeps everything: word timing, duet singers (`ttm:agent`), background vocals and translations.
 
 - **Content-Type**: `application/xml; charset=utf-8`
 
 ```xml
-<tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata">
-  <body>
-    <div>
-      <p begin="00:00:18.500" end="00:00:21.500">
-        <span begin="00:00:18.500" end="00:00:18.880">Never </span>
-        <span begin="00:00:18.900" end="00:00:19.290">gonna </span>
-        <span begin="00:00:19.300" end="00:00:19.780">give </span>
-        <span begin="00:00:19.800" end="00:00:20.380">you </span>
-        <span begin="00:00:20.400" end="00:00:21.500">up</span>
+<tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata"
+    xmlns:itunes="http://music.apple.com/lyric-ttml-internal" itunes:timing="Word">
+  <head>
+    <metadata>
+      <ttm:agent type="person" xml:id="v1"/>
+      <ttm:agent type="person" xml:id="v2"/>
+    </metadata>
+  </head>
+  <body dur="3:31.965">
+    <div begin="18.809" end="3:31.965">
+      <p begin="18.809" end="22.008" itunes:key="L1" ttm:agent="v1">
+        <span begin="18.809" end="19.041">We're </span>
+        <span begin="19.041" end="19.255">no </span>
+        <span begin="19.255" end="19.843">strangers </span>
+        <span begin="19.843" end="20.103">to </span>
+        <span begin="20.103" end="22.008">love</span>
+        <span ttm:role="x-translation" xml:lang="zh-Hans">我们对爱情并不陌生</span>
       </p>
     </div>
   </body>
 </tt>
 ```
 
-```bash
-curl "https://lyricsdb.kollod.dev/api/lyrics?platform=spotify&id=4cOdK2wGLETKBW3PvgPWqT&format=ttml"
-```
-
 ---
 
-## 3. Standard LRC (`format=lrc`)
+## 3. LRC (`format=lrc`)
 
-**LRC** is the universal line-by-line format compatible with almost all media players (AIMP, Foobar2000, VLC, automobile head units).
+The classic line-by-line format that almost every music player, car stereo and lyrics app can read.
 
 - **Content-Type**: `text/plain; charset=utf-8`
 
 ```text
-[00:18.50]Never gonna give you up
-[00:22.40]Never gonna let you down
-[00:26.10]Never gonna run around and desert you
+[00:18.809]We're no strangers to love
+[00:18.809]我们对爱情并不陌生
+[00:22.775]You know the rules and so do I
+[00:22.775]你知道规则我也一样
 ```
 
-```bash
-curl "https://lyricsdb.kollod.dev/api/lyrics?platform=spotify&id=4cOdK2wGLETKBW3PvgPWqT&format=lrc"
-```
+A translation goes on its own line with the same timestamp, which most players show under the original.
 
 ---
 
-## 4. NetEase YRC (`format=yrc`)
+## 4. LRCA2 (`format=lrca2`)
 
-**YRC** is NetEase Cloud Music's proprietary syllable-timing format containing line brackets followed by millisecond offsets per syllable.
+Enhanced LRC ("A2" extension): a normal LRC line with a `<mm:ss.xxx>` stamp before each word, and one at the end of the line.
 
 - **Content-Type**: `text/plain; charset=utf-8`
 
 ```text
-[18500,3000](18500,380,0)Never (18900,390,0)gonna (19300,480,0)give (19800,580,0)you (20400,1100,0)up
-```
-
-```bash
-curl "https://lyricsdb.kollod.dev/api/lyrics?platform=netease&id=2755500197&format=yrc"
+[00:18.809]<00:18.809>We're <00:19.041>no <00:19.255>strangers <00:19.843>to <00:20.103>love <00:22.008>
+[00:18.809]我们对爱情并不陌生
 ```
 
 ---
 
-## 5. QQ Music QRC (`format=qrc`)
+## 5. ESLRC (`format=eslrc`)
 
-**QRC** is QQ Music's syllable-synchronized timed lyric format.
+Like LRCA2, but the word stamps use square brackets.
 
 - **Content-Type**: `text/plain; charset=utf-8`
 
 ```text
-[18500,3000]Never(18500,380) gonna(18900,390) give(19300,480) you(19800,580) up(20400,1100)
-```
-
-```bash
-curl "https://lyricsdb.kollod.dev/api/lyrics?platform=qq&id=000f1Vqw2ACkez&format=qrc"
+[00:18.809]We're [00:19.041]no [00:19.255]strangers [00:19.843]to [00:20.103]love [00:22.008]
+[00:18.809]我们对爱情并不陌生
 ```
 
 ---
 
-## 6. Advanced SubStation Alpha ASS (`format=ass`)
+## 6. YRC (`format=yrc`)
 
-**ASS** karaoke subtitle format compatible with video rendering tools, Aegisub, FFmpeg, and media players.
+NetEase Cloud Music's word-timing format. Each line starts with `[lineStartMs,lineLengthMs]`, and each word is preceded by `(startMs,lengthMs,0)`.
+
+- **Content-Type**: `text/plain; charset=utf-8`
+
+```text
+[18809,3199](18809,232,0)We're (19041,214,0)no (19255,588,0)strangers (19843,260,0)to (20103,1905,0)love
+[22775,3988](22775,270,0)You (23045,220,0)know (23265,246,0)the (23511,662,0)rules (24326,277,0)and (24603,508,0)so (25111,297,0)do (25408,1355,0)I
+```
+
+---
+
+## 7. QRC (`format=qrc`)
+
+QQ Music's word-timing format. Same line header as YRC, but each word is *followed* by its `(startMs,lengthMs)`.
+
+- **Content-Type**: `text/plain; charset=utf-8`
+
+```text
+[18809,3199]We're (18809,232)no (19041,214)strangers (19255,588)to (19843,260)love (20103,1905)
+[22775,3988]You (22775,270)know (23045,220)the (23265,246)rules (23511,662)and (24326,277)so (24603,508)do (25111,297)I (25408,1355)
+```
+
+---
+
+## 8. ASS (`format=ass`)
+
+Karaoke subtitles. Each word gets a `{\kNN}` tag (its length in hundredths of a second), and translations are separate `Dialogue` lines with a `-trans` name, so subtitle editors such as Aegisub can style them apart.
 
 - **Content-Type**: `text/plain; charset=utf-8`
 
 ```text
 [Script Info]
-Title: LyricsDB Generated ASS
-ScriptType: v4.00+
-
 [Events]
-Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
-Dialogue: 0,0:00:18.50,0:00:21.50,Default,,0,0,0,,{\k38}Never {\k39}gonna {\k48}give {\k58}you {\k110}up
+Formats: Marked, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:18.80, 0:00:22.00, Default, v1,0,0,0,,{\k23}We're {\k21}no {\k59}strangers {\k26}to {\k191}love
+Dialogue: 0,0:00:18.80, 0:00:22.00, Default, v1-trans,0,0,0,,我们对爱情并不陌生
+```
+
+The `Name` column (`v1`, `v2`, plus `-bg` for background vocals) says which singer a line belongs to.
+
+---
+
+## 9. Lyricify formats (`lyl`, `lys`, `lqe`)
+
+The three formats used by the [Lyricify](https://github.com/WXRIW/Lyricify-App) apps.
+
+- **Content-Type**: `text/plain; charset=utf-8`
+
+**LYL (Lyricify Lines)** is line-synced. Each line has its start and end time in milliseconds:
+
+```text
+[type:LyricifyLines]
+[18809,22008]We're no strangers to love
+[22775,26763]You know the rules and so do I
+```
+
+**LYS (Lyricify Syllable)** has word timing. The number in square brackets at the start of a line is Lyricify's line property (which side of a duet, and whether it's a background line), and each word is followed by `(startMs,lengthMs)`:
+
+```text
+[4]We're (18809,232)no (19041,214)strangers (19255,588)to (19843,260)love (20103,1905)
+[4]You (22775,270)know (23045,220)the (23265,246)rules (23511,662)and (24326,277)so (24603,508)do (25111,297)I (25408,1355)
+```
+
+**LQE (Lyricify Quick Export)** packs the LYS lyrics and the translation (as LRC) into one file:
+
+```text
+[Lyricify Quick Export]
+[version:1.0]
+
+[lyrics: format@Lyricify Syllable]
+[4]We're (18809,232)no (19041,214)strangers (19255,588)to (19843,260)love (20103,1905)
+...
+
+[translation: format@LRC]
+[00:18.809]我们对爱情并不陌生
+...
 ```
 
 ---
 
-## 7. Additional Formats
+## Which format should I use?
 
-| Format Identifier | Specification | Primary Use Case |
-| :--- | :--- | :--- |
-| `lrca2` | Enhanced LRC A2 | Extended syllable-annotated LRC players |
-| `eslrc` | Extended Synced LRC | Syllable-level enhanced karaoke tags |
-| `lyl` | LYL Lyric File | Specialized audio players |
-| `lys` | LYS Lyric File | Chinese multimedia software |
-| `lqe` | LQE Lyric File | Custom embedded hardware players |
-
----
-
-## Summary Matrix
-
-| Format | Parameter | Content-Type | Syllable / Word Sync | Duet & Roles | Best For |
+| Format | Parameter | Word timing | Duets & background | Translation | Best for |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **JSON** | `format=json` | `application/json` | Yes | Yes | Custom web apps, Canvas/WebGL engines |
-| **TTML** | `format=ttml` | `application/xml` | Yes | Yes | Apple Music-style UI, Apple ecosystems |
-| **LRC** | `format=lrc` | `text/plain` | No (Line) | No | Legacy media players, car dashboards |
-| **YRC** | `format=yrc` | `text/plain` | Yes | Yes | NetEase ecosystem integrations |
-| **QRC** | `format=qrc` | `text/plain` | Yes | Yes | QQ Music tools & converters |
-| **ASS** | `format=ass` | `text/plain` | Yes | Yes | Video rendering, Aegisub, FFmpeg |
-| **LRCA2** | `format=lrca2` | `text/plain` | Yes | Yes | Syllable-enabled LRC software |
+| **JSON** | `format=json` | Yes | Yes | Yes | Your own web or app player |
+| **TTML** | `format=ttml` | Yes | Yes | Yes | Apple Music-style players, AMLL |
+| **LRC** | `format=lrc` | No (lines) | No | Yes (extra lines) | Almost any music player |
+| **LRCA2** | `format=lrca2` | Yes | No | Yes (extra lines) | Players with enhanced LRC support |
+| **ESLRC** | `format=eslrc` | Yes | No | Yes (extra lines) | Players that read ESLRC |
+| **YRC** | `format=yrc` | Yes | No | No | NetEase Cloud Music tools |
+| **QRC** | `format=qrc` | Yes | No | No | QQ Music tools |
+| **ASS** | `format=ass` | Yes (karaoke) | Yes | Yes | Video, Aegisub, mpv, FFmpeg |
+| **LYL** | `format=lyl` | No (lines) | No | No | Lyricify |
+| **LYS** | `format=lys` | Yes | Yes | No | Lyricify |
+| **LQE** | `format=lqe` | Yes | Yes | Yes | Lyricify |
 
+A word-timing format can't add timing that isn't there: a line-synced song still works in every format, with one timed entry per line. A plain-text song comes back as its plain text in every format except `json` (see [Plain-text songs](#plain-text-songs)).

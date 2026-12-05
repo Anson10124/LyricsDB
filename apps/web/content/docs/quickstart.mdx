@@ -1,6 +1,6 @@
 ---
 title: Quick Start
-description: Get started with LyricsDB by fetching synced lyrics and track metadata for any song using the free public REST API.
+description: Fetch synced lyrics and track details for any song in under a minute with the free public LyricsDB API. No API key, no sign-up.
 ---
 
 The quickest way to start is the **free public API**. There's nothing to install, no API key and no sign-up:
@@ -9,104 +9,158 @@ The quickest way to start is the **free public API**. There's nothing to install
 https://lyricsdb.kollod.dev/api
 ```
 
-It already holds a large library of cached lyrics, so most popular songs come back instantly. Usage is free within fair-use [rate limits](/docs/rate-limits) (60 requests/min for cached songs, 6 requests/min for new songs, per IP).
+It already holds a large library of cached lyrics, so most popular songs come back instantly. Usage is free within fair-use [rate limits](/docs/rate-limits): 60 requests a minute for songs already in the library, and 6 a minute for songs it has to fetch for the first time, per IP address.
 
 <Callout title="Running your own instance?" type="info">
   Every example below works on a self-hosted instance too. Just replace `https://lyricsdb.kollod.dev` with your own address, such as `http://localhost:4000`. See [Self-Hosting](/docs/self-hosting) for setup.
 </Callout>
 
-## 1. Fetch Lyrics by Streaming URL
+## 1. Get lyrics from a streaming link
 
-You can pass a track link directly from Spotify, Apple Music, Deezer, NetEase, QQ Music, or YouTube to retrieve synchronized lyrics:
-
-```bash
-# Fetch Apple Music-style TTML XML lyrics
-curl -X GET "https://lyricsdb.kollod.dev/api/lyrics?url=https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT&format=ttml"
-```
-
-## 2. Fetch Lyrics by Platform & ID
-
-You can also target a platform explicitly using `platform` and `id`:
+Paste a track link from Spotify, Apple Music, Deezer, NetEase, QQ Music or YouTube Music:
 
 ```bash
-# Fetch structured compact JSON lyrics via Spotify Track ID
-curl -X GET "https://lyricsdb.kollod.dev/api/lyrics?platform=spotify&id=4cOdK2wGLETKBW3PvgPWqT&format=json"
-
-# Fetch line-by-line LRC lyrics via NetEase Song ID
-curl -X GET "https://lyricsdb.kollod.dev/api/lyrics?platform=netease&id=2755500197&format=lrc"
+curl "https://lyricsdb.kollod.dev/api/lyrics?url=https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT&format=lrc"
 ```
 
-## 3. Look Up or Synchronize Track Metadata
+```text
+[00:18.809]We're no strangers to love
+[00:18.809]我们对爱情并不陌生
+[00:22.775]You know the rules and so do I
+[00:22.775]你知道规则我也一样
+```
 
-To retrieve track metadata (such as ISRC, matched platform IDs, album art, and duration) without raw lyrics payloads:
+When a song has a translation, LRC puts it on its own line with the same timestamp. Pick another format with `format=` (see [step 5](#5-pick-a-format)).
+
+<Callout title="Encode links inside a URL" type="info">
+  `curl` and browsers cope with the link above, but a link with its own `?` or `&` (for example `?si=...` on Spotify share links) must be URL-encoded. In code, use `encodeURIComponent` or your HTTP library's query builder. The [Code Examples](/docs/examples) do this for you.
+</Callout>
+
+## 2. Get lyrics by platform and ID
+
+If you already know the ID, name the platform with `platform` and `id`:
 
 ```bash
-curl -X GET "https://lyricsdb.kollod.dev/api/tracks?platform=spotify&id=4cOdK2wGLETKBW3PvgPWqT"
+# Compact JSON via a Spotify track ID
+curl "https://lyricsdb.kollod.dev/api/lyrics?platform=spotify&id=4cOdK2wGLETKBW3PvgPWqT&format=json"
+
+# Word-synced TTML via an Apple Music song ID
+curl "https://lyricsdb.kollod.dev/api/lyrics?platform=apple&id=1773293184&format=ttml"
+
+# By ISRC, when you have it
+curl "https://lyricsdb.kollod.dev/api/lyrics?platform=isrc&id=GBARL0600786&format=lrc"
 ```
 
-Example response:
+The platform keys are `spotify`, `apple`, `deezer`, `netease`, `qq`, `youtube` and `isrc`. [Supported Platforms](/docs/supported-platforms) lists the aliases each one accepts.
+
+## 3. Get lyrics from a title and artist
+
+Some players only know what's playing by name. The fuzzy endpoint finds the closest match:
+
+```bash
+curl -i "https://lyricsdb.kollod.dev/api/lyrics/fuzzy?title=Never%20Gonna%20Give%20You%20Up&artist=Rick%20Astley&duration=213&format=lrc"
+```
+
+`duration` is in seconds and helps pick the right version. The response headers tell you how sure the match is:
+
+```http
+X-Match-Score: 1.000
+X-Match-Track-Id: cbfc0224-0d09-4cc0-959c-96a04ef4c032
+X-Cached-In-DB: true
+```
+
+If no indexed track is close enough, LyricsDB searches Deezer, saves the best match and its lyrics, and returns them (`X-Cached-In-DB: false`). A `404` means nothing was close enough.
+
+## 4. Get track details
+
+To get a track's details without the lyrics (title, artists, ISRC, every platform ID, artwork and duration):
+
+```bash
+curl "https://lyricsdb.kollod.dev/api/tracks?platform=spotify&id=4cOdK2wGLETKBW3PvgPWqT"
+```
 
 ```json
 {
-  "id": "791f8b9b-9593-46ce-9852-b1801d88a5d1",
-  "isrc": "USQX92504224",
-  "spotifyId": "7bxaFZ1O3cHkgLKMsdC3xR",
-  "appleMusicId": "1842957386",
-  "deezerId": "3537337561",
-  "neteaseId": "2755500197",
-  "qqMusicId": "000f1Vqw2ACkez",
-  "youtubeId": "MX7FSAnRPug",
-  "title": "Loser",
-  "artists": ["Tame Impala"],
-  "album": "Deadbeat",
-  "durationMs": 223069,
+  "id": "cbfc0224-0d09-4cc0-959c-96a04ef4c032",
+  "isrc": "GBARL0600786",
+  "spotifyId": "4cOdK2wGLETKBW3PvgPWqT",
+  "appleMusicId": "1773293184",
+  "deezerId": "14408104",
+  "neteaseId": "18520488",
+  "qqMusicId": "001Ul6YH0pQLLe",
+  "youtubeId": "lYBUbBu4W08",
+  "title": "Never Gonna Give You Up",
+  "artists": ["Rick Astley"],
+  "album": "Reeling In The Decades",
+  "durationMs": 213573,
   "artwork": {
-    "url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/da/50/cc/da50cc80-3515-a38d-369b-0d700ffd249d/886444820448.jpg/1000x1000bb.jpg",
-    "templateUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/da/50/cc/da50cc80-3515-a38d-369b-0d700ffd249d/886444820448.jpg/{w}x{h}bb.jpg",
-    "width": 3000,
-    "height": 3000,
-    "bgColor": "#18181d",
-    "textColor1": "#ffffff",
-    "textColor2": "#222429",
-    "textColor3": "#38363a",
-    "textColor4": "#434348",
-    "hasP3": false
+    "url": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/db/9e/2a/db9e2ae0-cb9f-f2a9-2774-de399dff2580/4099964133639.jpg/1000x1000bb.jpg",
+    "templateUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/db/9e/2a/db9e2ae0-cb9f-f2a9-2774-de399dff2580/4099964133639.jpg/{w}x{h}bb.jpg",
+    "width": 4000,
+    "height": 4000,
+    "bgColor": "#808fa2",
+    "textColor1": "#0b0808",
+    "textColor2": "#0e0e11",
+    "textColor3": "#222327",
+    "textColor4": "#25282e",
+    "hasP3": false,
+    "canvas": {
+      "url": "https://canvaz.scdn.co/upload/artist/0gxyHStUsqpMadRV0Di1Qt/video/c69226559d614236ac21f89dc808cb5c.cnvs.mp4",
+      "type": "video"
+    }
   },
   "lyricsType": "word",
-  "lyricsProvider": "qqmusic",
-  "isVerified": false,
-  "hasLyrics": true
+  "lyricsProvider": "amll-db",
+  "hasTranslation": true,
+  "hasRomaji": false,
+  "isVerified": true,
+  "hasLyrics": true,
+  "createdAt": "2026-10-06T08:19:53.798Z",
+  "updatedAt": "2026-12-03T10:37:28.296Z",
+  "source": {
+    "platform": "spotify",
+    "id": "4cOdK2wGLETKBW3PvgPWqT",
+    "kind": "song",
+    "timingReliable": true
+  }
 }
 ```
 
-## 4. Real-Time Streaming (SSE)
+The `id` is LyricsDB's own track ID. Once you have it, [`/api/tracks/{id}/lyrics`](/docs/lyrics/getLyricsById) is the cheapest way to get the lyrics again. The [API Overview](/docs/api-overview#the-track-object) explains every field, including the artwork.
 
-For uncached or newly indexed tracks, you can monitor the live resolution lifecycle over Server-Sent Events:
+## 5. Pick a format
+
+LyricsDB converts the stored lyrics into whichever format you ask for:
+
+| Format | Query param | Content-Type | Timing | What it's for |
+| :--- | :--- | :--- | :--- | :--- |
+| **JSON** | `format=json` *(default)* | `application/json` | Word / Line / Plain | Compact token array `[vocalType, startMs, lengthMs, text]` |
+| **TTML** | `format=ttml` | `application/xml` | Word / Line | Apple Music-style XML with duets, background vocals and translations |
+| **LRC** | `format=lrc` | `text/plain` | Line | Classic `[mm:ss.xxx]` lines that almost every player reads |
+| **LRCA2** | `format=lrca2` | `text/plain` | Word | Enhanced LRC with `<mm:ss.xxx>` word stamps |
+| **ESLRC** | `format=eslrc` | `text/plain` | Word | LRC with `[mm:ss.xxx]` word stamps |
+| **YRC** | `format=yrc` | `text/plain` | Word | NetEase Cloud Music format |
+| **QRC** | `format=qrc` | `text/plain` | Word | QQ Music format |
+| **ASS** | `format=ass` | `text/plain` | Word (karaoke) | Karaoke subtitles with `\k` tags |
+| **LYL** | `format=lyl` | `text/plain` | Line | Lyricify Lines |
+| **LYS** | `format=lys` | `text/plain` | Word | Lyricify Syllable |
+| **LQE** | `format=lqe` | `text/plain` | Word | Lyricify Quick Export (lyrics plus translation in one file) |
+
+[Lyric Formats](/docs/formats) shows a real sample of each one.
+
+## 6. Watch a new song being fetched (SSE)
+
+A song LyricsDB has never seen can take a few seconds while it asks every source. The stream endpoint reports each step as it happens and ends with the lyrics:
 
 ```bash
 curl -N "https://lyricsdb.kollod.dev/api/lyrics/stream?url=https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT&format=json"
 ```
 
----
+See the [Streaming Guide](/docs/streaming) for the events and a browser example.
 
-## Supported Formats
+## Next steps
 
-LyricsDB dynamically converts stored synchronized lyrics into any requested format:
-
-| Format | Query Param | Content-Type | Precision | Description |
-| :--- | :--- | :--- | :--- | :--- |
-| **JSON** | `format=json` *(default)* | `application/json` | Syllable / Word / Plain | Compact token array `[vocalType, startMs, lengthMs, text]` |
-| **TTML** | `format=ttml` | `application/xml` | Syllable / Word | Timed Text XML with word spans, background roles & duets |
-| **LRC** | `format=lrc` | `text/plain` | Line-by-Line | Standard timestamped `[mm:ss.xx]` lyric lines |
-| **LRCA2** | `format=lrca2` | `text/plain` | Syllable | Enhanced A2 LRC with syllable timing annotations |
-| **YRC** | `format=yrc` | `text/plain` | Syllable | NetEase Cloud Music syllable timing format |
-| **QRC** | `format=qrc` | `text/plain` | Syllable | QQ Music syllable timing lyric format |
-| **ESLRC** | `format=eslrc` | `text/plain` | Syllable | Extended Synced LRC format |
-| **ASS** | `format=ass` | `text/plain` | Syllable / Karaoke | Advanced SubStation Alpha karaoke subtitle format |
-| **LYL / LYS / LQE** | `format=lyl`, `lys`, `lqe` | `text/plain` | Line / Syllable | Specialized karaoke & player formats |
-
-## Next Steps
-
-- Explore the [Lyric Formats Documentation](/docs/formats) for full JSON schema details and format specifications.
-- Check the [Supported Platforms Guide](/docs/supported-platforms) to see how multi-source resolvers and scoring tiers operate.
-- Head over to the [API Overview](/docs/api-overview) for the interactive OpenAPI explorer.
+- Copy a ready-made client from [Code Examples](/docs/examples).
+- Learn the compact JSON structure in [Lyric Formats](/docs/formats).
+- Put the lyrics player on your own page with the [Embeddable Player](/docs/embed).
+- Browse every endpoint in the [API Overview](/docs/api-overview).
