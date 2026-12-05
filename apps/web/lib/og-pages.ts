@@ -29,7 +29,14 @@ const PAGE_CARDS: Record<string, OgCard> = {
 };
 
 /** Sections of the docs that are generated API reference pages */
-const API_REFERENCE_SECTIONS = new Set(["tracks", "lyrics"]);
+const API_REFERENCE_SECTIONS = new Set([
+  "tracks",
+  "lyrics",
+  "resolver",
+  "library",
+  "system",
+  "admin",
+]);
 
 export function isApiReference(slug: string[] | undefined): boolean {
   return API_REFERENCE_SECTIONS.has(slug?.[0] ?? "");

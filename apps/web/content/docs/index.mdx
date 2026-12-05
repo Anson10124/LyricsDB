@@ -1,27 +1,38 @@
 ---
 title: Overview
-description: LyricsDB is a high-performance lyrics indexing and synchronization platform providing word-by-word synced lyrics, cross-platform metadata resolvers, and multiple lyric export formats.
+description: LyricsDB finds word-by-word synced lyrics for almost any song, matches it across every major streaming platform, and serves the lyrics in 11 formats through a free public API.
 ---
 
 <Callout title="Free public API, ready to use" type="info">
   You don't need to host anything. The free public API at `https://lyricsdb.kollod.dev/api` already has a large library of cached, mostly word-synced lyrics. No API key or sign-up needed, just fair-use [rate limits](/docs/rate-limits). Self-hosting is optional, and a self-hosted instance starts with an empty database.
 </Callout>
 
-## Key Features
+## What LyricsDB does
 
-- **Cross-Platform Link Resolution**: Automatically resolves song metadata and cross-references matching tracks across **Spotify**, **Apple Music**, **Deezer**, **NetEase Cloud Music**, **QQ Music**, **YouTube Music**, and standard **ISRC** codes.
-- **Syllable & Word-by-Word Timed Lyrics**: Extracts precise word- and syllable-level timestamps with support for background vocals and duet roles.
-- **Multi-Tiered Resolution Engine**: Concurrently queries and scores lyrics candidates across multiple upstream providers (AMLL TTML DB, Apple Music for word timing, QQ Music, Deezer, NetEase, Musixmatch, and LRCLIB) with intelligent fallback from word-level sync to line-level and plain text.
-- **Extensive Format Support**: Formats output on-the-fly into **TTML**, **LRC**, **LRCA2**, **YRC**, **QRC**, **ESLRC**, **ASS**, **LYL**, **LYS**, **LQE**, and structured **JSON**.
-- **Real-Time SSE Streaming**: Stream live extraction progress, platform matching, and timing status over Server-Sent Events (`/api/lyrics/stream`).
-- **Instant PostgreSQL Caching**: Automatically indexes and caches resolved tracks and lyrics for sub-millisecond future lookups.
+You give LyricsDB a song, as a streaming link, a platform ID, an ISRC, or just a title and artist. It then:
 
-## Getting Started
+1. **Works out which song it is** on Spotify, Apple Music, Deezer, NetEase Cloud Music, QQ Music and YouTube Music, plus its ISRC code.
+2. **Asks several lyrics sources at once** and keeps the best result. Word-by-word timing beats line-by-line, which beats plain text.
+3. **Saves the result**, so the next lookup of that song comes straight from the database.
+4. **Serves the lyrics** in the format you ask for, or plays them in the web player.
 
-- Follow the [Quick Start Guide](/docs/quickstart) to fetch your first synced lyrics in seconds using the free public API.
-- Check the [Rate Limits](/docs/rate-limits) for the public API.
-- Want your own copy instead? See the [Self-Hosting & Storage Guide](/docs/self-hosting). Keep in mind it starts from an empty database.
-- Read about [Supported Platforms & Resolvers](/docs/supported-platforms) to see how link resolution and provider tiers work.
-- Learn about lyric output structures in [Lyric Formats](/docs/formats).
-- Check the [Streaming Guide](/docs/streaming) for real-time progress events.
-- Explore the interactive [API Reference](/docs/api-overview) for detailed REST schemas.
+## Key features
+
+- **Word- and syllable-level timing**, with background vocals and duet parts.
+- **Translations and romanization** (romaji, pinyin) where a source has them.
+- **Cross-platform matching** across Spotify, Apple Music, Deezer, NetEase, QQ Music, YouTube Music and ISRC. See [Supported Platforms](/docs/supported-platforms).
+- **Eight lyrics sources**: AMLL TTML DB, Apple Music and Lyricify (both optional), QQ Music, Deezer, NetEase, Musixmatch and LRCLIB.
+- **11 output formats**: TTML, LRC, LRCA2, YRC, QRC, ESLRC, ASS, LYL, LYS, LQE and compact JSON. See [Lyric Formats](/docs/formats).
+- **Fuzzy lookup by title and artist** for players that don't know any platform ID ([`/api/lyrics/fuzzy`](/docs/lyrics/getLyricsFuzzy)).
+- **Live progress over Server-Sent Events** while new lyrics are fetched. See [Streaming](/docs/streaming).
+- **Rich artwork**: cover art at any size, Apple Music colour palettes, motion artwork and the Spotify Canvas.
+- **Song recognition** on the [Listen](/listen) page, and an [embeddable player](/docs/embed) for your own site.
+- **Community editing** with a full edit history, and admin-only verification that locks a track once it's right.
+
+## Where to go next
+
+- **Fetch your first lyrics:** the [Quick Start](/docs/quickstart) takes about a minute.
+- **Copy working code:** [Code Examples](/docs/examples) has JavaScript, Python and shell recipes.
+- **Know the limits:** [Rate Limits](/docs/rate-limits) explains the free tiers and what a `429` means.
+- **Every endpoint:** the [API Overview](/docs/api-overview) lists them all, with links to the interactive reference.
+- **Run your own copy:** the [Self-Hosting Guide](/docs/self-hosting) covers Docker, Coolify, Cloudflare and managed databases. Keep in mind it starts from an empty database.

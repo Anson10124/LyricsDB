@@ -1,111 +1,167 @@
 ---
 title: API Overview
-description: The LyricsDB API exposes REST and Server-Sent Events endpoints for track lookup, cross-platform resolution, keyword search, and multi-format lyrics extraction.
+description: Every LyricsDB endpoint in one place, plus the track object, response headers, caching, errors and CORS. REST and Server-Sent Events, no API key.
 ---
 
 ## Base URLs
 
 ### Free public API (recommended)
 
-- **API Base URL**: `https://lyricsdb.kollod.dev/api`
-- **Swagger Interactive OpenAPI Explorer**: [`https://lyricsdb.kollod.dev/api/docs`](https://lyricsdb.kollod.dev/api/docs)
+- **API base URL**: `https://lyricsdb.kollod.dev/api`
+- **Interactive Swagger explorer**: [`https://lyricsdb.kollod.dev/api/docs`](https://lyricsdb.kollod.dev/api/docs)
 
 Free to use, with no API key or sign-up. It comes with a large, already-built lyrics library and fair-use [rate limits](/docs/rate-limits).
 
 ### Self-hosted instance
 
-- **API Base URL**: `http://localhost:4000/api` (or your own domain)
-- **Swagger Interactive OpenAPI Explorer**: `http://localhost:4000/api/docs`
+- **API base URL**: `http://localhost:4000/api`, or `https://<your domain>/api` behind the web app
+- **Interactive Swagger explorer**: `http://localhost:4000/api/docs`
 
 A self-hosted instance starts with an empty database. See [Self-Hosting](/docs/self-hosting).
 
+Every route also answers without the `/api` prefix when you call the API container directly (`http://localhost:4000/tracks`), but through the website only the `/api/...` paths are forwarded, so use those.
+
 ---
 
-## Endpoint Directory
+## Endpoints
 
 ### Tracks
 
-| Method & Path | Documentation | Description |
+| Method & path | Reference | What it does |
 | :--- | :--- | :--- |
-| `GET /api/tracks` | [Read Track](/docs/tracks/getTrack) | Look up or synchronize track metadata by URL or Platform ID. |
-| `POST /api/tracks` | [Sync Track via Body](/docs/tracks/postTrack) | Synchronize track via JSON payload (`url` or `platform` + `id`). |
-| `GET /api/tracks/search` | [Search Tracks](/docs/tracks/searchTracks) | Search cached database tracks by keyword query (`q`). |
-| `GET /api/tracks/:id` | [Get Track by ID](/docs/tracks/getTrackById) | Retrieve track metadata by internal PostgreSQL database UUID. |
+| `GET /api/tracks` | [Get or synchronize a track](/docs/tracks/getTrack) | Find a track by link or platform ID, fetching it if it's new. |
+| `POST /api/tracks` | [Same, with a JSON body](/docs/tracks/postTrack) | The same lookup with `url` or `platform` + `id` in the body. |
+| `GET /api/tracks/{id}` | [Get track by ID](/docs/tracks/getTrackById) | A stored track by its LyricsDB ID. |
+| `GET /api/tracks/search` | [Search tracks](/docs/tracks/searchTracks) | Search stored tracks by title, artist or album (`q`, `limit` up to 50). |
+| `GET /api/tracks/{id}/neighbors` | [Previous and next tracks](/docs/tracks/getNeighbors) | The tracks added just before and after this one. |
+| `GET /api/tracks/{id}/preview` | [Audio preview](/docs/tracks/getPreview) | A short MP3 clip to play along with the lyrics, when there is one. |
+| `POST /api/tracks/{id}/edit` | [Edit a track](/docs/tracks/editTrack) | Save a community edit (needs a Turnstile token where enabled). |
+| `GET /api/tracks/{id}/platform-search` | [Search a platform](/docs/tracks/searchPlatform) | Editor helper: find a track's missing ID on one platform. |
+| `GET /api/tracks/{id}/lyrics-candidates` | [List lyrics candidates](/docs/tracks/listLyricsCandidates) | Editor helper: every source's lyrics for a track, best first. |
 
 ### Lyrics
 
-| Method & Path | Documentation | Description |
+| Method & path | Reference | What it does |
 | :--- | :--- | :--- |
-| `GET /api/lyrics` | [Get Lyrics](/docs/lyrics/getLyrics) | Fetch synchronized lyrics by URL or Platform ID in any format. |
-| `GET /api/tracks/:id/lyrics` | [Get Lyrics by ID](/docs/lyrics/getLyricsById) | Fetch lyrics for an existing database track ID. |
-| `GET /api/lyrics/stream` | [Stream Lyrics](/docs/lyrics/streamLyrics) | Stream live resolution and extraction events over SSE. |
-| `GET /api/tracks/stream` | [Stream Tracks](/docs/lyrics/streamLyrics) | SSE streaming alias for `/api/lyrics/stream`. |
+| `GET /api/lyrics` | [Get lyrics](/docs/lyrics/getLyrics) | Lyrics by link or platform ID, in any [format](/docs/formats). |
+| `GET /api/tracks/{id}/lyrics` | [Get lyrics by track ID](/docs/lyrics/getLyricsById) | Lyrics for a stored track. The cheapest lyrics call. |
+| `GET /api/lyrics/fuzzy` | [Fuzzy lookup](/docs/lyrics/getLyricsFuzzy) | Lyrics by `title`, `artist`, `album` and `duration`. |
+| `GET /api/lyrics/stream` | [Stream lyrics](/docs/lyrics/streamLyrics) | Live progress over SSE, ending with the lyrics. Also at `/api/tracks/stream`. |
+| `POST /api/match` | [Identify a song](/docs/lyrics/matchAudio) | Recognise a song from an audio fingerprint (the [Listen](/listen) page). |
+
+### Resolver
+
+| Method & path | Reference | What it does |
+| :--- | :--- | :--- |
+| `GET /api/resolver` | [Resolve a link](/docs/resolver/resolveByQuery) | Match a link across every platform without saving anything. |
+| `POST /api/resolver` | [Resolve via JSON body](/docs/resolver/resolveByBody) | The same, with optional `targetPlatforms`. |
+| `GET /api/resolver/sample` | | A ready-made sample result, handy for testing a client. |
+
+### Library and activity
+
+| Method & path | Reference | What it does |
+| :--- | :--- | :--- |
+| `GET /api/stats` | [Library stats](/docs/library/getStats) | The numbers behind the [Stats](/stats) page. |
+| `GET /api/activity/count` | [Track count](/docs/library/getActivityCount) | How many tracks are stored. |
+| `GET /api/activity/stream` | [Live additions](/docs/library/streamActivity) | SSE stream of tracks as they're added (at most 4 open per client). |
 
 ### System
 
-| Method & Path | Documentation | Description |
+| Method & path | Reference | What it does |
 | :--- | :--- | :--- |
-| `GET /api/system/providers` | [Rate Limiting & Protection](/docs/rate-limits) | Inspect live upstream provider health, queue lengths, and circuit breakers. |
+| `GET /api/health` | [Health check](/docs/system/getHealth) | `{"status":"ok"}` while the API is up. Good for uptime checks. |
+| `GET /api/system/providers` | [Provider health](/docs/system/getProviderMetrics) | Each upstream source's queue, limits and cooldown. |
+| `GET /api/turnstile/config` | | The public Turnstile site key the editor needs. |
+
+### Admin (self-hosters)
+
+These need `Authorization: Bearer <ADMIN_TOKEN>` and are refused with `403` when the server has no `ADMIN_TOKEN`. See [Self-Hosting](/docs/self-hosting#admin-token-and-undoing-edits).
+
+| Method & path | Reference | What it does |
+| :--- | :--- | :--- |
+| `POST /api/tracks/{id}/verify` | [Verify a track](/docs/admin/verifyTrack) | Mark a track as correct, which locks it against edits and refreshes. |
+| `POST /api/tracks/{id}/unverify` | [Unverify a track](/docs/admin/unverifyTrack) | Unlock it again. |
+| `GET /api/tracks/{id}/revisions` | [Edit history](/docs/admin/listRevisions) | A track's saved revisions, newest first. |
+| `POST /api/tracks/{id}/revisions/{revisionId}/revert` | [Undo an edit](/docs/admin/revertRevision) | Put the track back to how it was before that edit. |
 
 ---
 
-## Rate Limiting Summary
+## The track object
 
-The free public API enforces **differentiated IP rate limits** (self-hosted instances use the same defaults):
-- **Cached Database Reads**: **60 requests / minute per IP** (~2ms response).
-- **Uncached Live Resolutions**: **6 requests / minute per IP** (protects upstream services from rate limits).
-
-For complete details on quotas, headers, and circuit breakers, see the [Rate Limiting & Protection Guide](/docs/rate-limits).
-
----
-
-## Standard Track Object Schema
-
-All `/api/tracks` endpoints return a sanitized track record:
+The track routes (`/api/tracks`, `/api/tracks/{id}`, search, edit and the admin routes) return tracks like this:
 
 ```json
 {
-  "id": "791f8b9b-9593-46ce-9852-b1801d88a5d1",
-  "isrc": "USQX92504224",
-  "spotifyId": "7bxaFZ1O3cHkgLKMsdC3xR",
-  "appleMusicId": "1842957386",
-  "deezerId": "3537337561",
-  "neteaseId": "2755500197",
-  "qqMusicId": "000f1Vqw2ACkez",
-  "youtubeId": "MX7FSAnRPug",
-  "title": "Loser",
-  "artists": [
-    "Tame Impala"
-  ],
-  "album": "Deadbeat",
-  "durationMs": 223069,
+  "id": "cbfc0224-0d09-4cc0-959c-96a04ef4c032",
+  "isrc": "GBARL0600786",
+  "spotifyId": "4cOdK2wGLETKBW3PvgPWqT",
+  "appleMusicId": "1773293184",
+  "deezerId": "14408104",
+  "neteaseId": "18520488",
+  "qqMusicId": "001Ul6YH0pQLLe",
+  "youtubeId": "lYBUbBu4W08",
+  "title": "Never Gonna Give You Up",
+  "artists": ["Rick Astley"],
+  "album": "Reeling In The Decades",
+  "durationMs": 213573,
   "artwork": {
-    "url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/da/50/cc/da50cc80-3515-a38d-369b-0d700ffd249d/886444820448.jpg/1000x1000bb.jpg",
-    "templateUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/da/50/cc/da50cc80-3515-a38d-369b-0d700ffd249d/886444820448.jpg/{w}x{h}bb.jpg",
-    "width": 3000,
-    "height": 3000,
-    "bgColor": "#18181d",
-    "textColor1": "#ffffff",
-    "textColor2": "#222429",
-    "textColor3": "#38363a",
-    "textColor4": "#434348",
+    "url": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/db/9e/2a/db9e2ae0-cb9f-f2a9-2774-de399dff2580/4099964133639.jpg/1000x1000bb.jpg",
+    "templateUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/db/9e/2a/db9e2ae0-cb9f-f2a9-2774-de399dff2580/4099964133639.jpg/{w}x{h}bb.jpg",
+    "width": 4000,
+    "height": 4000,
+    "bgColor": "#808fa2",
+    "textColor1": "#0b0808",
+    "textColor2": "#0e0e11",
+    "textColor3": "#222327",
+    "textColor4": "#25282e",
     "hasP3": false,
-    "squareVideoUrl": "https://mvod.itunes.apple.com/itunes-assets/HLSVideo221/v4/17/bf/a1/17bfa168-347c-2c05-bf61-1dceb1394770/P927231309_Anull_video_gr593_sdr_2160x2160-.mp4",
-    "tallVideoUrl": "https://mvod.itunes.apple.com/itunes-assets/HLSVideo211/v4/30/29/0d/30290d88-7bba-2820-62f3-3c840368a080/P927223761_Anull_video_gr593_sdr_2048x2732-.mp4",
-    "squareHlsUrl": "https://mvod.itunes.apple.com/itunes-assets/HLSVideo221/v4/17/bf/a1/17bfa168-347c-2c05-bf61-1dceb1394770/P927231309_default.m3u8",
-    "tallHlsUrl": "https://mvod.itunes.apple.com/itunes-assets/HLSVideo211/v4/30/29/0d/30290d88-7bba-2820-62f3-3c840368a080/P927223761_default.m3u8",
-    "previewFrameUrl": "https://is1-ssl.mzstatic.com/image/thumb/Video221/v4/20/26/df/2026dfad-03ae-de4d-1497-ecca16b31d6d/preview.png/1080x1080bb.jpg"
+    "canvas": {
+      "url": "https://canvaz.scdn.co/upload/artist/0gxyHStUsqpMadRV0Di1Qt/video/c69226559d614236ac21f89dc808cb5c.cnvs.mp4",
+      "type": "video"
+    }
   },
   "lyricsType": "word",
-  "lyricsProvider": "qqmusic",
-  "isVerified": false,
+  "lyricsProvider": "amll-db",
+  "hasTranslation": true,
+  "hasRomaji": false,
+  "isVerified": true,
   "hasLyrics": true,
-  "createdAt": "2026-08-20T22:31:20.790Z",
-  "updatedAt": "2026-08-20T22:31:20.790Z"
+  "createdAt": "2026-10-06T08:19:53.798Z",
+  "updatedAt": "2026-12-03T10:37:28.296Z"
 }
 ```
 
-Lookups by platform ID or URL (`GET` and `POST /api/tracks`) also return `source`, which says how the requested ID relates to the track:
+| Field | Meaning |
+| :--- | :--- |
+| `id` | LyricsDB's own ID (a UUID). Use it with `/api/tracks/{id}/...`. |
+| `isrc`, `spotifyId`, `appleMusicId`, `deezerId`, `neteaseId`, `qqMusicId`, `youtubeId` | The recording's IDs. Any of them can be `null` when it wasn't found. `youtubeId` is always a YouTube Music song, never a music video. |
+| `title`, `artists`, `album`, `durationMs` | The song's details. `durationMs` is in milliseconds. |
+| `lyricsType` | `word`, `line`, `plain`, or `null` when there are no lyrics. |
+| `lyricsProvider` | Where the lyrics came from, such as `amll-db`, `apple-music`, `qqmusic` or `lrclib` (see [Lyrics sources](/docs/supported-platforms#lyrics-sources)). |
+| `hasLyrics`, `hasTranslation`, `hasRomaji` | Whether lyrics, a translation and a romanization are stored. |
+| `isVerified` | `true` once an admin confirmed the track. Verified tracks can't be edited or refreshed. |
+| `createdAt`, `updatedAt` | When the track was first saved and last changed. |
+
+### Artwork
+
+`artwork` can be `null`, and every field in it is optional:
+
+| Field | Meaning |
+| :--- | :--- |
+| `url` | The cover at 1000×1000 (or the only size known). |
+| `templateUrl` | The same cover at any size: replace `{w}` and `{h}`. |
+| `width`, `height` | The largest size the template can give. |
+| `bgColor`, `textColor1`…`textColor4` | Apple Music's palette for the cover: a background colour and four text colours from strongest to faintest. |
+| `hasP3` | Whether the original uses the wide P3 colour space. |
+| `squareVideoUrl`, `tallVideoUrl` | Apple Music motion artwork as MP4 (square for the album, tall for the Now Playing screen). |
+| `squareHlsUrl`, `tallHlsUrl`, `previewFrameUrl` | The same motion artwork as HLS streams, and a still frame from it. |
+| `canvas` | The track's **Spotify Canvas** (`url` and `type`, `video` or `image`), or `null`. New tracks are checked in the background, so it can show up on a later request. Only the track routes include it. |
+
+The **Artwork** tab on a track page shows all of these: the motion artwork, the Canvas, the cover in several sizes and the palette with contrast ratios.
+
+### `source`
+
+Lookups by link or platform ID (`GET` and `POST /api/tracks`) also return `source`, which describes the ID you asked for:
 
 ```json
 {
@@ -118,16 +174,64 @@ Lookups by platform ID or URL (`GET` and `POST /api/tracks`) also return `source
 }
 ```
 
-`kind` is `song` for the recording itself and `omv` for an official music video. When `timingReliable` is `false`, lyric times may not fit what the ID plays. See [Music videos](/docs/supported-platforms#music-videos).
+`kind` is `song` for the recording itself and `omv` for an official music video. When `timingReliable` is `false`, lyric times may not fit what that ID plays. See [Music videos](/docs/supported-platforms#music-videos). `source` is `null` for short links.
 
 ---
 
-## HTTP Status Codes
+## Response headers
 
-| Status Code | Reason | Resolution / Meaning |
+| Header | Sent by | Meaning |
 | :--- | :--- | :--- |
-| `200 OK` | Success | The track metadata or lyrics were retrieved successfully. |
-| `400 Bad Request` | Invalid Input | Missing required parameters, invalid platform ID regex, or unsupported URL. |
-| `404 Not Found` | Not Found | The track was not found or no lyrics exist for the given song. |
-| `429 Too Many Requests` | Rate Limited | Client IP exceeded 60 RPM (cached) or 6 RPM (uncached live resolution). Check `retryAfter` field. |
-| `500 Server Error` | Internal Error | Database failure or unrecoverable system exception. |
+| `Content-Type` | Lyrics routes | Depends on the format: `application/json`, `application/xml` (TTML) or `text/plain`. |
+| `X-Lyrics-Timing-Reliable: false` | Lyrics routes | The ID was a music video, so its audio may not line up with the lyrics. |
+| `X-Match-Score`, `X-Match-Track-Id`, `X-Cached-In-DB` | `/api/lyrics/fuzzy` | How close the match was (0 to 1), which track was picked, and whether it was already stored. |
+| `X-Preview-Start-Ms`, `X-Preview-End-Ms` | `/api/tracks/{id}/preview` | Which part of the song the clip covers. |
+| `Retry-After` | `429` responses | Seconds to wait before trying again. |
+| `Cache-Control` | Some routes | See [Caching](#caching). |
+
+## Caching
+
+The API caches in three places, so repeat requests are cheap:
+
+1. **The database.** Once a song is found, it's stored, and every later lookup is a quick database read that counts against the generous cached [rate limit](/docs/rate-limits).
+2. **In memory.** Library stats are worked out at most once a minute, the activity track count is shared, platform searches are kept for 10 minutes and lyrics-candidate lists for 5 minutes.
+3. **The CDN.** A few responses say they may be cached by a CDN in front of the API:
+
+| Route | `Cache-Control` |
+| :--- | :--- |
+| `GET /api/tracks/{id}/lyrics` | `public, max-age=0, s-maxage=60, stale-while-revalidate=60` (browsers always check again, a CDN may share it for a minute) |
+| `GET /api/stats` | `public, max-age=60, s-maxage=60` |
+| `GET /api/tracks/{id}/preview` | `public, max-age=86400` (`max-age=600` for a `204` with no preview) |
+
+Everything else is sent without `Cache-Control`, so it's always fresh. If you run your own instance behind Cloudflare, the [Self-Hosting Guide](/docs/self-hosting#cloudflare) has cache rules that follow these headers.
+
+## CORS
+
+Every endpoint sends `Access-Control-Allow-Origin: *`, allows `GET`, `POST` and `OPTIONS`, and exposes the headers above, so you can call the API straight from a web page. No cookies or credentials are ever used.
+
+---
+
+## Errors
+
+Errors come back as JSON:
+
+```json
+{
+  "statusCode": 400,
+  "message": "Please provide either \"url\" or both \"platform\" and \"id\".",
+  "error": "Bad Request"
+}
+```
+
+| Status | When |
+| :--- | :--- |
+| `200 OK` | It worked. |
+| `204 No Content` | No audio preview exists for this track. |
+| `400 Bad Request` | A parameter is missing or invalid, the ID doesn't look right for its platform, or the link isn't a supported song (for example a lyric video on YouTube). |
+| `401 Unauthorized` | An admin route was called without the right token. |
+| `403 Forbidden` | Admin routes are turned off on this server (no `ADMIN_TOKEN`), or a Turnstile check failed. |
+| `404 Not Found` | The track doesn't exist, couldn't be found on the platform, or has no lyrics. |
+| `409 Conflict` | An edit on a verified track, an edit to a track that changed since the editor opened it, or an ID that already belongs to another track (its ID is in `trackId`). |
+| `429 Too Many Requests` | A [rate limit](/docs/rate-limits) was hit. The body has `retryAfter` (seconds) and `rateLimitType`. |
+| `503 Service Unavailable` | The upstream source this call needs is cooling down after errors. Try again later. |
+| `500 Internal Server Error` | Something broke on the server. |

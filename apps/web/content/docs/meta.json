@@ -3,15 +3,21 @@
   "pages": [
     "index",
     "quickstart",
-    "self-hosting",
+    "examples",
     "supported-platforms",
     "formats",
     "streaming",
     "embed",
+    "---Running your own---",
+    "self-hosting",
     "---API Reference---",
     "api-overview",
     "rate-limits",
     "tracks",
-    "lyrics"
+    "lyrics",
+    "resolver",
+    "library",
+    "system",
+    "admin"
   ]
 }
