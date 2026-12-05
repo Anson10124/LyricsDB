@@ -877,10 +877,14 @@ export function AmllPlayer({
 
   return (
     <>
+      {/* Hidden: AMLL's background-vocal lines set `visibility: visible` and
+          `pointer-events: auto` themselves, which would show through and take
+          clicks, so opacity (which children can't undo) and inert back up
+          `invisible` */}
       <div
-        aria-hidden={hidden || undefined}
+        inert={hidden}
         className={`relative h-full w-full select-none overflow-hidden text-white font-[family-name:var(--font-inter)] ${
-          hidden ? "pointer-events-none invisible" : ""
+          hidden ? "invisible opacity-0" : ""
         }`}
       >
         {/* AMLL handles wheel/touch scrolling itself and springs back to the active line after a few seconds */}
