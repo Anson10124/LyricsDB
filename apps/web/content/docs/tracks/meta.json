@@ -5,6 +5,8 @@
     "postTrack",
     "getTrackById",
     "searchTracks",
+    "getNeighbors",
+    "getPreview",
     "editTrack",
     "searchPlatform",
     "listLyricsCandidates"
