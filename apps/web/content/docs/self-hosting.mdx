@@ -37,7 +37,11 @@ graph LR
 - **web** is the website and docs. It forwards any `/api/*` request it receives to the api container, so a single domain pointed at **web** serves everything. You can also route `/api/*` straight to the api container in your proxy, which skips a hop (the public instance does this).
 - **PostgreSQL** holds the tracks. The lyrics themselves can live in PostgreSQL too, or in S3-compatible storage to keep the database small.
 
-The api container creates or updates the database tables every time it starts (`drizzle-kit push`, after making sure the `pg_trgm` extension exists), so there's no separate migration step.
+The api container applies any database migrations it hasn't applied yet every time it starts, so there's no separate migration step. On an empty database that creates the tables and the `pg_trgm` extension. If two api containers start at once, one waits for the other.
+
+<Callout title="Upgrading from an older version">
+Versions before December 2026 changed the tables with `drizzle-kit push` on every start and kept no migration history. On the first start of a newer version, the api container checks that your tables already match the current schema and, if they do, records that, then starts as usual. If they don't match, it stops and lists the differences. That only happens when the database is behind, so start the previous image once (or run `pnpm db:push` against the database) and then start the new one again.
+</Callout>
 
 ---
 

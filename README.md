@@ -69,12 +69,12 @@ You don't need to host anything. The public instance at **[lyricsdb.kollod.dev](
 curl "https://lyricsdb.kollod.dev/api/lyrics?url=https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT&format=lrc"
 ```
 
-| Request                                             | What it returns                                                        |
-| :-------------------------------------------------- | :--------------------------------------------------------------------- |
-| `GET /api/lyrics?url=…` or `?platform=spotify&id=…` | Lyrics for a link or a platform ID                                     |
-| `GET /api/lyrics/fuzzy?title=…&artist=…`            | Lyrics by title and artist, when you don't have an ID                  |
-| `GET /api/tracks?url=…`                             | Track details and the song's ID on every platform                      |
-| `GET /api/lyrics/stream?url=…`                      | Live progress (Server-Sent Events) while new lyrics are being fetched  |
+| Request                                             | What it returns                                                       |
+| :-------------------------------------------------- | :-------------------------------------------------------------------- |
+| `GET /api/lyrics?url=…` or `?platform=spotify&id=…` | Lyrics for a link or a platform ID                                    |
+| `GET /api/lyrics/fuzzy?title=…&artist=…`            | Lyrics by title and artist, when you don't have an ID                 |
+| `GET /api/tracks?url=…`                             | Track details and the song's ID on every platform                     |
+| `GET /api/lyrics/stream?url=…`                      | Live progress (Server-Sent Events) while new lyrics are being fetched |
 
 Choose the output with `format=` (see the [format guide](https://lyricsdb.kollod.dev/docs/formats)). Rate limits are per IP address: **60 requests a minute** for songs already in the library, **6 a minute** for new songs, and a burst limit of 15 a second per endpoint. If you go over, you get an HTTP `429` with a `Retry-After` header.
 
@@ -113,7 +113,7 @@ cd LyricsDB
 pnpm install
 cp .env.example .env
 pnpm db:up      # start a local PostgreSQL
-pnpm db:push    # create the tables
+pnpm db:migrate # create the tables
 pnpm dev        # API on http://localhost:4000, website on http://localhost:3000
 ```
 
@@ -138,19 +138,20 @@ packages/
 └── types/, eslint-config/, typescript-config/
 ```
 
-| Command                          | What it does                                     |
-| :------------------------------- | :----------------------------------------------- |
-| `pnpm dev`                       | Run the API and website with hot reload          |
-| `pnpm dev:api` / `pnpm dev:web`  | Run just one of them                             |
-| `pnpm build`                     | Build everything for production                  |
-| `pnpm db:up` / `pnpm db:down`    | Start or stop the local PostgreSQL container     |
-| `pnpm db:push`                   | Create or update the database tables             |
-| `pnpm db:generate`               | Write a SQL migration from schema changes        |
-| `pnpm db:studio`                 | Browse the database in Drizzle Studio            |
-| `pnpm lint` / `pnpm check-types` | Lint and type-check the whole repo               |
-| `pnpm test`                      | Run every package's tests                        |
-| `pnpm --filter extension dev`    | Run the browser extension with hot reload        |
-| `pnpm --filter web generate:api` | Rebuild the API reference pages in the docs      |
+| Command                          | What it does                                                            |
+| :------------------------------- | :---------------------------------------------------------------------- |
+| `pnpm dev`                       | Run the API and website with hot reload                                 |
+| `pnpm dev:api` / `pnpm dev:web`  | Run just one of them                                                    |
+| `pnpm build`                     | Build everything for production                                         |
+| `pnpm db:up` / `pnpm db:down`    | Start or stop the local PostgreSQL container                            |
+| `pnpm db:migrate`                | Apply the SQL migrations (the api container does this on start)         |
+| `pnpm db:generate`               | Write a SQL migration from schema changes; commit it with them          |
+| `pnpm db:push`                   | Push schema changes straight to a local database, for quick experiments |
+| `pnpm db:studio`                 | Browse the database in Drizzle Studio                                   |
+| `pnpm lint` / `pnpm check-types` | Lint and type-check the whole repo                                      |
+| `pnpm test`                      | Run every package's tests                                               |
+| `pnpm --filter extension dev`    | Run the browser extension with hot reload                               |
+| `pnpm --filter web generate:api` | Rebuild the API reference pages in the docs                             |
 
 </details>
 
