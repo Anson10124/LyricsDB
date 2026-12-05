@@ -69,10 +69,11 @@ function fakeDb({ track, selects = [] }) {
     }),
     update: (table) => ({
       set: (values) => ({
-        where: () => ({
+        where: (condition) => ({
           returning: async () => {
-            log.push({ op: "update", table, values });
-            return [{ ...track, ...values }];
+            log.push({ op: "update", table, values, condition });
+            // Set updateMatches = false to act as if another save changed the row first
+            return db.updateMatches === false ? [] : [{ ...track, ...values }];
           },
         }),
       }),
@@ -80,7 +81,17 @@ function fakeDb({ track, selects = [] }) {
     delete: (table) => ({
       where: async () => log.push({ op: "delete", table }),
     }),
-    transaction: async (fn) => fn(db),
+    // Writes made in a transaction that throws are undone (moved to rolledBack)
+    rolledBack: [],
+    transaction: async (fn) => {
+      const start = log.length;
+      try {
+        return await fn(db);
+      } catch (err) {
+        db.rolledBack.push(...log.splice(start));
+        throw err;
+      }
+    },
   };
   return db;
 }
@@ -151,10 +162,15 @@ test("with object storage, the old lyrics are snapshotted and the edit gets its 
   const [revision, update] = db.log;
   assert.deepEqual(revision.values.previous.lyrics, lyrics);
   assert.equal(saves.length, 1);
-  assert.equal(saves[0].key, `${TRACK_ID}_edit_rev-1`);
+  // Named after the revision saved with it
+  assert.match(revision.values.id, /^[0-9a-f-]{36}$/);
+  assert.equal(saves[0].key, `${TRACK_ID}_edit_${revision.values.id}`);
   assert.deepEqual(saves[0].payload, edited);
   assert.equal(update.values.lyrics, null);
-  assert.equal(update.values.lyricsStoragePath, `lyrics/${TRACK_ID}_edit_rev-1.json`);
+  assert.equal(
+    update.values.lyricsStoragePath,
+    `lyrics/${TRACK_ID}_edit_${revision.values.id}.json`,
+  );
 });
 
 test("invalid lyrics edits are refused before anything is written", async () => {
@@ -219,6 +235,54 @@ test("stored lyrics that can't be loaded are not replaced", async () => {
   const idsDb = fakeDb({ track, selects: [[], []] });
   await editService(idsDb).editTrack(TRACK_ID, { ids: { isrc: "" } });
   assert.ok(idsDb.log.some((entry) => entry.op === "update"));
+});
+
+test("the save only updates the version of the track that was read", async () => {
+  // drizzle-orm is a dependency of @repo/database, not of the API
+  const { PgDialect } = require(
+    require.resolve("drizzle-orm/pg-core", { paths: [require.resolve("@repo/database")] }),
+  );
+  const db = fakeDb({ track: baseTrack() });
+  await editService(db).editTrack(TRACK_ID, {
+    baseUpdatedAt: UPDATED_AT.toISOString(),
+    lyrics: [[[1, 1200, 500, "Hello "]]],
+  });
+  const update = db.log.find((entry) => entry.op === "update");
+  const query = new PgDialect().sqlToQuery(update.condition);
+  // Postgres keeps microseconds, the Date read back only milliseconds
+  assert.match(query.sql, /date_trunc\('milliseconds', "tracks"\."updated_at"\) = \$\d+::timestamptz/);
+  assert.ok(query.params.includes(TRACK_ID));
+  assert.ok(query.params.includes(UPDATED_AT.toISOString()));
+});
+
+test("an edit that loses a race with another save is refused and leaves nothing behind", async () => {
+  const track = baseTrack({ lyrics: null, lyricsStoragePath: "lyrics/old.json" });
+  const db = fakeDb({ track, selects: [[], []] });
+  db.updateMatches = false;
+  const deleted = [];
+  const s3 = {
+    isConfigured: () => true,
+    getLyrics: async () => lyrics,
+    saveLyrics: async (key) => `lyrics/${key}.json`,
+    deleteLyrics: async (path) => deleted.push(path),
+  };
+
+  await assert.rejects(
+    new TrackEditService(db, s3, limiter).editTrack(TRACK_ID, {
+      baseUpdatedAt: UPDATED_AT.toISOString(),
+      lyrics: [[[1, 1200, 500, "Hello "]]],
+      ids: { spotifyId: "7GhIk7Il098yCjg4BQjzvb" },
+    }),
+    (err) => err.getStatus() === 409 && /changed after you opened the editor/.test(err.message),
+  );
+  // The revision is written in the same transaction, so it's undone too
+  assert.deepEqual(db.log, []);
+  const revision = db.rolledBack.find((e) => e.table === trackRevisions);
+  assert.ok(revision, "the revision was part of the transaction");
+  // The uploaded file belonged only to this edit
+  assert.deepEqual(deleted, [`lyrics/${TRACK_ID}_edit_${revision.values.id}.json`]);
+  // The ID swap never ran: it comes after the guarded update
+  assert.equal(db.rolledBack.some((e) => e.table === trackPlatformIds), false);
 });
 
 test("an edit based on an older version is refused", async () => {

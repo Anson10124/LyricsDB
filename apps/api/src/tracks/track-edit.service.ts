@@ -1,4 +1,4 @@
-import { createHmac } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import {
   BadRequestException,
   ConflictException,
@@ -87,6 +87,20 @@ export function hashEditorIp(
   return createHmac("sha256", secret).update(ip).digest("hex");
 }
 
+const EDIT_CONFLICT_MESSAGE =
+  "This track was changed after you opened the editor. Reload the page to get the latest version, then make your edit again.";
+const REVERT_CONFLICT_MESSAGE =
+  "This track changed while it was being reverted. Try again.";
+const ID_TAKEN_MESSAGE =
+  "One of these IDs was just given to another track. Reload and try again.";
+
+// Matches the track row only while its updatedAt is still `readAt`. Postgres
+// keeps microseconds but a JS Date only milliseconds (read values are
+// truncated), so the stored value is truncated the same way before comparing.
+function unchangedSince(readAt: Date) {
+  return sql`date_trunc('milliseconds', ${tracks.updatedAt}) = ${readAt.toISOString()}::timestamptz`;
+}
+
 export interface TrackRevisionSummary {
   id: string;
   changed: string[];
@@ -133,9 +147,7 @@ export class TrackEditService {
       new Date(input.baseUpdatedAt).getTime() !==
         new Date(track.updatedAt).getTime()
     ) {
-      throw new ConflictException(
-        "This track was changed after you opened the editor. Reload the page to get the latest version, then make your edit again.",
-      );
+      throw new ConflictException(EDIT_CONFLICT_MESSAGE);
     }
 
     const currentLyrics = await this.currentLyrics(track);
@@ -153,22 +165,13 @@ export class TrackEditService {
     await this.assertIdsAreFree(track.id, idChanges);
     await this.assertYouTubeSong(idChanges);
 
-    const [revision] = await this.db
-      .insert(trackRevisions)
-      .values({
-        trackId: track.id,
-        previous: this.snapshot(track, currentLyrics),
-        changed: [
-          ...(newLyrics ? ["lyrics"] : []),
-          ...(idChanges.length > 0 ? ["ids"] : []),
-        ],
-        editorHash: this.hashIp(clientIp),
-      })
-      .returning({ id: trackRevisions.id });
-
+    const revisionId = randomUUID();
     const update: Partial<Track> = { updatedAt: new Date() };
+    let uploadedPath: string | null = null;
     if (newLyrics) {
-      Object.assign(update, await this.storeLyrics(track, newLyrics, revision?.id), {
+      const stored = await this.storeLyrics(track, newLyrics, revisionId);
+      uploadedPath = stored.lyricsStoragePath ?? null;
+      Object.assign(update, stored, {
         lyricsType: editedLyricsType(
           newLyrics,
           Array.isArray(currentLyrics) ? currentLyrics : null,
@@ -186,28 +189,23 @@ export class TrackEditService {
         sql`nullif(coalesce(${tracks.artwork}, '{}'::jsonb) - 'canvas', '{}'::jsonb)`;
     }
 
-    try {
-      return await this.db.transaction(async (tx) => {
-        const [saved] = await tx
-          .update(tracks)
-          .set(update)
-          .where(eq(tracks.id, track.id))
-          .returning();
-
-        await this.applyIdChanges(tx, track.id, idChanges);
-
-        if (!saved) throw new NotFoundException(`Track with id ${id} not found.`);
-        return saved;
-      });
-    } catch (err) {
-      // Another save took one of the new IDs after the check above
-      if (isUniqueViolation(err)) {
-        throw new ConflictException(
-          "One of these IDs was just given to another track. Reload and try again.",
-        );
-      }
-      throw err;
-    }
+    return this.saveWithRevision(
+      track,
+      {
+        id: revisionId,
+        trackId: track.id,
+        previous: this.snapshot(track, currentLyrics),
+        changed: [
+          ...(newLyrics ? ["lyrics"] : []),
+          ...(idChanges.length > 0 ? ["ids"] : []),
+        ],
+        editorHash: this.hashIp(clientIp),
+      },
+      update,
+      idChanges,
+      uploadedPath,
+      EDIT_CONFLICT_MESSAGE,
+    );
   }
 
   // A track's saved revisions, newest first (admin only)
@@ -279,16 +277,7 @@ export class TrackEditService {
     }
     await this.assertIdsAreFree(track.id, idChanges);
 
-    const [saved] = await this.db
-      .insert(trackRevisions)
-      .values({
-        trackId: track.id,
-        previous: this.snapshot(track, currentLyrics),
-        changed: ["revert", ...revision.changed.filter((c) => c !== "revert")],
-        editorHash: "admin",
-      })
-      .returning({ id: trackRevisions.id });
-
+    const newRevisionId = randomUUID();
     const update: Partial<Track> = {
       updatedAt: new Date(),
       lyricsType: previous.lyricsType,
@@ -297,14 +286,15 @@ export class TrackEditService {
       hasRomaji: previous.hasRomaji,
       isVerified: previous.isVerified,
     };
+    let uploadedPath: string | null = null;
     if (previous.lyrics === null || previous.lyrics === undefined) {
       Object.assign(update, { lyrics: null, lyricsStoragePath: null });
     } else if (this.storageService.isConfigured()) {
-      const path = await this.storageService.saveLyrics(
-        `${track.id}_revert_${saved?.id ?? Date.now()}`,
+      uploadedPath = await this.storageService.saveLyrics(
+        `${track.id}_revert_${newRevisionId}`,
         previous.lyrics,
       );
-      Object.assign(update, { lyrics: null, lyricsStoragePath: path });
+      Object.assign(update, { lyrics: null, lyricsStoragePath: uploadedPath });
     } else {
       Object.assign(update, { lyrics: previous.lyrics, lyricsStoragePath: null });
     }
@@ -316,23 +306,53 @@ export class TrackEditService {
         sql`nullif(coalesce(${tracks.artwork}, '{}'::jsonb) - 'canvas', '{}'::jsonb)`;
     }
 
+    return this.saveWithRevision(
+      track,
+      {
+        id: newRevisionId,
+        trackId: track.id,
+        previous: this.snapshot(track, currentLyrics),
+        changed: ["revert", ...revision.changed.filter((c) => c !== "revert")],
+        editorHash: "admin",
+      },
+      update,
+      idChanges,
+      uploadedPath,
+      REVERT_CONFLICT_MESSAGE,
+    );
+  }
+
+  /**
+   * Saves a revision and the change it records in one transaction, so neither is
+   * kept without the other. The track is only updated while it is still the
+   * version that was read (same updatedAt): a save that landed in between makes
+   * this one fail with `conflictMessage` instead of being overwritten unrecorded.
+   * A lyrics file uploaded for the change is deleted again when nothing is saved.
+   */
+  private async saveWithRevision(
+    track: Track,
+    revision: typeof trackRevisions.$inferInsert & { id: string },
+    update: Partial<Track>,
+    idChanges: IdChange[],
+    uploadedPath: string | null,
+    conflictMessage: string,
+  ): Promise<Track> {
     try {
       return await this.db.transaction(async (tx) => {
-        const [row] = await tx
+        await tx.insert(trackRevisions).values(revision);
+        const [saved] = await tx
           .update(tracks)
           .set(update)
-          .where(eq(tracks.id, track.id))
+          .where(and(eq(tracks.id, track.id), unchangedSince(track.updatedAt)))
           .returning();
+        if (!saved) throw new ConflictException(conflictMessage);
         await this.applyIdChanges(tx, track.id, idChanges);
-        if (!row) throw new NotFoundException(`Track with id ${trackId} not found.`);
-        return row;
+        return saved;
       });
     } catch (err) {
-      if (isUniqueViolation(err)) {
-        throw new ConflictException(
-          "One of these IDs was just given to another track. Reload and try again.",
-        );
-      }
+      if (uploadedPath) await this.storageService.deleteLyrics(uploadedPath);
+      // Another save took one of the new IDs after the check before the upload
+      if (isUniqueViolation(err)) throw new ConflictException(ID_TAKEN_MESSAGE);
       throw err;
     }
   }
@@ -544,7 +564,7 @@ export class TrackEditService {
   private async storeLyrics(
     track: Track,
     payload: SyncedLyricsPayload,
-    revisionId: string | undefined,
+    revisionId: string,
   ): Promise<Partial<Track>> {
     const flags = editedLyricFlags(payload);
     const fields = { ...flags, lyricsProvider: COMMUNITY_LYRICS_PROVIDER };
@@ -552,7 +572,7 @@ export class TrackEditService {
       return { ...fields, lyrics: payload, lyricsStoragePath: null };
     }
     const path = await this.storageService.saveLyrics(
-      `${track.id}_edit_${revisionId ?? Date.now()}`,
+      `${track.id}_edit_${revisionId}`,
       payload,
     );
     return { ...fields, lyrics: null, lyricsStoragePath: path };

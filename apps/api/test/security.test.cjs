@@ -359,10 +359,11 @@ function revertDb({ track, revision }) {
     }),
     update: (table) => ({
       set: (values) => ({
-        where: () => ({
+        where: (condition) => ({
           returning: async () => {
-            log.push({ op: "update", table, values });
-            return [{ ...track, ...values }];
+            log.push({ op: "update", table, values, condition });
+            // Set updateMatches = false to act as if another save changed the row first
+            return db.updateMatches === false ? [] : [{ ...track, ...values }];
           },
         }),
       }),
@@ -370,7 +371,17 @@ function revertDb({ track, revision }) {
     delete: (table) => ({
       where: async () => log.push({ op: "delete", table }),
     }),
-    transaction: async (fn) => fn(db),
+    // Writes made in a transaction that throws are undone (moved to rolledBack)
+    rolledBack: [],
+    transaction: async (fn) => {
+      const start = log.length;
+      try {
+        return await fn(db);
+      } catch (err) {
+        db.rolledBack.push(...log.splice(start));
+        throw err;
+      }
+    },
   };
   return db;
 }
@@ -464,10 +475,35 @@ test("revert stores the restored lyrics as their own object when storage is set 
     },
   };
   await new TrackEditService(db, storage, {}, {}).revertToRevision(TRACK_ID, REVISION_ID);
-  assert.deepEqual(saves, [{ key: `${TRACK_ID}_revert_rev-new`, payload: original }]);
+  // Named after the revision saved with it
+  const saved = db.log.find((e) => e.op === "insert" && e.table === trackRevisions);
+  assert.deepEqual(saves, [{ key: `${TRACK_ID}_revert_${saved.values.id}`, payload: original }]);
   const update = db.log.find((e) => e.op === "update");
   assert.equal(update.values.lyrics, null);
-  assert.equal(update.values.lyricsStoragePath, `lyrics/${TRACK_ID}_revert_rev-new.json`);
+  assert.equal(
+    update.values.lyricsStoragePath,
+    `lyrics/${TRACK_ID}_revert_${saved.values.id}.json`,
+  );
+});
+
+test("a revert racing another save is refused and leaves nothing behind", async () => {
+  const db = revertDb({ track: vandalisedTrack(), revision });
+  db.updateMatches = false;
+  const deleted = [];
+  const storage = {
+    isConfigured: () => true,
+    getLyrics: async () => null,
+    saveLyrics: async (key) => `lyrics/${key}.json`,
+    deleteLyrics: async (path) => deleted.push(path),
+  };
+  await assert.rejects(
+    new TrackEditService(db, storage, {}, {}).revertToRevision(TRACK_ID, REVISION_ID),
+    (err) => err.getStatus() === 409 && /changed while it was being reverted/.test(err.message),
+  );
+  assert.deepEqual(db.log, []);
+  const undone = db.rolledBack.find((e) => e.table === trackRevisions);
+  assert.ok(undone, "the new revision was part of the transaction");
+  assert.deepEqual(deleted, [`lyrics/${TRACK_ID}_revert_${undone.values.id}.json`]);
 });
 
 test("revert refuses a revision of another track", async () => {
