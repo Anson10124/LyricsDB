@@ -412,7 +412,7 @@ STORAGE_FORCE_PATH_STYLE=false
 
 </details>
 
-The full **[self-hosting guide](https://lyricsdb.kollod.dev/docs/self-hosting)** covers each option step by step, plus Cloudflare (getting visitors' real IPs, Turnstile and cache rules), backups, updating and troubleshooting.
+The full **[self-hosting guide](https://lyricsdb.kollod.dev/docs/self-hosting)** covers each option step by step, plus Cloudflare (getting visitors' real IPs, Turnstile, cache rules and optional cache purging), backups, updating and troubleshooting.
 
 > **Why object storage?** The lyrics files are kept in S3-compatible storage, and PostgreSQL only holds a small index. That keeps the database tiny, so a free tier can hold **1,000,000+ tracks**. Without storage settings, everything stays in PostgreSQL, which works fine for smaller libraries.
 
@@ -434,6 +434,7 @@ Every setting is **optional**. LyricsDB runs locally without editing `.env`. See
 | `TURNSTILE_HOSTNAMES`                              | Hostnames Turnstile tokens may come from (defaults to `PUBLIC_URL`'s host)    |
 | `ADMIN_TOKEN`                                      | Bearer token for the admin routes: verify, unverify, edit history, revert (off when empty or under 32 characters) |
 | `IP_HASH_SECRET`                                   | Key for the hash of an editor's IP kept with each edit                        |
+| `CLOUDFLARE_ZONE_ID` / `CLOUDFLARE_PURGE_TOKEN`    | Optional: purge Cloudflare's cache by tag when a track changes, so track data can be cached for an hour instead of a minute |
 | `TRUST_PROXY` / `CLIENT_IP_HEADER`                 | How the API finds a visitor's IP for rate limiting ([see the guide](https://lyricsdb.kollod.dev/docs/self-hosting#getting-visitors-real-ips)) |
 | `API_INTERNAL_URL` / `NEXT_PUBLIC_API_URL`         | Where the website sends API requests (read when the web app is built)         |
 | `NEXT_PUBLIC_SITE_URL`                             | Your site's address for canonical links, share cards and the sitemap (read at build time) |

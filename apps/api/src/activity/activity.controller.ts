@@ -8,6 +8,7 @@ import {
 import { Observable } from "rxjs";
 import { ActivityService } from "./activity.service";
 import { ClientIp, rateLimitKey } from "../common/decorators/client-ip.decorator";
+import { CDN_POLICIES, CdnCache } from "../common/cdn-cache/cdn-cache.service";
 
 @ApiTags("Activity")
 @Controller(["api/activity", "activity"])
@@ -80,6 +81,7 @@ export class ActivityController {
   @ApiOkResponse({
     description: "Total track count",
   })
+  @CdnCache(CDN_POLICIES.count)
   @Get("count")
   async getCount(): Promise<{ totalTracks: number }> {
     const totalTracks = await this.activityService.getTotalTracks();

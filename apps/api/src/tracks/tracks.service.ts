@@ -1,7 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { Track } from "@repo/database";
 import type {
-  FormattedLyricsResult,
   GetLyricsOptions,
   GetOrSyncTrackOptions,
   ProgressLogEvent,
@@ -17,7 +16,7 @@ import { PlatformIdService } from "./platform-id.service";
 import { TrackLyricsService } from "./track-lyrics.service";
 import { TrackSyncService } from "./track-sync.service";
 import { TrackLookupService } from "./track-lookup.service";
-import { LyricsQueryService } from "./lyrics-query.service";
+import { LyricsQueryService, type TrackLyricsResult } from "./lyrics-query.service";
 import { CanvasService, type PresentedTrack } from "./canvas.service";
 
 export type {
@@ -102,7 +101,7 @@ export class TracksService {
   getLyrics(
     options: GetLyricsOptions,
     clientIp?: string,
-  ): Promise<FormattedLyricsResult> {
+  ): Promise<TrackLyricsResult> {
     return this.lyricsQuery.getLyrics(options, clientIp);
   }
 
@@ -116,7 +115,7 @@ export class TracksService {
     query: string,
     format?: string,
     clientIp?: string,
-  ): Promise<FormattedLyricsResult> {
+  ): Promise<TrackLyricsResult> {
     return this.lyricsQuery.getLyricsBySearch(query, format, clientIp);
   }
 

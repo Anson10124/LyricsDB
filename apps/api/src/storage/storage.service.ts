@@ -174,14 +174,20 @@ export class StorageService {
       return null;
     }
 
+    // Move it to the end, so the most used lyrics are the last to be dropped
+    this.memoryCache.delete(key);
+    this.memoryCache.set(key, entry);
     return entry.data;
   }
 
   private setCache(key: string, data: LyricsPayload): void {
-    if (this.memoryCache.size >= this.maxCacheSize) {
-      // Evict oldest item
-      const firstKey = this.memoryCache.keys().next().value;
-      if (firstKey) this.memoryCache.delete(firstKey);
+    // Replacing an entry must not push out another one
+    this.memoryCache.delete(key);
+    while (this.memoryCache.size >= this.maxCacheSize) {
+      // Drop the least recently used (Maps keep insertion order)
+      const oldest = this.memoryCache.keys().next().value;
+      if (oldest === undefined) break;
+      this.memoryCache.delete(oldest);
     }
 
     this.memoryCache.set(key, {

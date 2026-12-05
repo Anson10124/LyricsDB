@@ -210,8 +210,11 @@ export class PlatformSearchService {
     track: Track,
     platform: SearchablePlatform,
   ): Promise<ScoredCandidateResult[]> {
-    // Results are scored against the ISRC, which the same editor can change
-    const key = `${track.id}:${platform}:${track.isrc ?? ""}`;
+    // Results are scored against everything in the search target (the ISRC,
+    // which the editor can change, and the duration, which enrichment fills
+    // in), so a change to any of it is a different search
+    const target = this.searchTarget(track);
+    const key = JSON.stringify([platform, target]);
     const now = Date.now();
     const cached = this.cache.get(key);
     if (cached && cached.expiresAt > now) return cached.results;
@@ -222,7 +225,7 @@ export class PlatformSearchService {
     const results = this.resolverService
       .searchPlatform(
         SEARCH_ADAPTERS[platform],
-        this.searchTarget(track),
+        target,
         { priority: SEARCH_PRIORITY, timeout: SEARCH_TIMEOUT_MS, retries: 1 },
         FETCH_LIMIT,
       )

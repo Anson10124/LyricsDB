@@ -62,6 +62,12 @@ import { TurnstileService } from "../turnstile/turnstile.service";
 import { AdminGuard } from "../common/guards/admin.guard";
 import { IpRateLimiterService } from "../common/rate-limiter/ip-rate-limiter.service";
 import { SHARED_BUDGETS } from "../common/rate-limiter/shared-budgets";
+import {
+  CDN_POLICIES,
+  CdnCacheService,
+  setCdnCache,
+  type CdnCachePolicy,
+} from "../common/cdn-cache/cdn-cache.service";
 
 const SUPPORTED_FORMATS = SUPPORTED_LYRIC_FORMATS;
 
@@ -76,7 +82,13 @@ export class TracksController {
     private readonly platformSearchService: PlatformSearchService,
     private readonly lyricsCandidatesService: LyricsCandidatesService,
     @Optional() private readonly ipRateLimiter?: IpRateLimiterService,
+    @Optional() private readonly cdnCache?: CdnCacheService,
   ) {}
+
+  // How long a CDN may keep a response that shows a track
+  private trackPolicy(): CdnCachePolicy {
+    return this.cdnCache?.trackPolicy() ?? CDN_POLICIES.trackUnpurged;
+  }
 
   // ==========================================
   // Real-time EventStream (SSE) Endpoint
@@ -192,8 +204,11 @@ export class TracksController {
   async getTrack(
     @Query() query: TrackQueryDto,
     @ClientIp() clientIp: string,
+    @Res({ passthrough: true }) res?: Response,
   ) {
-    return this.trackWithSource(query, clientIp);
+    const body = await this.trackWithSource(query, clientIp);
+    setCdnCache(res, this.trackPolicy(), [body.id]);
+    return body;
   }
 
   @ApiOperation({
@@ -246,8 +261,16 @@ export class TracksController {
   async search(
     @Query() query: TrackSearchQueryDto,
     @ClientIp() clientIp: string,
+    @Res({ passthrough: true }) res?: Response,
   ) {
-    return this.tracksService.search(query.q, query.limit ?? 20, clientIp);
+    const results = await this.tracksService.search(
+      query.q,
+      query.limit ?? 20,
+      clientIp,
+    );
+    // Not tagged per track: a short TTL keeps edits and new tracks visible
+    setCdnCache(res, CDN_POLICIES.search);
+    return results;
   }
 
   @ApiOperation({
@@ -272,11 +295,13 @@ export class TracksController {
   async getById(
     @Param("id", new ParseUUIDPipe({ version: "4" })) id: string,
     @ClientIp() clientIp: string,
+    @Res({ passthrough: true }) res?: Response,
   ) {
     // The response never includes the lyrics, so they aren't read
     const track = await this.tracksService.findById(id, clientIp, {
       withLyrics: false,
     });
+    setCdnCache(res, this.trackPolicy(), [track.id]);
     return this.tracksService.presentTrack(track);
   }
 
@@ -302,8 +327,11 @@ export class TracksController {
   async getNeighbors(
     @Param("id", new ParseUUIDPipe({ version: "4" })) id: string,
     @ClientIp() clientIp: string,
+    @Res({ passthrough: true }) res?: Response,
   ) {
-    return this.tracksService.findNeighbors(id, clientIp);
+    const neighbors = await this.tracksService.findNeighbors(id, clientIp);
+    setCdnCache(res, CDN_POLICIES.neighbors);
+    return neighbors;
   }
 
   @ApiOperation({
@@ -352,14 +380,17 @@ export class TracksController {
     this.ipRateLimiter?.consumeShared("preview", SHARED_BUDGETS.preview);
     const clip = await this.tracksService.getPreviewAudio(id);
     if (!clip) {
-      res.status(204).setHeader("Cache-Control", "public, max-age=600");
-      res.end();
+      // NetEase may have audio later, or the track may get a NetEase ID
+      setCdnCache(res, { sMaxAge: 600, maxAge: 600 }, [id]);
+      res.status(204).end();
       return;
     }
+    // The clip for a NetEase song never changes, but correcting the track's
+    // NetEase ID gives it another one: the CDN copy is purged then, and
+    // browsers keep theirs for an hour
+    setCdnCache(res, { sMaxAge: 86400, maxAge: 3600 }, [id]);
     res.set({
       "Content-Type": "audio/mpeg",
-      // The clip for a song never changes
-      "Cache-Control": "public, max-age=86400",
       "X-Preview-Start-Ms": String(Math.round(clip.startMs)),
       "X-Preview-End-Ms": String(Math.round(clip.endMs)),
     });
@@ -492,6 +523,7 @@ export class TracksController {
   @HttpCode(200)
   async verify(@Param("id", new ParseUUIDPipe({ version: "4" })) id: string) {
     const track = await this.tracksService.setVerified(id, true);
+    this.cdnCache?.purgeTracks(track.id);
     return this.tracksService.presentTrack(track);
   }
 
@@ -519,6 +551,7 @@ export class TracksController {
   @HttpCode(200)
   async unverify(@Param("id", new ParseUUIDPipe({ version: "4" })) id: string) {
     const track = await this.tracksService.setVerified(id, false);
+    this.cdnCache?.purgeTracks(track.id);
     return this.tracksService.presentTrack(track);
   }
 
@@ -570,6 +603,7 @@ export class TracksController {
     @Param("revisionId", new ParseUUIDPipe()) revisionId: string,
   ) {
     const track = await this.trackEditService.revertToRevision(id, revisionId);
+    this.cdnCache?.purgeTracks(track.id);
     return this.tracksService.presentTrack(track);
   }
 
@@ -620,6 +654,7 @@ export class TracksController {
       { baseUpdatedAt: dto.baseUpdatedAt, lyrics: dto.lyrics, ids: dto.ids },
       clientIp,
     );
+    this.cdnCache?.purgeTracks(track.id);
     return this.tracksService.presentTrack(track);
   }
 
@@ -710,13 +745,11 @@ export class TracksController {
       },
       clientIp,
     );
-    // Stored lyrics rarely change, so a CDN may share them briefly. Browsers
-    // always revalidate, so someone reloading after an edit sees it. Errors
-    // (not found, rate limited) never reach here and aren't cached.
-    res?.setHeader(
-      "Cache-Control",
-      "public, max-age=0, s-maxage=60, stale-while-revalidate=60",
-    );
+    // A CDN may share stored lyrics until the track changes (or briefly, when
+    // changes can't purge it). Browsers always revalidate, so someone reloading
+    // after an edit sees it. Errors (not found, rate limited) never reach here
+    // and aren't cached.
+    setCdnCache(res, this.trackPolicy(), [result.trackId]);
     return sendLyricsResponse(result, res);
   }
 }

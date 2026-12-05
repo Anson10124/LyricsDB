@@ -5,6 +5,7 @@ import {
   Inject,
   Injectable,
   Logger,
+  Optional,
 } from "@nestjs/common";
 import {
   DatabaseClient,
@@ -39,6 +40,7 @@ import {
 import { ResolverService } from "../resolver/resolver.service";
 import { StorageService } from "../storage/storage.service";
 import { IpRateLimiterService } from "../common/rate-limiter/ip-rate-limiter.service";
+import { CdnCacheService } from "../common/cdn-cache/cdn-cache.service";
 import {
   collectPlatformIds,
   keepStoredDetails,
@@ -89,6 +91,7 @@ export class TrackSyncService {
     private readonly platformIds: PlatformIdService,
     private readonly trackLyrics: TrackLyricsService,
     private readonly canvas: CanvasService,
+    @Optional() private readonly cdnCache?: CdnCacheService,
   ) {}
 
   // Universal Read-Through Endpoint:
@@ -221,6 +224,9 @@ export class TrackSyncService {
         .update(tracks)
         .set({ updatedAt: new Date() })
         .where(eq(tracks.id, id));
+      // The editor sends updatedAt back to detect conflicting edits, so a
+      // cached copy must not keep the old one
+      this.cdnCache?.purgeTracks(id);
     } catch (err) {
       this.logger.warn(`Failed to record lyrics attempt for track ${id}: ${err}`);
     }
@@ -543,7 +549,11 @@ export class TrackSyncService {
           set: { ...data, updatedAt: new Date() },
         })
         .returning();
-      if (saved[0]) return saved[0];
+      if (saved[0]) {
+        // A stored track changed (refresh, lyrics retry, enrichment)
+        this.cdnCache?.purgeTracks(saved[0].id);
+        return saved[0];
+      }
     } else {
       const saved = await this.db.insert(tracks).values(data).returning();
       if (saved[0]) {
@@ -578,6 +588,7 @@ export class TrackSyncService {
       .set({ ...merged, updatedAt: new Date() })
       .where(eq(tracks.id, twin.id))
       .returning();
+    this.cdnCache?.purgeTracks(twin.id);
     return updated[0] ?? twin;
   }
 }

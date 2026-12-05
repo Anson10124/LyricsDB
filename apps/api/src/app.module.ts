@@ -10,6 +10,7 @@ import { SystemController } from "./system/system.controller";
 import { TracksModule } from "./tracks/tracks.module";
 import { CustomThrottlerGuard } from "./common/guards/throttler.guard";
 import { RateLimiterModule } from "./common/rate-limiter/rate-limiter.module";
+import { CdnCacheModule } from "./common/cdn-cache/cdn-cache.module";
 
 import { ActivityModule } from "./activity/activity.module";
 import { MatchModule } from "./match/match.module";
@@ -18,6 +19,7 @@ import { StatsModule } from "./stats/stats.module";
 @Module({
   imports: [
     RateLimiterModule,
+    CdnCacheModule,
     ThrottlerModule.forRoot([
       {
         name: "short",
