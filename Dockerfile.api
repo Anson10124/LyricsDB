@@ -53,5 +53,6 @@ USER api
 
 EXPOSE 4000
 
-# Runs drizzle migration push to guarantee schemas exist, then starts the NestJS API
-CMD ["sh", "-c", "pnpm --filter @repo/database db:push && pnpm --filter api start:prod"]
+# Applies any SQL migrations the database hasn't had yet (packages/database/drizzle),
+# then starts the NestJS API. A failed migration stops the container from starting.
+CMD ["sh", "-c", "pnpm --filter @repo/database db:migrate && pnpm --filter api start:prod"]
