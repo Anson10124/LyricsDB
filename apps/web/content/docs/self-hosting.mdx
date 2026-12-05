@@ -74,7 +74,7 @@ This starts PostgreSQL, the API and the website. When it's up:
   - **Admin actions are off** until you set `ADMIN_TOKEN` (see [below](#admin-token-and-undoing-edits)).
 </Callout>
 
-`docker-compose.yml` is meant for local use: it falls back to the password `postgres` and publishes PostgreSQL on port 5432. Don't use it on a public server.
+`docker-compose.yml` is meant for local use: it falls back to the password `postgres`. PostgreSQL's port 5432 is only open to the machine itself (`127.0.0.1`), so other computers can't reach it, but don't use this file on a public server.
 
 ---
 
