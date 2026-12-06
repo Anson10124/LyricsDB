@@ -4,7 +4,6 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, RotateCw } from "lucide-react";
-import { motion } from "motion/react";
 import type { LibraryStats, StatsStreamEvent } from "@repo/types";
 import { fetchLibraryStats, getStatsStreamUrl } from "@/lib/api-client";
 import { Card } from "@/components/ui/card";
@@ -17,7 +16,6 @@ import { CoverageCard } from "@/components/stats/coverage-card";
 import { RecentlyAdded } from "@/components/stats/recently-added";
 import { RequestsCard } from "@/components/stats/requests-card";
 import { SiteHeader } from "@/components/site-header";
-import { reveal, stagger } from "@/lib/motion";
 
 const updatedAt = new Intl.DateTimeFormat("en-US", {
   hour: "numeric",
@@ -104,24 +102,30 @@ function useLiveStats(onStats: (stats: LibraryStats) => void): boolean {
   return live;
 }
 
+// Placeholder cards the height of the loaded ones at each breakpoint, so
+// nothing moves when the stats arrive. Measured with today's data; a new
+// provider or platform adds a row to those cards.
 function LoadingSkeleton() {
   return (
     <div className="flex flex-col gap-4" aria-busy="true">
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         {Array.from({ length: 4 }, (_, i) => (
-          <Card key={i} size="sm" className="h-[106px] animate-pulse" />
+          <Card key={i} size="sm" className="h-[100px] animate-pulse" />
         ))}
       </div>
       <div className="grid gap-4 md:grid-cols-5">
-        <Card className="h-80 animate-pulse md:col-span-2" />
-        <Card className="h-80 animate-pulse md:col-span-3" />
+        {/* Sync type: shorter when stacked, stretched to its row beside providers */}
+        <Card className="h-[418px] animate-pulse md:col-span-2 md:h-[438px]" />
+        <Card className="h-[438px] animate-pulse md:col-span-3" />
       </div>
       <div className="grid gap-4 md:grid-cols-5">
-        <Card className="h-80 animate-pulse md:col-span-3" />
-        <Card className="h-80 animate-pulse md:col-span-2" />
+        {/* Tracks over time: its minimum when stacked, stretched beside coverage */}
+        <Card className="h-[318px] animate-pulse md:col-span-3 md:h-[502px]" />
+        <Card className="h-[502px] animate-pulse md:col-span-2" />
       </div>
-      <Card className="h-96 animate-pulse" />
-      <Card className="h-36 animate-pulse" />
+      <Card className="h-[366px] animate-pulse" />
+      {/* Requests: total and breakdown stack on small screens */}
+      <Card className="h-[236px] animate-pulse sm:h-[150px]" />
     </div>
   );
 }
@@ -203,47 +207,36 @@ export function StatsView() {
         ) : !stats ? (
           <LoadingSkeleton />
         ) : (
-          <motion.div
-            className="flex flex-col gap-4"
-            variants={stagger(0.08)}
-            initial="hidden"
-            animate="show"
-          >
+          <div className="flex flex-col gap-4">
             <KpiCards totals={stats.totals} />
             <div className="grid gap-4 md:grid-cols-5">
-              <motion.div variants={reveal} className="md:col-span-2">
+              <div className="md:col-span-2">
                 <SyncTypeChart totals={stats.totals} />
-              </motion.div>
-              <motion.div variants={reveal} className="md:col-span-3">
+              </div>
+              <div className="md:col-span-3">
                 <ProviderBreakdown
                   providers={stats.providers}
                   withLyrics={stats.totals.withLyrics}
                 />
-              </motion.div>
+              </div>
             </div>
             <div className="grid gap-4 md:grid-cols-5">
-              <motion.div variants={reveal} className="md:col-span-3">
+              <div className="md:col-span-3">
                 <TracksOverTimeChart
                   days={stats.dailyAdded}
                   total={stats.totals.tracks}
                 />
-              </motion.div>
-              <motion.div variants={reveal} className="md:col-span-2">
+              </div>
+              <div className="md:col-span-2">
                 <CoverageCard stats={stats} />
-              </motion.div>
+              </div>
             </div>
-            <motion.div variants={reveal}>
-              <RecentlyAdded
-                tracks={(stats.recentlyAdded ?? []).slice(0, 5)}
-                now={stats.generatedAt}
-              />
-            </motion.div>
-            {stats.requests && (
-              <motion.div variants={reveal}>
-                <RequestsCard requests={stats.requests} />
-              </motion.div>
-            )}
-          </motion.div>
+            <RecentlyAdded
+              tracks={(stats.recentlyAdded ?? []).slice(0, 5)}
+              now={stats.generatedAt}
+            />
+            {stats.requests && <RequestsCard requests={stats.requests} />}
+          </div>
         )}
       </div>
     </main>

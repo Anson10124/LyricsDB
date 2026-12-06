@@ -41,18 +41,5 @@ export const rise: Variants = {
   },
 };
 
-/** Child that comes into focus: fades in from a blur while rising slightly */
-export const reveal: Variants = {
-  hidden: { opacity: 0, y: 12, filter: "blur(8px)" },
-  show: {
-    opacity: 1,
-    y: 0,
-    filter: "blur(0px)",
-    transition: { ...spring.smooth, opacity: fade, filter: fade },
-    // A leftover filter keeps the card on its own layer and can soften text
-    transitionEnd: { filter: "none" },
-  },
-};
-
 /** Press feedback for anything clickable */
 export const press = { scale: 0.96 } as const;
