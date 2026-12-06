@@ -120,7 +120,10 @@ test("searches every source in order, one shared response per provider", async (
     "call lrclib",
     // The full LRC is asked for after the cached QQ response turns out empty
     "call qqmusic",
-    // Plain text: nothing is announced, only LRCLIB is asked again
+    // Plain text: only LRCLIB is asked again, the rest answer from cache
+    "search deezer plain searching",
+    "search musixmatch plain searching",
+    "search lrclib plain searching",
     "call lrclib",
   ]);
 });
@@ -174,6 +177,8 @@ test("without any platform ID only title searches run", async (t) => {
     "search musixmatch line searching",
     "search lrclib line searching",
     "call lrclib",
+    "search musixmatch plain searching",
+    "search lrclib plain searching",
     "call lrclib",
   ]);
 });
@@ -298,7 +303,36 @@ test("providers cooling down are announced but not asked, except Apple Music and
     "search musixmatch line searching",
     // Scheduled without its own check; the limiter refuses it
     "call qqmusic",
+    "search deezer plain searching",
+    "search musixmatch plain searching",
   ]);
+});
+
+test("each source reports how long it took and whether it had lyrics", async (t) => {
+  const { result, checks } = await runEngine(t, {
+    context: {
+      isrc: undefined,
+      deezerId: undefined,
+      neteaseId: undefined,
+      qqMusicId: undefined,
+      appleMusicId: undefined,
+      spotifyId: undefined,
+    },
+    answers: { lrclib: [{ syncedLyrics: lrc() }] },
+  });
+  assert.equal(result?.source, "lrclib");
+  assert.deepEqual(
+    checks.map((c) => [c.provider, c.lyricsType, c.status]),
+    [
+      ["musixmatch", "word", "miss"],
+      ["musixmatch", "line", "miss"],
+      ["lrclib", "line", "hit"],
+    ],
+  );
+  for (const check of checks) {
+    assert.equal(typeof check.elapsedMs, "number");
+    assert.ok(check.elapsedMs! >= 0);
+  }
 });
 
 test("a provider that starts cooling down between tiers is not read from cache", async (t) => {

@@ -346,3 +346,20 @@ body {
 .lyrics-interactive [class*="_lyricLine"] {
   cursor: pointer;
 }
+
+/* Resolve timeline: the hatch on bars that are still running drifts sideways */
+@keyframes timeline-hatch {
+  to {
+    background-position: 8.485px 0, 0 0;
+  }
+}
+
+.timeline-hatch {
+  animation: timeline-hatch 0.7s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .timeline-hatch {
+    animation: none;
+  }
+}

@@ -327,6 +327,7 @@ export class MusicResolver {
       id: sourceId,
     });
 
+    const metadataStartedAt = Date.now();
     const rawMetadata = await parser.fetchMetadata(sourceId, url, resolveOpts);
     let metadata = this.normalizeMetadata(rawMetadata);
 
@@ -371,16 +372,38 @@ export class MusicResolver {
         isrc: metadata.isrc,
         durationMs: metadata.durationMs,
         artworkUrl: metadata.image,
+        // How long the source platform took to answer (and the video's song, if any)
+        elapsedMs: Date.now() - metadataStartedAt,
       },
     });
 
     // Cross-platform metadata enrichment via Musixmatch (fills ISRC and Album if missing)
+    const enrichAvailable = globalProviderLimiter.isAvailable("musixmatch");
+    const enrichStartedAt = Date.now();
+    if (enrichAvailable) {
+      options?.onProgress?.({
+        stage: "resolving",
+        step: "enriching_metadata",
+        platform: "musixmatch",
+      });
+    }
     const enriched = await this.enrichMetadata(
       metadata,
       parser.id,
       sourceId,
       resolveOpts,
     );
+    if (enrichAvailable) {
+      options?.onProgress?.({
+        stage: "resolving",
+        step: "enriched_metadata",
+        platform: "musixmatch",
+        data: {
+          elapsedMs: Date.now() - enrichStartedAt,
+          outcome: enriched ? "matched" : "miss",
+        },
+      });
+    }
     if (enriched?.isrc && !rawMetadata.isrc) {
       options?.onProgress?.({
         stage: "resolving",
@@ -429,15 +452,41 @@ export class MusicResolver {
           platform: platformId,
         });
 
-        const res = await this.queryAdapterWithFallback(
-          adapter,
-          query,
-          metadata,
-          resolveOpts,
-        );
+        const searchStartedAt = Date.now();
+        let res: ResolvedLink | null;
+        try {
+          res = await this.queryAdapterWithFallback(
+            adapter,
+            query,
+            metadata,
+            resolveOpts,
+          );
+        } catch (error) {
+          options?.onProgress?.({
+            stage: "resolving",
+            step: "adapter_done",
+            platform: platformId,
+            data: { elapsedMs: Date.now() - searchStartedAt, outcome: "error" },
+          });
+          throw error;
+        }
         links[platformId] = res;
 
-        if (res?.isVerified || (res?.score || 0) >= 0.8) {
+        const matched = Boolean(res?.isVerified || (res?.score || 0) >= 0.8);
+        // Every search reports how long it took and how it went, matched or not
+        options?.onProgress?.({
+          stage: "resolving",
+          step: "adapter_done",
+          platform: platformId,
+          id: res?.id,
+          score: res?.score,
+          data: {
+            elapsedMs: Date.now() - searchStartedAt,
+            outcome: matched ? "matched" : res ? "weak" : "miss",
+          },
+        });
+
+        if (matched) {
           options?.onProgress?.({
             stage: "platform_matched",
             platform: platformId,
@@ -473,6 +522,13 @@ export class MusicResolver {
           durationMs: enriched.durationMs,
         },
       };
+      options?.onProgress?.({
+        stage: "platform_matched",
+        platform: "spotify",
+        id: enriched.spotifyId,
+        score: 0.95,
+        data: { via: "musixmatch" },
+      });
     }
 
     await backfillIsrc(

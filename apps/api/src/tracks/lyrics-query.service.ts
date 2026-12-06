@@ -493,6 +493,7 @@ export class LyricsQueryService {
               provider: lEvent.provider,
               lyricsType: lEvent.lyricsType,
               status: lEvent.status,
+              elapsedMs: lEvent.elapsedMs,
             },
             timestamp: Date.now(),
           });

@@ -362,10 +362,11 @@ export class TrackSyncService {
     validIds: VerifiedPlatformIds,
     existingTrack?: Track | null,
     onProgress?: (event: {
-      stage: "lyrics_searching" | "lyrics_found";
+      stage: "lyrics_searching" | "lyrics_checked" | "lyrics_found";
       provider: string;
       lyricsType?: LyricsType;
-      status?: "searching" | "found" | "miss" | "fallback";
+      status?: "searching" | "hit" | "miss" | "found";
+      elapsedMs?: number;
     }) => void,
     forceRefresh = false,
   ): Promise<{

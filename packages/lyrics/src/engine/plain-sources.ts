@@ -2,13 +2,13 @@ import { globalProviderLimiter } from "@repo/music-resolver";
 import { fetchLrclibLyrics } from "../fetchers/lrclib.js";
 import { isPlaceholderLyricText } from "../utils/info-lines.js";
 import {
-  attempt,
   canAskMusixmatch,
   type LyricsSearch,
+  startSource,
   type LyricsTask,
 } from "./search.js";
 
-// Tier 3: plain text sources, all started at once. Only Lyricify's is announced.
+// Tier 3: plain text sources, all started at once
 export function startPlainSources(search: LyricsSearch): LyricsTask[] {
   const { context, artist, metadata, responses } = search;
   const tasks: LyricsTask[] = [];
@@ -17,7 +17,7 @@ export function startPlainSources(search: LyricsSearch): LyricsTask[] {
   // 1. Deezer Plain
   if (context.deezerId) {
     tasks.push(
-      attempt(async () => {
+      startSource(search, "deezer", "plain", async () => {
         const res = await responses.getDeezerLyrics();
         if (!res?.text || isPlaceholderLyricText(res.text, metadata)) {
           return null;
@@ -35,7 +35,7 @@ export function startPlainSources(search: LyricsSearch): LyricsTask[] {
   // 2. Musixmatch Plain
   if (canAskMusixmatch(context)) {
     tasks.push(
-      attempt(async () => {
+      startSource(search, "musixmatch", "plain", async () => {
         const res = await responses.getMusixmatchLyrics();
         if (
           !res?.plainLyrics ||
@@ -57,7 +57,7 @@ export function startPlainSources(search: LyricsSearch): LyricsTask[] {
   // 3. LRCLIB Plain
   if (context.title && globalProviderLimiter.isAvailable("lrclib")) {
     tasks.push(
-      attempt(async () => {
+      startSource(search, "lrclib", "plain", async () => {
         const res = await globalProviderLimiter.schedule("lrclib", () =>
           fetchLrclibLyrics({
             title: context.title,

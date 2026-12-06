@@ -12,6 +12,7 @@ export type StreamEventStage =
   | "resolving"
   | "platform_matched"
   | "lyrics_searching"
+  | "lyrics_checked"
   | "lyrics_found"
   | "saving"
   | "done"

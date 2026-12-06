@@ -13,12 +13,17 @@ export interface ResolveLyricsContext {
   appleMusicId?: string;
   spotifyId?: string;
   musixmatchId?: string;
-  onProgress?: (event: {
-    stage: "lyrics_searching" | "lyrics_found";
-    provider: string;
-    lyricsType?: LyricsType;
-    status?: "searching" | "found" | "miss" | "fallback";
-  }) => void;
+  onProgress?: (event: LyricsProgressEvent) => void;
+}
+
+// lyrics_searching: a source was started. lyrics_checked: it answered, `hit` when
+// it had usable lyrics of that type, after elapsedMs. lyrics_found: the pick.
+export interface LyricsProgressEvent {
+  stage: "lyrics_searching" | "lyrics_checked" | "lyrics_found";
+  provider: string;
+  lyricsType?: LyricsType;
+  status?: "searching" | "hit" | "miss" | "found";
+  elapsedMs?: number;
 }
 
 export interface ResolvedLyricsResult {
