@@ -6,7 +6,8 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { formatCount, formatPercent, PLATFORM_LABELS, ratio } from "./stats-format";
+import { PLATFORM_LABELS, ratio } from "./stats-format";
+import { AnimatedCount, AnimatedPercent } from "./animated-value";
 
 function MeterRow({
   label,
@@ -22,15 +23,17 @@ function MeterRow({
       <div className="flex items-baseline justify-between gap-3 text-sm">
         <span>{label}</span>
         <span className="tabular-nums">
-          <span className="font-medium">{formatPercent(value, total)}</span>
+          <span className="font-medium">
+            <AnimatedPercent part={value} whole={total} />
+          </span>
           <span className="ml-2 text-xs text-muted-foreground">
-            {formatCount(value)}
+            <AnimatedCount value={value} />
           </span>
         </span>
       </div>
       <div className="h-1.5 overflow-hidden rounded-full bg-muted">
         <div
-          className="h-full rounded-full bg-primary"
+          className="h-full rounded-full bg-primary transition-[width] duration-700 ease-out motion-reduce:transition-none"
           style={{ width: `${ratio(value, total) * 100}%` }}
         />
       </div>

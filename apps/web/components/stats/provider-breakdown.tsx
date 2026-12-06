@@ -6,9 +6,9 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { AnimatedCount, AnimatedPercent } from "./animated-value";
 import {
   formatCount,
-  formatPercent,
   providerLabel,
   ratio,
   SYNC_TYPES,
@@ -59,14 +59,14 @@ export function ProviderBreakdown({
                 <span className="truncate text-sm">{providerLabel(p.provider)}</span>
                 <div className="h-2.5">
                   <div
-                    className="flex h-full gap-[2px] overflow-hidden rounded-full"
+                    className="flex h-full gap-[2px] overflow-hidden rounded-full transition-[width] duration-700 ease-out motion-reduce:transition-none"
                     style={{ width: `${ratio(p.total, maxTotal) * 100}%` }}
                   >
                     {SEGMENTS.map(({ key, color }) =>
                       p[key] > 0 ? (
                         <span
                           key={key}
-                          className="h-full"
+                          className="h-full transition-[flex-grow] duration-700 ease-out motion-reduce:transition-none"
                           style={{ flexGrow: p[key], background: color }}
                         />
                       ) : null,
@@ -75,10 +75,10 @@ export function ProviderBreakdown({
                 </div>
                 <span className="text-right text-sm tabular-nums">
                   <span className="font-medium">
-                    {formatPercent(p.total, withLyrics)}
+                    <AnimatedPercent part={p.total} whole={withLyrics} />
                   </span>
                   <span className="ml-2 inline-block w-8 text-xs text-muted-foreground">
-                    {formatCount(p.total)}
+                    <AnimatedCount value={p.total} />
                   </span>
                 </span>
 

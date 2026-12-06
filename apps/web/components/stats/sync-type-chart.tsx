@@ -16,6 +16,7 @@ import {
   type ChartConfig,
 } from "@/components/ui/chart";
 import { formatCount, formatPercent, SYNC_TYPES } from "./stats-format";
+import { AnimatedCount, AnimatedPercent } from "./animated-value";
 
 const chartConfig = Object.fromEntries(
   SYNC_TYPES.map(({ key, label, color }) => [key, { label, color }]),
@@ -120,10 +121,10 @@ export function SyncTypeChart({ totals }: { totals: LibraryStatsTotals }) {
               </span>
               <span className="tabular-nums">
                 <span className="font-medium">
-                  {formatPercent(totals[key], totals.tracks)}
+                  <AnimatedPercent part={totals[key]} whole={totals.tracks} />
                 </span>
                 <span className="ml-2 text-xs text-muted-foreground">
-                  {formatCount(totals[key])}
+                  <AnimatedCount value={totals[key]} />
                 </span>
               </span>
             </li>

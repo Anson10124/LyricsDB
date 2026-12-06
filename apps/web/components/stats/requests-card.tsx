@@ -6,7 +6,8 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { formatCount, formatPercent, REQUEST_CLIENTS } from "./stats-format";
+import { formatPercent, REQUEST_CLIENTS } from "./stats-format";
+import { AnimatedCount, AnimatedPercent } from "./animated-value";
 
 export function RequestsCard({ requests }: { requests: LibraryRequestStats }) {
   const { total, clients } = requests;
@@ -21,7 +22,7 @@ export function RequestsCard({ requests }: { requests: LibraryRequestStats }) {
         <div className="flex shrink-0 flex-col gap-1">
           <span className="text-xs text-muted-foreground">Total requests</span>
           <span className="font-heading text-3xl font-semibold tabular-nums tracking-tight">
-            {formatCount(total)}
+            <AnimatedCount value={total} />
           </span>
         </div>
 
@@ -37,7 +38,7 @@ export function RequestsCard({ requests }: { requests: LibraryRequestStats }) {
               c.count > 0 ? (
                 <span
                   key={c.client}
-                  className="h-full"
+                  className="h-full transition-[flex-grow] duration-700 ease-out motion-reduce:transition-none"
                   style={{ flexGrow: c.count, background: REQUEST_CLIENTS[c.client].color }}
                 />
               ) : null,
@@ -52,10 +53,10 @@ export function RequestsCard({ requests }: { requests: LibraryRequestStats }) {
                 />
                 <span>{REQUEST_CLIENTS[c.client].label}</span>
                 <span className="font-medium tabular-nums">
-                  {formatPercent(c.count, total)}
+                  <AnimatedPercent part={c.count} whole={total} />
                 </span>
                 <span className="text-xs text-muted-foreground tabular-nums">
-                  {formatCount(c.count)}
+                  <AnimatedCount value={c.count} />
                 </span>
               </li>
             ))}

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, RotateCw } from "lucide-react";
+import { motion } from "motion/react";
 import type { LibraryStats, StatsStreamEvent } from "@repo/types";
 import { fetchLibraryStats, getStatsStreamUrl } from "@/lib/api-client";
 import { Card } from "@/components/ui/card";
@@ -16,6 +17,7 @@ import { CoverageCard } from "@/components/stats/coverage-card";
 import { RecentlyAdded } from "@/components/stats/recently-added";
 import { RequestsCard } from "@/components/stats/requests-card";
 import { SiteHeader } from "@/components/site-header";
+import { reveal, stagger } from "@/lib/motion";
 
 const updatedAt = new Intl.DateTimeFormat("en-US", {
   hour: "numeric",
@@ -201,36 +203,47 @@ export function StatsView() {
         ) : !stats ? (
           <LoadingSkeleton />
         ) : (
-          <div className="flex flex-col gap-4">
+          <motion.div
+            className="flex flex-col gap-4"
+            variants={stagger(0.08)}
+            initial="hidden"
+            animate="show"
+          >
             <KpiCards totals={stats.totals} />
             <div className="grid gap-4 md:grid-cols-5">
-              <div className="md:col-span-2">
+              <motion.div variants={reveal} className="md:col-span-2">
                 <SyncTypeChart totals={stats.totals} />
-              </div>
-              <div className="md:col-span-3">
+              </motion.div>
+              <motion.div variants={reveal} className="md:col-span-3">
                 <ProviderBreakdown
                   providers={stats.providers}
                   withLyrics={stats.totals.withLyrics}
                 />
-              </div>
+              </motion.div>
             </div>
             <div className="grid gap-4 md:grid-cols-5">
-              <div className="md:col-span-3">
+              <motion.div variants={reveal} className="md:col-span-3">
                 <TracksOverTimeChart
                   days={stats.dailyAdded}
                   total={stats.totals.tracks}
                 />
-              </div>
-              <div className="md:col-span-2">
+              </motion.div>
+              <motion.div variants={reveal} className="md:col-span-2">
                 <CoverageCard stats={stats} />
-              </div>
+              </motion.div>
             </div>
-            <RecentlyAdded
-              tracks={(stats.recentlyAdded ?? []).slice(0, 5)}
-              now={stats.generatedAt}
-            />
-            {stats.requests && <RequestsCard requests={stats.requests} />}
-          </div>
+            <motion.div variants={reveal}>
+              <RecentlyAdded
+                tracks={(stats.recentlyAdded ?? []).slice(0, 5)}
+                now={stats.generatedAt}
+              />
+            </motion.div>
+            {stats.requests && (
+              <motion.div variants={reveal}>
+                <RequestsCard requests={stats.requests} />
+              </motion.div>
+            )}
+          </motion.div>
         )}
       </div>
     </main>
