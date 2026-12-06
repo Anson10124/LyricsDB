@@ -10,7 +10,7 @@ import type {
   TrackRecord,
 } from "@repo/types";
 import { InputBar } from "@/components/input-bar";
-import { TaskProgressState, TaskRows } from "@/components/task-rows";
+import { ResolveTimeline } from "@/components/resolve-timeline";
 import { SiteHeader } from "@/components/site-header";
 import { LibraryShowcase } from "@/components/home/library-showcase";
 import { fade, rise, spring, stagger } from "@/lib/motion";
@@ -28,6 +28,7 @@ import {
   applyStreamEvent,
   completeProgress,
   initialProgress,
+  type TaskProgressState,
 } from "@/lib/stream-progress";
 
 export function HomeView() {
@@ -37,6 +38,9 @@ export function HomeView() {
   );
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [progress, setProgress] = useState<TaskProgressState>(initialProgress);
+  // Local clock minus the server's, measured on a stream's first event
+  const [clockOffset, setClockOffset] = useState(0);
+  const clockOffsetRef = useRef<number | null>(null);
   const [result, setResult] = useState<{
     track: SanitizedTrack<TrackRecord>;
     lyrics?: SyncedLyricsPayload | string | null;
@@ -84,6 +88,7 @@ export function HomeView() {
     }
 
     isCacheHitRef.current = false;
+    clockOffsetRef.current = null;
     setProgress({
       ...initialProgress,
       metaStatus: "running",
@@ -100,7 +105,22 @@ export function HomeView() {
         const payload = JSON.parse(event.data);
         const { stage, data } = payload;
 
+        // Events are placed on the server's clock, so a proxy delivering them in
+        // bursts doesn't change how long each step looks
+        const serverTime =
+          typeof payload.timestamp === "number" ? payload.timestamp : undefined;
+        if (clockOffsetRef.current === null && serverTime !== undefined) {
+          clockOffsetRef.current = Date.now() - serverTime;
+          setClockOffset(clockOffsetRef.current);
+        }
+        const at = serverTime ?? Date.now() - (clockOffsetRef.current ?? 0);
+
         switch (stage) {
+          case "init": {
+            setProgress((prev) => applyStreamEvent(prev, stage, data, at));
+            break;
+          }
+
           case "cache_hit": {
             isCacheHitRef.current = true;
             break;
@@ -116,15 +136,16 @@ export function HomeView() {
             if (!isCacheHitRef.current) {
               setViewState("progress");
             }
-            setProgress((prev) => applyStreamEvent(prev, stage, data));
+            setProgress((prev) => applyStreamEvent(prev, stage, data, at));
             break;
           }
 
           case "platform_matched":
           case "lyrics_searching":
+          case "lyrics_checked":
           case "lyrics_found":
           case "saving": {
-            setProgress((prev) => applyStreamEvent(prev, stage, data));
+            setProgress((prev) => applyStreamEvent(prev, stage, data, at));
             break;
           }
 
@@ -147,24 +168,24 @@ export function HomeView() {
               }
             } else {
               setProgress((prev) =>
-                completeProgress(prev, Boolean(track?.hasLyrics)),
+                completeProgress(prev, Boolean(track?.hasLyrics), at),
               );
 
-              // Grace period to let the user see the completed tasks
+              // Grace period to let the user read the finished timeline
               doneTimeoutRef.current = setTimeout(() => {
                 if (track?.id) {
                   router.push(`/track/${track.id}`);
                 } else {
                   setViewState("lyrics");
                 }
-              }, 700);
+              }, 1200);
             }
             break;
           }
 
           case "error": {
             es.close();
-            setProgress((prev) => applyStreamEvent(prev, stage, data));
+            setProgress((prev) => applyStreamEvent(prev, stage, data, at));
             break;
           }
         }
@@ -272,7 +293,7 @@ export function HomeView() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -8, scale: 0.985 }}
             transition={{ ...spring.smooth, opacity: fade }}
-            className="flex min-h-screen w-full flex-col items-center justify-center px-2"
+            className="flex min-h-screen w-full flex-col items-center px-3 pt-28 pb-16 sm:pt-[16vh]"
           >
             <div className="mb-6 flex flex-col items-center gap-1.5 text-center">
               <h2 className="text-xl font-bold tracking-tight text-foreground">
@@ -283,7 +304,7 @@ export function HomeView() {
               </p>
             </div>
 
-            <TaskRows progress={progress} />
+            <ResolveTimeline progress={progress} clockOffset={clockOffset} />
           </motion.div>
         )}
 
