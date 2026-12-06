@@ -10,8 +10,7 @@ import { parseTtml } from "../parsers/ttml.js";
 import { parseYrc } from "../parsers/yrc.js";
 import { hasWordTiming } from "../utils/editor.js";
 import {
-  announceSearch,
-  attempt,
+  startSource,
   canAskMusixmatch,
   hasAmllDbId,
   type LyricsSearch,
@@ -26,9 +25,8 @@ export function startWordSources(search: LyricsSearch): LyricsTask[] {
 
   // 1. AMLL TTML DB (Hand-curated Word-by-Word TTML)
   if (hasAmllDbId(context)) {
-    announceSearch(search, "amll-db", "word");
     tasks.push(
-      attempt(async () => {
+      startSource(search, "amll-db", "word", async () => {
         const res = await responses.getAmllDbLyrics();
         if (!res?.ttml) return null;
         const parsed = parseTtml(res.ttml, metadata);
@@ -50,9 +48,8 @@ export function startWordSources(search: LyricsSearch): LyricsTask[] {
     canFetchAppleMusicLyrics(context) &&
     globalProviderLimiter.isAvailable("applemusiclyrics")
   ) {
-    announceSearch(search, "apple-music", "word");
     tasks.push(
-      attempt(async () => {
+      startSource(search, "apple-music", "word", async () => {
         const ttml = await globalProviderLimiter.schedule("applemusiclyrics", () =>
           fetchAppleMusicTtml(context, {
             getDeveloperToken: (forceRefresh) =>
@@ -74,9 +71,8 @@ export function startWordSources(search: LyricsSearch): LyricsTask[] {
 
   // 3. QQ Music QRC
   if (context.qqMusicId) {
-    announceSearch(search, "qqmusic", "word");
     tasks.push(
-      attempt(async () => {
+      startSource(search, "qqmusic", "word", async () => {
         const res = await responses.getQQLyrics();
         if (!res?.qrc) return null;
         const parsed = parseQrc(res.qrc, metadata);
@@ -93,9 +89,8 @@ export function startWordSources(search: LyricsSearch): LyricsTask[] {
 
   // 4. Deezer Word-by-Word
   if (context.deezerId) {
-    announceSearch(search, "deezer", "word");
     tasks.push(
-      attempt(async () => {
+      startSource(search, "deezer", "word", async () => {
         const res = await responses.getDeezerLyrics();
         const lines = res?.synchronizedWordByWordLines;
         if (!lines || lines.length === 0) return null;
@@ -113,9 +108,8 @@ export function startWordSources(search: LyricsSearch): LyricsTask[] {
 
   // 5. NetEase YRC
   if (context.neteaseId) {
-    announceSearch(search, "netease", "word");
     tasks.push(
-      attempt(async () => {
+      startSource(search, "netease", "word", async () => {
         const res = await responses.getNeteaseLyrics();
         if (!res?.yrc?.lyric) return null;
         const parsed = parseYrc(res.yrc.lyric, metadata);
@@ -132,9 +126,8 @@ export function startWordSources(search: LyricsSearch): LyricsTask[] {
 
   // 6. Musixmatch RichSync
   if (canAskMusixmatch(context)) {
-    announceSearch(search, "musixmatch", "word");
     tasks.push(
-      attempt(async () => {
+      startSource(search, "musixmatch", "word", async () => {
         const res = await responses.getMusixmatchLyrics();
         if (!res?.richsync) return null;
         const parsed = parseMusixmatchRichSync(res.richsync, metadata);

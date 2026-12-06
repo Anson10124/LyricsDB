@@ -5,8 +5,7 @@ import { parseDeezerSyncedLines } from "../parsers/deezer.js";
 import { parseLrc } from "../parsers/lrc.js";
 import { parseMusixmatchSubtitles } from "../parsers/musixmatch.js";
 import {
-  announceSearch,
-  attempt,
+  startSource,
   canAskMusixmatch,
   type LyricsSearch,
   type LyricsTask,
@@ -20,9 +19,8 @@ export function startLineSources(search: LyricsSearch): LyricsTask[] {
 
   // 1. QQ Music Full LRC (Checked via cached response or fcg_query_lyric_new.fcg)
   if (context.qqMusicId) {
-    announceSearch(search, "qqmusic", "line");
     tasks.push(
-      attempt(async () => {
+      startSource(search, "qqmusic", "line", async () => {
         const cachedRes = await responses.getQQLyrics();
         if (cachedRes?.lrc) {
           const parsed = parseLrc(cachedRes.lrc, metadata);
@@ -53,9 +51,8 @@ export function startLineSources(search: LyricsSearch): LyricsTask[] {
 
   // 2. Deezer Synced Lines
   if (context.deezerId) {
-    announceSearch(search, "deezer", "line");
     tasks.push(
-      attempt(async () => {
+      startSource(search, "deezer", "line", async () => {
         const res = await responses.getDeezerLyrics();
         const lines = res?.synchronizedLines;
         if (!lines || lines.length === 0) return null;
@@ -73,9 +70,8 @@ export function startLineSources(search: LyricsSearch): LyricsTask[] {
 
   // 3. NetEase LRC
   if (context.neteaseId) {
-    announceSearch(search, "netease", "line");
     tasks.push(
-      attempt(async () => {
+      startSource(search, "netease", "line", async () => {
         const res = await responses.getNeteaseLyrics();
         if (!res?.lrc?.lyric) return null;
         const parsed = parseLrc(res.lrc.lyric, metadata);
@@ -92,9 +88,8 @@ export function startLineSources(search: LyricsSearch): LyricsTask[] {
 
   // 4. Musixmatch Subtitles
   if (canAskMusixmatch(context)) {
-    announceSearch(search, "musixmatch", "line");
     tasks.push(
-      attempt(async () => {
+      startSource(search, "musixmatch", "line", async () => {
         const res = await responses.getMusixmatchLyrics();
         if (!res?.subtitles) return null;
         const parsed = parseMusixmatchSubtitles(res.subtitles, metadata);
@@ -111,9 +106,8 @@ export function startLineSources(search: LyricsSearch): LyricsTask[] {
 
   // 5. LRCLIB Synced LRC
   if (context.title && globalProviderLimiter.isAvailable("lrclib")) {
-    announceSearch(search, "lrclib", "line");
     tasks.push(
-      attempt(async () => {
+      startSource(search, "lrclib", "line", async () => {
         const res = await globalProviderLimiter.schedule("lrclib", () =>
           fetchLrclibLyrics({
             title: context.title,

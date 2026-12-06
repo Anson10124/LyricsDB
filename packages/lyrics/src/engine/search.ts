@@ -5,6 +5,7 @@ import {
   type ProviderResponses,
 } from "./provider-responses.js";
 import type { LyricsTokenProviders } from "../tokens.js";
+import { timeSource } from "./time-source.js";
 import type { ResolvedLyricsResult, ResolveLyricsContext } from "./types.js";
 
 export type LyricsTask = Promise<ResolvedLyricsResult | null>;
@@ -46,6 +47,19 @@ export function announceSearch(
     lyricsType,
     status: "searching",
   });
+}
+
+// Starts a source right away, announcing it and reporting how long it took and
+// whether it had lyrics. A failing source counts as having no lyrics.
+export function startSource(
+  search: LyricsSearch,
+  provider: string,
+  lyricsType: LyricsType,
+  find: () => Promise<ResolvedLyricsResult | null>,
+): LyricsTask {
+  const startedAt = Date.now();
+  announceSearch(search, provider, lyricsType);
+  return timeSource(search.context, provider, lyricsType, attempt(find), startedAt);
 }
 
 // Starts a source right away. A failing source counts as having no lyrics.

@@ -2,6 +2,7 @@ import type { TestContext } from "node:test";
 import { globalProviderLimiter } from "@repo/music-resolver";
 import type { SyncedLyricsPayload } from "@repo/types";
 import { LyricsEngine, type ResolveLyricsContext } from "../../src/engine.js";
+import type { LyricsProgressEvent } from "../../src/engine/types.js";
 import { formatLyricsPayload } from "../../src/utils/converter.js";
 
 export const DURATION_MS = 180_000;
@@ -184,6 +185,7 @@ async function withProviders<T>(
   lookUp: (engine: LyricsEngine, context: ResolveLyricsContext) => Promise<T>,
 ) {
   const log: string[] = [];
+  const checks: LyricsProgressEvent[] = [];
   const requests: string[] = [];
   const asked: Record<string, number> = {};
   const isDown = (provider: string) =>
@@ -227,7 +229,12 @@ async function withProviders<T>(
     const result = await lookUp(engine, {
       ...FULL_CONTEXT,
       ...context,
-      onProgress: (event) =>
+      onProgress: (event) => {
+        // Answers are kept apart, so the log shows the order sources start in
+        if (event.stage === "lyrics_checked") {
+          checks.push(event);
+          return;
+        }
         log.push(
           [
             event.stage === "lyrics_found" ? "found" : "search",
@@ -235,9 +242,16 @@ async function withProviders<T>(
             event.lyricsType,
             event.status,
           ].join(" "),
-        ),
+        );
+      },
     });
-    return { result, log, requests, calls: log.filter((l) => l.startsWith("call ")) };
+    return {
+      result,
+      log,
+      checks,
+      requests,
+      calls: log.filter((l) => l.startsWith("call ")),
+    };
   } finally {
     for (const mock of mocks) mock.mock.restore();
     restoreLyricifyEnv();

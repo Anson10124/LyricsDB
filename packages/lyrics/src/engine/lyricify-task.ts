@@ -2,6 +2,7 @@ import type { LyricsType } from "@repo/types";
 import { globalProviderLimiter } from "@repo/music-resolver";
 import { canFetchLyricify, fetchLyricifyLyrics } from "../fetchers/lyricify.js";
 import { parseLyricifyLyrics } from "../parsers/lyricify.js";
+import { timeSource } from "./time-source.js";
 import type { ResolvedLyricsResult, ResolveLyricsContext } from "./types.js";
 
 // Lyricify answers with one timing type, so it is fetched once per lookup and its
@@ -28,6 +29,7 @@ export function createLyricifyTasks(
       !canFetchLyricify(lyricifyQuery) ||
       !globalProviderLimiter.isAvailable("lyricify")
     ) return;
+    const startedAt = Date.now();
     context.onProgress?.({
       stage: "lyrics_searching",
       provider: "Lyricify",
@@ -52,8 +54,16 @@ export function createLyricifyTasks(
         })
         .catch(() => null);
     }
-    tasks.push(lyricifyPromise.then((candidate) =>
-      candidate?.lyricsType === lyricsType ? candidate : null,
-    ));
+    tasks.push(
+      timeSource(
+        context,
+        "Lyricify",
+        lyricsType,
+        lyricifyPromise.then((candidate) =>
+          candidate?.lyricsType === lyricsType ? candidate : null,
+        ),
+        startedAt,
+      ),
+    );
   };
 }
