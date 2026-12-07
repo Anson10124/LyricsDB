@@ -6,6 +6,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { DragDropContext, type DropResult } from "@hello-pangea/dnd";
 import {
   ArrowLeftRight,
+  History,
   Info,
   Loader2,
   Redo2,
@@ -39,6 +40,7 @@ import {
   PlatformSearchError,
   searchPlatformId,
   TrackEditError,
+  TrackVersionsError,
   type TrackEdit,
   type TrackIdField,
 } from "@/lib/api-client";
@@ -58,6 +60,12 @@ import {
 import { columns, rowStripes } from "@/components/track/lyrics-editor/row-layout";
 import { SongReference } from "@/components/track/lyrics-editor/song-reference";
 import { useEditorHistory } from "@/components/track/lyrics-editor/use-editor-history";
+import {
+  loadVersionHistory,
+  VersionHistory,
+  type HistoryEntry,
+  type VersionHistoryState,
+} from "@/components/track/lyrics-editor/version-history";
 import { providerLabel } from "@/components/stats/stats-format";
 import { LyricsPreview } from "@/components/track/lyrics-preview";
 import {
@@ -132,6 +140,10 @@ export function LyricsEditor({
   const [candidates, setCandidates] = useState<LyricsCandidatesState | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const candidatesRequest = useRef<AbortController | null>(null);
+  // The track's earlier lyrics, kept the same way while the editor is open
+  const [versions, setVersions] = useState<VersionHistoryState | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const versionsRequest = useRef<AbortController | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<{ message: string; trackId?: string } | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -157,11 +169,16 @@ export function LyricsEditor({
     candidatesRequest.current?.abort();
     setCandidates(null);
     setPickerOpen(false);
+    versionsRequest.current?.abort();
+    setVersions(null);
+    setHistoryOpen(false);
   }, [open, lyrics, track, resetHistory]);
 
   // Nothing needs to keep loading once the editor is closed
   useEffect(() => {
-    if (!open) candidatesRequest.current?.abort();
+    if (open) return;
+    candidatesRequest.current?.abort();
+    versionsRequest.current?.abort();
   }, [open]);
 
   useEffect(() => {
@@ -169,6 +186,7 @@ export function LyricsEditor({
     return () => {
       for (const request of requests.values()) request.abort();
       candidatesRequest.current?.abort();
+      versionsRequest.current?.abort();
     };
   }, []);
 
@@ -200,8 +218,54 @@ export function LyricsEditor({
 
   // Opens the list of every source's lyrics, fetching it unless it is already here
   const openPicker = () => {
+    setHistoryOpen(false);
     setPickerOpen(true);
     if (!candidates || candidates.status === "error") fetchCandidates();
+  };
+
+  const fetchVersions = useCallback(() => {
+    versionsRequest.current?.abort();
+    const request = new AbortController();
+    versionsRequest.current = request;
+    setVersions({ status: "loading" });
+
+    loadVersionHistory(track, lyrics, request.signal)
+      .then((result) => {
+        if (!request.signal.aborted) setVersions(result);
+      })
+      .catch((err: unknown) => {
+        if (request.signal.aborted) return;
+        const status = err instanceof TrackVersionsError ? err.status : 0;
+        setVersions({
+          status: "error",
+          message:
+            err instanceof Error && status
+              ? err.message
+              : "Couldn't load the version history. Check your connection and try again.",
+          // A missing track won't change on retry
+          canRetry: status !== 404,
+        });
+      });
+  }, [track, lyrics]);
+
+  // Opens the track's earlier versions, loading them unless they are already here
+  const openHistory = () => {
+    setPickerOpen(false);
+    setHistoryOpen(true);
+    if (!versions || versions.status === "error") fetchVersions();
+  };
+
+  const pickVersion = (entry: HistoryEntry) => {
+    if (!entry.lyrics) return;
+    replaceLyrics(entry.lyrics);
+    setHistoryOpen(false);
+    if (entry.current) {
+      toast.success("Loaded the current version again.");
+    } else {
+      toast.success(`Loaded version ${entry.number}.`, {
+        description: "Nothing is saved yet. Press Save to restore it, or undo.",
+      });
+    }
   };
 
   const pickCandidate = (candidate: LyricsCandidate) => {
@@ -287,8 +351,9 @@ export function LyricsEditor({
   }, [dirty, onClose, saving]);
 
   const showPicker = tab === "lyrics" && pickerOpen && candidates !== null;
+  const showHistory = tab === "lyrics" && historyOpen && versions !== null;
   // Whether the tab shown works on the editor's lines
-  const editing = tab !== "ids" && !showPicker;
+  const editing = tab !== "ids" && !showPicker && !showHistory;
 
   // Undo can change the offset, so the box follows it
   useEffect(() => setOffsetDraft(String(offset)), [offset]);
@@ -301,6 +366,7 @@ export function LyricsEditor({
         // An open results panel closes first
         if (tab === "ids" && openSearch) setOpenSearch(null);
         else if (tab === "lyrics" && pickerOpen) setPickerOpen(false);
+        else if (tab === "lyrics" && historyOpen) setHistoryOpen(false);
         else requestClose();
         return;
       }
@@ -318,7 +384,19 @@ export function LyricsEditor({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, requestClose, dragging, saving, tab, editing, undo, redo, openSearch, pickerOpen]);
+  }, [
+    open,
+    requestClose,
+    dragging,
+    saving,
+    tab,
+    editing,
+    undo,
+    redo,
+    openSearch,
+    pickerOpen,
+    historyOpen,
+  ]);
 
   // ----- Row edits (stable callbacks so unchanged rows don't re-render) -----
 
@@ -564,18 +642,32 @@ export function LyricsEditor({
             <div className="flex shrink-0 gap-1.5">{undoRedo}</div>
             {offsetField}
             {tab === "lyrics" ? (
-              <motion.button
-                type="button"
-                whileTap={press}
-                transition={spring.snappy}
-                onClick={openPicker}
-                aria-label="Refetch"
-                title="Fetch this song's lyrics from every source and choose between them"
-                className="ml-auto inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-full bg-white/10 px-4 text-sm font-medium text-white/80 transition-colors hover:bg-white/20 hover:text-white max-sm:w-9 max-sm:px-0"
-              >
-                <RefreshCw className="size-4" />
-                <span className="max-sm:hidden">Refetch</span>
-              </motion.button>
+              <>
+                <motion.button
+                  type="button"
+                  whileTap={press}
+                  transition={spring.snappy}
+                  onClick={openHistory}
+                  aria-label="History"
+                  title="See this track's earlier lyrics and restore one"
+                  className="ml-auto inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-full bg-white/10 px-4 text-sm font-medium text-white/80 transition-colors hover:bg-white/20 hover:text-white max-sm:w-9 max-sm:px-0"
+                >
+                  <History className="size-4" />
+                  <span className="max-sm:hidden">History</span>
+                </motion.button>
+                <motion.button
+                  type="button"
+                  whileTap={press}
+                  transition={spring.snappy}
+                  onClick={openPicker}
+                  aria-label="Refetch"
+                  title="Fetch this song's lyrics from every source and choose between them"
+                  className="inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-full bg-white/10 px-4 text-sm font-medium text-white/80 transition-colors hover:bg-white/20 hover:text-white max-sm:w-9 max-sm:px-0"
+                >
+                  <RefreshCw className="size-4" />
+                  <span className="max-sm:hidden">Refetch</span>
+                </motion.button>
+              </>
             ) : (
               <p className="ml-auto shrink-0 text-xs text-white/45 max-md:hidden">
                 Click a line to jump there
@@ -892,6 +984,23 @@ export function LyricsEditor({
                   onUse={pickCandidate}
                   onRefetch={fetchCandidates}
                   onClose={() => setPickerOpen(false)}
+                />
+              </motion.div>
+            ) : showHistory ? (
+              <motion.div
+                key="history"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={crossfade}
+                className="flex min-h-0 flex-1 flex-col"
+              >
+                <VersionHistory
+                  track={track}
+                  state={versions}
+                  current={editedPayload}
+                  onUse={pickVersion}
+                  onReload={fetchVersions}
+                  onClose={() => setHistoryOpen(false)}
                 />
               </motion.div>
             ) : (

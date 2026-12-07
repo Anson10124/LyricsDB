@@ -9,6 +9,7 @@ import type {
   SupportedLyricFormat,
   SyncedLyricsPayload,
   TrackRecord,
+  TrackVersionsResponse,
 } from "@repo/types";
 
 /**
@@ -332,6 +333,42 @@ export async function fetchLyricsCandidates(
     );
   }
   return (await res.json()) as LyricsCandidatesResponse;
+}
+
+export class TrackVersionsError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+    this.name = "TrackVersionsError";
+  }
+}
+
+async function versionsRequest<T>(path: string, signal?: AbortSignal): Promise<T> {
+  const res = await apiFetch(`${getApiBaseUrl()}${path}`, { signal });
+  if (!res.ok) {
+    if (res.status === 429) {
+      throw new TrackVersionsError(
+        "Too many requests for the version history. Please wait a moment.",
+        429,
+      );
+    }
+    const body = (await res.json().catch(() => null)) as { message?: string } | null;
+    throw new TrackVersionsError(
+      body?.message || "Couldn't load the version history. Please try again.",
+      res.status,
+    );
+  }
+  return (await res.json()) as T;
+}
+
+// The versions of a track's lyrics that edits replaced, newest first
+export function fetchTrackVersions(
+  trackId: string,
+  signal?: AbortSignal,
+): Promise<TrackVersionsResponse> {
+  return versionsRequest(`/api/tracks/${encodeURIComponent(trackId)}/versions`, signal);
 }
 
 export type MatchErrorKind = "no-match" | "rate-limited" | "busy" | "failed";
