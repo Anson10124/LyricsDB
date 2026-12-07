@@ -145,6 +145,43 @@ export interface LyricsCandidatesResponse {
   candidates: LyricsCandidate[];
 }
 
+// An earlier version of a track's lyrics, as it was before an edit replaced it
+export interface TrackVersionSummary {
+  // The revision that holds it
+  id: string;
+  // When the edit that replaced it was saved
+  replacedAt: string;
+  // What that edit changed: lyrics, ids, and revert for an admin revert
+  changed: string[];
+  lyricsProvider: string | null;
+  lyricsType: LyricsType | null;
+  // 0 when the version had no synced lyrics
+  lineCount: number;
+  hasTranslation: boolean;
+  hasRomaji: boolean;
+  // Its lyrics match the version that replaced it (the edit changed only platform IDs)
+  sameLyricsAsNewer: boolean;
+  // Included for the 20 newest versions whose lyrics differ from the next one;
+  // null for the others, and when it had none
+  lyrics: SyncedLyricsPayload | null;
+}
+
+export interface TrackVersionsResponse {
+  // Newest first
+  versions: TrackVersionSummary[];
+}
+
+export interface TrackVersion {
+  id: string;
+  replacedAt: string;
+  lyricsProvider: string | null;
+  lyricsType: LyricsType | null;
+  hasTranslation: boolean;
+  hasRomaji: boolean;
+  // Null when the version had no synced lyrics
+  lyrics: SyncedLyricsPayload | null;
+}
+
 export interface PlatformSearchResponse {
   platform: SearchablePlatform;
   // Best match first

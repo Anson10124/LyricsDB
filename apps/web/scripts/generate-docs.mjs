@@ -21,6 +21,8 @@ const PAGES = {
   'tracks/editTrack': { op: 'TracksController_edit' },
   'tracks/searchPlatform': { op: 'TracksController_searchPlatform' },
   'tracks/listLyricsCandidates': { op: 'TracksController_listLyricsCandidates' },
+  'tracks/listVersions': { op: 'TracksController_listVersions' },
+  'tracks/getVersion': { op: 'TracksController_getVersion' },
   'lyrics/getLyrics': { op: 'TracksController_getLyrics' },
   'lyrics/getLyricsById': { op: 'TracksController_getLyricsById' },
   'lyrics/getLyricsFuzzy': { op: 'TracksController_getLyricsFuzzy' },

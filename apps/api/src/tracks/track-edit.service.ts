@@ -31,7 +31,11 @@ import {
   validateEditedLyrics,
 } from "@repo/lyrics";
 import { YOUTUBE_ID_REGEX, type YouTubeVideo } from "@repo/music-resolver";
-import type { SyncedLyricsPayload } from "@repo/types";
+import type {
+  SyncedLyricsPayload,
+  TrackVersion,
+  TrackVersionsResponse,
+} from "@repo/types";
 
 import { DATABASE_CONNECTION } from "../database/database.constants";
 import { isUniqueViolation } from "../database/database-errors";
@@ -99,6 +103,21 @@ const ID_TAKEN_MESSAGE =
 // truncated), so the stored value is truncated the same way before comparing.
 function unchangedSince(readAt: Date) {
   return sql`date_trunc('milliseconds', ${tracks.updatedAt}) = ${readAt.toISOString()}::timestamptz`;
+}
+
+// The public version history lists at most this many, newest first
+const MAX_VERSIONS = 100;
+// ...and sends the lyrics of this many, the newest that changed them
+const LYRICS_IN_VERSION_LIST = 20;
+
+// A snapshot's lyrics in the compact JSON format. Plain-text or other stored
+// shapes can't be shown or edited as synced lyrics.
+function syncedLyrics(
+  lyrics: TrackRevisionSnapshot["lyrics"] | undefined,
+): SyncedLyricsPayload | null {
+  return Array.isArray(lyrics) && lyrics.length > 0
+    ? (lyrics as SyncedLyricsPayload)
+    : null;
 }
 
 export interface TrackRevisionSummary {
@@ -228,6 +247,100 @@ export class TrackEditService {
       .where(eq(trackRevisions.trackId, trackId))
       .orderBy(desc(trackRevisions.createdAt))
       .limit(100);
+  }
+
+  /**
+   * The earlier versions of a track's lyrics, newest first, for anyone to look
+   * back through. Each revision holds the state from before its edit, so each
+   * entry is a version that edit replaced. Who made an edit is never included.
+   */
+  async listVersions(trackId: string): Promise<TrackVersionsResponse> {
+    const [track] = await this.db
+      .select()
+      .from(tracks)
+      .where(eq(tracks.id, trackId))
+      .limit(1);
+    if (!track) throw new NotFoundException(`Track with id ${trackId} not found.`);
+
+    const rows = await this.db
+      .select({
+        id: trackRevisions.id,
+        previous: trackRevisions.previous,
+        changed: trackRevisions.changed,
+        createdAt: trackRevisions.createdAt,
+      })
+      .from(trackRevisions)
+      .where(eq(trackRevisions.trackId, trackId))
+      .orderBy(desc(trackRevisions.createdAt), desc(trackRevisions.id))
+      .limit(MAX_VERSIONS);
+    if (rows.length === 0) return { versions: [] };
+
+    // Each version is compared with the one that replaced it: the next newer
+    // snapshot, or the live lyrics for the newest. Unknown when the live
+    // lyrics can't be loaded.
+    let newer: string | null = null;
+    try {
+      const current = await this.currentLyrics(track);
+      if (current || !track.lyricsStoragePath) newer = JSON.stringify(current ?? null);
+    } catch {
+      newer = null;
+    }
+    // The lyrics come along for the newest versions that changed them, so the
+    // editor can show them in one request
+    let withLyrics = 0;
+    const versions = rows.map((row) => {
+      const { lyrics } = row.previous;
+      const key = JSON.stringify(lyrics ?? null);
+      const sameLyricsAsNewer = newer !== null && key === newer;
+      newer = key;
+      const synced = syncedLyrics(lyrics);
+      const sendLyrics =
+        synced !== null && !sameLyricsAsNewer && withLyrics < LYRICS_IN_VERSION_LIST;
+      if (sendLyrics) withLyrics++;
+      return {
+        id: row.id,
+        replacedAt: new Date(row.createdAt).toISOString(),
+        changed: row.changed,
+        lyricsProvider: row.previous.lyricsProvider ?? null,
+        lyricsType: row.previous.lyricsType ?? null,
+        lineCount: Array.isArray(lyrics) ? lyrics.length : 0,
+        hasTranslation: Boolean(row.previous.hasTranslation),
+        hasRomaji: Boolean(row.previous.hasRomaji),
+        sameLyricsAsNewer,
+        lyrics: sendLyrics ? synced : null,
+      };
+    });
+    return { versions };
+  }
+
+  // One earlier version of a track's lyrics, in the compact JSON format
+  async getVersion(trackId: string, revisionId: string): Promise<TrackVersion> {
+    const [row] = await this.db
+      .select({
+        id: trackRevisions.id,
+        previous: trackRevisions.previous,
+        createdAt: trackRevisions.createdAt,
+      })
+      .from(trackRevisions)
+      .where(
+        and(eq(trackRevisions.id, revisionId), eq(trackRevisions.trackId, trackId)),
+      )
+      .limit(1);
+    if (!row) {
+      throw new NotFoundException(
+        `Version ${revisionId} not found for track ${trackId}.`,
+      );
+    }
+    const { lyrics } = row.previous;
+    return {
+      id: row.id,
+      replacedAt: new Date(row.createdAt).toISOString(),
+      lyricsProvider: row.previous.lyricsProvider ?? null,
+      lyricsType: row.previous.lyricsType ?? null,
+      hasTranslation: Boolean(row.previous.hasTranslation),
+      hasRomaji: Boolean(row.previous.hasRomaji),
+      lyrics: syncedLyrics(lyrics),
+    };
   }
 
   /**

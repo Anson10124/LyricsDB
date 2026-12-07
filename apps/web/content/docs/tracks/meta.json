@@ -9,6 +9,8 @@
     "getPreview",
     "editTrack",
     "searchPlatform",
-    "listLyricsCandidates"
+    "listLyricsCandidates",
+    "listVersions",
+    "getVersion"
   ]
 }

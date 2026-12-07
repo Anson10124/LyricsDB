@@ -3197,6 +3197,198 @@
         ]
       }
     },
+    "/api/tracks/{id}/versions": {
+      "get": {
+        "description": "The versions of a track's lyrics that edits have replaced, newest first (at most 100), with what each edit changed. The lyrics are included for the 20 newest versions that differ from the next one; load the others by ID. Who made an edit is not included.",
+        "operationId": "TracksController_listVersions[0]",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Track internal database UUID v4",
+            "schema": {
+              "example": "791f8b9b-9593-46ce-9852-b1801d88a5d1",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackVersionsResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Track ID not found in database",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "List earlier versions of a track's lyrics",
+        "tags": [
+          "Tracks"
+        ]
+      }
+    },
+    "/tracks/{id}/versions": {
+      "get": {
+        "description": "The versions of a track's lyrics that edits have replaced, newest first (at most 100), with what each edit changed. The lyrics are included for the 20 newest versions that differ from the next one; load the others by ID. Who made an edit is not included.",
+        "operationId": "TracksController_listVersions[1]",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Track internal database UUID v4",
+            "schema": {
+              "example": "791f8b9b-9593-46ce-9852-b1801d88a5d1",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackVersionsResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Track ID not found in database",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "List earlier versions of a track's lyrics",
+        "tags": [
+          "Tracks"
+        ]
+      }
+    },
+    "/api/tracks/{id}/versions/{versionId}": {
+      "get": {
+        "description": "One version from the track's version history, with its lyrics in the compact JSON format.",
+        "operationId": "TracksController_getVersion[0]",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Track internal database UUID v4",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "versionId",
+            "required": true,
+            "in": "path",
+            "description": "Version ID from the version history",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackVersionDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such version for this track",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get an earlier version of a track's lyrics",
+        "tags": [
+          "Tracks"
+        ]
+      }
+    },
+    "/tracks/{id}/versions/{versionId}": {
+      "get": {
+        "description": "One version from the track's version history, with its lyrics in the compact JSON format.",
+        "operationId": "TracksController_getVersion[1]",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Track internal database UUID v4",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "versionId",
+            "required": true,
+            "in": "path",
+            "description": "Version ID from the version history",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackVersionDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such version for this track",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get an earlier version of a track's lyrics",
+        "tags": [
+          "Tracks"
+        ]
+      }
+    },
     "/api/tracks/{id}/edit": {
       "post": {
         "description": "Saves a community edit (10 RPM/IP). Send the full edited lyrics in the compact JSON format and/or the platform IDs to change. Verified tracks can't be edited (409). The edit goes live immediately and the previous version is kept as a revision. Edited lyrics can no longer be replaced by a refresh. When Cloudflare Turnstile is configured, every call must carry a fresh single-use token for the `edit-track` action.",
@@ -5278,6 +5470,152 @@
           "changed",
           "editorHash",
           "createdAt"
+        ]
+      },
+      "TrackVersionSummaryDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "3c2b1a09-8f7e-4d6c-9b5a-4f3e2d1c0b9a",
+            "description": "The revision that holds this version"
+          },
+          "replacedAt": {
+            "type": "string",
+            "example": "2026-12-04T01:00:00.000Z",
+            "description": "When the edit that replaced this version was saved"
+          },
+          "changed": {
+            "example": [
+              "lyrics"
+            ],
+            "description": "What the replacing edit changed: lyrics, ids, and revert for an admin revert",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "lyricsProvider": {
+            "type": "string",
+            "example": "musixmatch",
+            "nullable": true
+          },
+          "lyricsType": {
+            "type": "string",
+            "example": "word",
+            "enum": [
+              "word",
+              "line"
+            ],
+            "nullable": true
+          },
+          "lineCount": {
+            "type": "number",
+            "example": 42,
+            "description": "0 when the version had no synced lyrics"
+          },
+          "hasTranslation": {
+            "type": "boolean",
+            "example": false
+          },
+          "hasRomaji": {
+            "type": "boolean",
+            "example": false
+          },
+          "sameLyricsAsNewer": {
+            "type": "boolean",
+            "example": false,
+            "description": "True when its lyrics match the version that replaced it, as when the edit changed only platform IDs"
+          },
+          "lyrics": {
+            "type": "array",
+            "description": "The lyrics in the compact JSON format, for the 20 newest versions whose lyrics differ from the next one. Null for the others (load them by ID) and when the version had no synced lyrics.",
+            "items": {
+              "type": "array",
+              "items": {}
+            },
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "replacedAt",
+          "changed",
+          "lyricsProvider",
+          "lyricsType",
+          "lineCount",
+          "hasTranslation",
+          "hasRomaji",
+          "sameLyricsAsNewer",
+          "lyrics"
+        ]
+      },
+      "TrackVersionsResponseDto": {
+        "type": "object",
+        "properties": {
+          "versions": {
+            "description": "Newest first",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrackVersionSummaryDto"
+            }
+          }
+        },
+        "required": [
+          "versions"
+        ]
+      },
+      "TrackVersionDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "3c2b1a09-8f7e-4d6c-9b5a-4f3e2d1c0b9a"
+          },
+          "replacedAt": {
+            "type": "string",
+            "example": "2026-12-04T01:00:00.000Z"
+          },
+          "lyricsProvider": {
+            "type": "string",
+            "example": "musixmatch",
+            "nullable": true
+          },
+          "lyricsType": {
+            "type": "string",
+            "example": "word",
+            "enum": [
+              "word",
+              "line"
+            ],
+            "nullable": true
+          },
+          "hasTranslation": {
+            "type": "boolean",
+            "example": false
+          },
+          "hasRomaji": {
+            "type": "boolean",
+            "example": false
+          },
+          "lyrics": {
+            "type": "array",
+            "description": "The lyrics in the compact JSON format; null when the version had no synced lyrics",
+            "items": {
+              "type": "array",
+              "items": {}
+            },
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "replacedAt",
+          "lyricsProvider",
+          "lyricsType",
+          "hasTranslation",
+          "hasRomaji",
+          "lyrics"
         ]
       },
       "EditTrackIdsDto": {

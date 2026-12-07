@@ -367,3 +367,88 @@ export class TrackRevisionDto {
   @ApiProperty({ example: "2026-12-04T01:00:00.000Z" })
   createdAt!: string;
 }
+
+export class TrackVersionSummaryDto {
+  @ApiProperty({
+    example: "3c2b1a09-8f7e-4d6c-9b5a-4f3e2d1c0b9a",
+    description: "The revision that holds this version",
+  })
+  id!: string;
+
+  @ApiProperty({
+    example: "2026-12-04T01:00:00.000Z",
+    description: "When the edit that replaced this version was saved",
+  })
+  replacedAt!: string;
+
+  @ApiProperty({
+    example: ["lyrics"],
+    description: "What the replacing edit changed: lyrics, ids, and revert for an admin revert",
+    type: [String],
+  })
+  changed!: string[];
+
+  @ApiProperty({ example: "musixmatch", nullable: true, type: String })
+  lyricsProvider!: string | null;
+
+  @ApiProperty({ example: "word", enum: ["word", "line"], nullable: true })
+  lyricsType!: string | null;
+
+  @ApiProperty({ example: 42, description: "0 when the version had no synced lyrics" })
+  lineCount!: number;
+
+  @ApiProperty({ example: false })
+  hasTranslation!: boolean;
+
+  @ApiProperty({ example: false })
+  hasRomaji!: boolean;
+
+  @ApiProperty({
+    example: false,
+    description:
+      "True when its lyrics match the version that replaced it, as when the edit changed only platform IDs",
+  })
+  sameLyricsAsNewer!: boolean;
+
+  @ApiProperty({
+    description:
+      "The lyrics in the compact JSON format, for the 20 newest versions whose lyrics differ from the next one. Null for the others (load them by ID) and when the version had no synced lyrics.",
+    type: "array",
+    items: { type: "array", items: {} },
+    nullable: true,
+  })
+  lyrics!: unknown[] | null;
+}
+
+export class TrackVersionsResponseDto {
+  @ApiProperty({ type: [TrackVersionSummaryDto], description: "Newest first" })
+  versions!: TrackVersionSummaryDto[];
+}
+
+export class TrackVersionDto {
+  @ApiProperty({ example: "3c2b1a09-8f7e-4d6c-9b5a-4f3e2d1c0b9a" })
+  id!: string;
+
+  @ApiProperty({ example: "2026-12-04T01:00:00.000Z" })
+  replacedAt!: string;
+
+  @ApiProperty({ example: "musixmatch", nullable: true, type: String })
+  lyricsProvider!: string | null;
+
+  @ApiProperty({ example: "word", enum: ["word", "line"], nullable: true })
+  lyricsType!: string | null;
+
+  @ApiProperty({ example: false })
+  hasTranslation!: boolean;
+
+  @ApiProperty({ example: false })
+  hasRomaji!: boolean;
+
+  @ApiProperty({
+    description: "The lyrics in the compact JSON format; null when the version had no synced lyrics",
+    type: "array",
+    items: { type: "array", items: {} },
+    nullable: true,
+  })
+  lyrics!: unknown[] | null;
+}

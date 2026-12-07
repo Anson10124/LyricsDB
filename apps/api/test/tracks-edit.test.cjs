@@ -49,6 +49,7 @@ function fakeDb({ track, selects = [] }) {
   const query = (result) => {
     const q = {
       from: () => q,
+      orderBy: () => q,
       where: () => q,
       limit: async () => result,
       then: (resolve, reject) => Promise.resolve(result).then(resolve, reject),
@@ -533,4 +534,87 @@ test("a refresh after an ID fix doesn't bring the wrong ID back", async () => {
   assert.equal(savedWith.isrc, undefined);
   assert.equal(savedWith.data.spotifyId, "7GhIk7Il098yCjg4BQjzvb");
   assert.ok(!savedWith.data.isrc);
+});
+
+test("the version history lists replaced versions newest first, without who edited", async () => {
+  const older = [[[1, 900, 500, "Hello "], [1, 1400, 500, "word "]]];
+  const db = fakeDb({
+    track: baseTrack({ lyricsProvider: "community" }),
+    selects: [
+      [
+        // An IDs-only edit: its snapshot holds the same lyrics as the live ones
+        {
+          id: "rev-new",
+          previous: { lyrics, lyricsType: "word", lyricsProvider: "community", hasTranslation: true, hasRomaji: false, isVerified: false, ids: {} },
+          changed: ["ids"],
+          editorHash: "a".repeat(64),
+          createdAt: new Date("2026-12-02T00:00:00.000Z"),
+        },
+        {
+          id: "rev-old",
+          previous: { lyrics: older, lyricsType: "word", lyricsProvider: "musixmatch", hasTranslation: false, hasRomaji: false, isVerified: false, ids: {} },
+          changed: ["lyrics"],
+          editorHash: "b".repeat(64),
+          createdAt: new Date("2026-12-01T00:00:00.000Z"),
+        },
+      ],
+    ],
+  });
+
+  const { versions } = await editService(db).listVersions(TRACK_ID);
+  assert.deepEqual(versions, [
+    {
+      id: "rev-new",
+      replacedAt: "2026-12-02T00:00:00.000Z",
+      changed: ["ids"],
+      lyricsProvider: "community",
+      lyricsType: "word",
+      lineCount: 2,
+      hasTranslation: true,
+      hasRomaji: false,
+      sameLyricsAsNewer: true,
+      // Same as the live lyrics, so not sent again
+      lyrics: null,
+    },
+    {
+      id: "rev-old",
+      replacedAt: "2026-12-01T00:00:00.000Z",
+      changed: ["lyrics"],
+      lyricsProvider: "musixmatch",
+      lyricsType: "word",
+      lineCount: 1,
+      hasTranslation: false,
+      hasRomaji: false,
+      sameLyricsAsNewer: false,
+      lyrics: older,
+    },
+  ]);
+  for (const version of versions) assert.ok(!("editorHash" in version));
+});
+
+test("the version history of an unknown track is a 404", async () => {
+  const db = fakeDb({ track: null });
+  await assert.rejects(editService(db).listVersions(TRACK_ID), { status: 404 });
+});
+
+test("a version gives its lyrics, and none when they weren't synced", async () => {
+  const row = (lyricsValue) => ({
+    id: "rev-1",
+    previous: { lyrics: lyricsValue, lyricsType: "line", lyricsProvider: "lrclib", hasTranslation: false, hasRomaji: false, isVerified: false, ids: {} },
+    editorHash: "c".repeat(64),
+    createdAt: new Date("2026-12-01T00:00:00.000Z"),
+  });
+
+  const synced = await editService(fakeDb({ track: row(lyrics) })).getVersion(TRACK_ID, "rev-1");
+  assert.deepEqual(synced.lyrics, lyrics);
+  assert.equal(synced.lyricsProvider, "lrclib");
+  assert.ok(!("editorHash" in synced));
+
+  const plain = await editService(fakeDb({ track: row("Just some text") })).getVersion(TRACK_ID, "rev-1");
+  assert.equal(plain.lyrics, null);
+
+  await assert.rejects(
+    editService(fakeDb({ track: null })).getVersion(TRACK_ID, "rev-2"),
+    { status: 404 },
+  );
 });

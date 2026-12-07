@@ -46,6 +46,8 @@ import {
   TrackWithSourceDto,
   TrackNeighborsDto,
   TrackRevisionDto,
+  TrackVersionDto,
+  TrackVersionsResponseDto,
 } from "./dto/track-response.dto";
 import { lyricsEventStream, sendLyricsResponse } from "./lyrics-response";
 import { ErrorResponseDto } from "../common/dto/error-response.dto";
@@ -605,6 +607,50 @@ export class TracksController {
     const track = await this.trackEditService.revertToRevision(id, revisionId);
     this.cdnCache?.purgeTracks(track.id);
     return this.tracksService.presentTrack(track);
+  }
+
+  @ApiOperation({
+    summary: "List earlier versions of a track's lyrics",
+    description:
+      "The versions of a track's lyrics that edits have replaced, newest first (at most 100), with what each edit changed. The lyrics are included for the 20 newest versions that differ from the next one; load the others by ID. Who made an edit is not included.",
+  })
+  @ApiParam({
+    name: "id",
+    description: "Track internal database UUID v4",
+    example: "791f8b9b-9593-46ce-9852-b1801d88a5d1",
+  })
+  @ApiOkResponse({ type: TrackVersionsResponseDto })
+  @ApiNotFoundResponse({
+    type: ErrorResponseDto,
+    description: "Track ID not found in database",
+  })
+  @Throttle({ medium: { limit: 30, ttl: 60_000 } })
+  @Get("tracks/:id/versions")
+  async listVersions(
+    @Param("id", new ParseUUIDPipe({ version: "4" })) id: string,
+  ) {
+    return this.trackEditService.listVersions(id);
+  }
+
+  @ApiOperation({
+    summary: "Get an earlier version of a track's lyrics",
+    description:
+      "One version from the track's version history, with its lyrics in the compact JSON format.",
+  })
+  @ApiParam({ name: "id", description: "Track internal database UUID v4" })
+  @ApiParam({ name: "versionId", description: "Version ID from the version history" })
+  @ApiOkResponse({ type: TrackVersionDto })
+  @ApiNotFoundResponse({
+    type: ErrorResponseDto,
+    description: "No such version for this track",
+  })
+  @Throttle({ medium: { limit: 60, ttl: 60_000 } })
+  @Get("tracks/:id/versions/:versionId")
+  async getVersion(
+    @Param("id", new ParseUUIDPipe({ version: "4" })) id: string,
+    @Param("versionId", new ParseUUIDPipe()) versionId: string,
+  ) {
+    return this.trackEditService.getVersion(id, versionId);
   }
 
   @ApiOperation({
