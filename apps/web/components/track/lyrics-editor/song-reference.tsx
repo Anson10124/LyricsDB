@@ -38,7 +38,7 @@ export function SongReference({ track }: { track: SanitizedTrack<TrackRecord> })
         </p>
         <p className="truncate text-sm text-white/60">{artists || "Unknown artist"}</p>
         {details.length > 0 && (
-          <p className="mt-0.5 truncate text-xs text-white/40">{details.join(" · ")}</p>
+          <p className="mt-0.5 truncate text-xs text-white/40">{details.join(" - ")}</p>
         )}
       </div>
     </aside>

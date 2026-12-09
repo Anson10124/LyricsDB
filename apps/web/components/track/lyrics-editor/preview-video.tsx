@@ -97,7 +97,7 @@ export function ListenPanel({
             </p>
             {details.length > 0 && (
               <p className="mt-1 truncate text-xs text-white/40">
-                {details.join(" · ")}
+                {details.join(" - ")}
               </p>
             )}
           </div>

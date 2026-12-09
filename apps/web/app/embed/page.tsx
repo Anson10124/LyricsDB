@@ -9,7 +9,7 @@ import { EmbedView } from "@/components/embed/embed-view";
 import type { SongRequest } from "@/lib/embed/resolve-song";
 
 export const metadata: Metadata = {
-  title: "Lyrics · LyricsDB",
+  title: "Lyrics - LyricsDB",
   robots: { index: false, follow: false },
 };
 

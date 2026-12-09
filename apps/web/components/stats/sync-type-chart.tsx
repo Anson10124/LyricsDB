@@ -59,7 +59,7 @@ export function SyncTypeChart({ totals }: { totals: LibraryStatsTotals }) {
                         {chartConfig[name as keyof typeof chartConfig]?.label}
                       </span>
                       <span className="font-mono font-medium text-foreground tabular-nums">
-                        {formatCount(Number(value))} ·{" "}
+                        {formatCount(Number(value))} -{" "}
                         {formatPercent(Number(value), totals.tracks)}
                       </span>
                     </div>

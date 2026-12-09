@@ -19,7 +19,7 @@ const DESCRIPTION =
   "Free browser extension that swaps the built-in lyrics on Apple Music, Spotify and YouTube Music for LyricsDB's word-by-word synced lyrics.";
 
 export const metadata: Metadata = staticPageMetadata({
-  title: "Synced lyrics browser extension · LyricsDB",
+  title: "Synced lyrics browser extension - LyricsDB",
   description: DESCRIPTION,
   path: "/extension",
   image: "/og/extension",
@@ -134,8 +134,8 @@ export default async function ExtensionPage() {
                   Download for Chrome
                 </a>
                 <span className="text-xs text-muted-foreground">
-                  Version {release.version} · released{" "}
-                  {releasedOn.format(release.publishedAt)} · Chrome, Edge,
+                  Version {release.version} - released{" "}
+                  {releasedOn.format(release.publishedAt)} - Chrome, Edge,
                   Brave and other Chromium browsers
                 </span>
               </div>
@@ -144,7 +144,7 @@ export default async function ExtensionPage() {
                 className="inline-flex w-fit items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
               >
                 <ShieldCheck className="size-3.5" />
-                Built on GitHub from the public source · view release
+                Built on GitHub from the public source - view release
                 <ExternalLink className="size-3" />
               </a>
             </div>

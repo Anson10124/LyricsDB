@@ -16,11 +16,11 @@ const PAGE_CARDS: Record<string, OgCard> = {
   },
   extension: {
     title: "Synced lyrics on Spotify, Apple Music & YouTube Music",
-    subtitle: "Browser extension · Free",
+    subtitle: "Browser extension - Free",
   },
   listen: {
     title: "Identify a song and follow its lyrics",
-    subtitle: "Listen · LyricsDB",
+    subtitle: "Listen - LyricsDB",
   },
   stats: {
     title: "Library stats",

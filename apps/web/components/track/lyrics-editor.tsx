@@ -611,7 +611,7 @@ export function LyricsEditor({
         className="h-9 w-20 rounded-(--ed-control-r) bg-white/5 px-3 font-mono text-sm tabular-nums ring-1 ring-white/10 transition-[background-color,box-shadow] focus:bg-white/[0.07] focus:ring-white/30 focus:outline-none"
       />
       <span id="offset-hint" className="text-xs whitespace-nowrap text-white/45">
-        ms<span className="max-sm:sr-only"> · positive = later</span>
+        ms<span className="max-sm:sr-only"> - positive = later</span>
       </span>
     </label>
   );
@@ -705,7 +705,7 @@ export function LyricsEditor({
         <div className="flex shrink-0 gap-2 border-b border-white/10 px-3 py-2 text-xs font-semibold text-white/50 sm:px-5">
           <div className="flex min-w-0 flex-[3] items-center gap-1 sm:gap-2">
             <span className={cn("shrink-0 px-2 max-sm:flex-1", columns.time)}>
-              <span className="sm:hidden">Time · Lyrics</span>
+              <span className="sm:hidden">Time - Lyrics</span>
               <span className="max-sm:hidden">Time</span>
             </span>
             <span className="flex-1 px-2 max-sm:hidden">Lyrics</span>
@@ -915,7 +915,7 @@ export function LyricsEditor({
               <div className="min-w-0">
                 <h2 className="text-lg leading-6 font-bold tracking-tight">Edit lyrics</h2>
                 <p className="truncate text-xs text-white/55">
-                  {track.title} · {track.artists?.join(", ")}
+                  {track.title} - {track.artists?.join(", ")}
                 </p>
               </div>
               {/* Phones on their side are short, so the tabs stay in the header there too */}

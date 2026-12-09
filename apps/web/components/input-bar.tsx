@@ -377,7 +377,7 @@ export function InputBar({
                           <span className="truncate">{track.artist?.name}</span>
                           {track.album?.title && (
                             <>
-                              <span className="text-muted-foreground/50">•</span>
+                              <span className="text-muted-foreground/50">-</span>
                               <span className="truncate text-muted-foreground/80">
                                 {track.album.title}
                               </span>

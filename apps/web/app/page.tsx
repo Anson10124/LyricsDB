@@ -12,7 +12,7 @@ const DESCRIPTION =
   "Search for a song or paste a Spotify, Apple Music or YouTube Music link to get word-by-word synced lyrics. Free, open database with a public API.";
 
 export const metadata: Metadata = staticPageMetadata({
-  title: "LyricsDB · Word-synced lyrics for any song",
+  title: "LyricsDB - Word-synced lyrics for any song",
   description: DESCRIPTION,
   path: "/",
   image: "/og/home",

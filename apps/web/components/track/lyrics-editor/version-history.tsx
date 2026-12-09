@@ -178,7 +178,7 @@ function VersionRow({
         </div>
         <p className="truncate text-xs text-white/55">
           {sourceLabel(entry.lyricsProvider)}
-          {detail && <> · {detail}</>}
+          {detail && <> - {detail}</>}
         </p>
         <div className="flex flex-wrap gap-1.5">
           {entry.lyrics ? (

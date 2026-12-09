@@ -99,7 +99,7 @@ function upstreamDetail(u: Upstream): string {
   if (u.step === "lyrics") {
     return u.segments
       .map((s) => `${s.label ?? ""} ${OUTCOME_TEXT[s.outcome]}`.trim())
-      .join(" · ");
+      .join(" - ");
   }
   const parts: string[] = [];
   if (u.role) parts.push(u.role);
@@ -108,7 +108,7 @@ function upstreamDetail(u: Upstream): string {
   } else if (last && last.outcome !== "hit") {
     parts.push(last.outcome === "running" ? "searching…" : OUTCOME_TEXT[last.outcome]);
   }
-  return parts.join(" · ");
+  return parts.join(" - ");
 }
 
 function stepSummary(key: StepKey, progress: TaskProgressState): string {
@@ -119,7 +119,7 @@ function stepSummary(key: StepKey, progress: TaskProgressState): string {
       if (title) {
         return [title, artist, durationMs ? formatDuration(durationMs) : null]
           .filter(Boolean)
-          .join(" · ");
+          .join(" - ");
       }
       return platform ? `from ${formatPlatformName(platform)}` : "";
     }

@@ -18,9 +18,9 @@ import { docsOgPath, isApiReference } from "@/lib/og-pages";
 type DocsPageData = NonNullable<ReturnType<typeof source.getPage>>;
 
 function docsTitle(page: DocsPageData) {
-  if (!page.slugs.length) return "Documentation · LyricsDB";
+  if (!page.slugs.length) return "Documentation - LyricsDB";
   const suffix = isApiReference(page.slugs) ? "LyricsDB API Docs" : "LyricsDB Docs";
-  return `${page.data.title} · ${suffix}`;
+  return `${page.data.title} - ${suffix}`;
 }
 
 function docsDescription(page: DocsPageData) {
@@ -122,7 +122,7 @@ export async function generateMetadata(props: {
     description: docsDescription(page),
     path: page.url,
     image: docsOgPath(page.slugs),
-    imageAlt: `${page.data.title} · LyricsDB Docs`,
+    imageAlt: `${page.data.title} - LyricsDB Docs`,
     type: "article",
   });
 }

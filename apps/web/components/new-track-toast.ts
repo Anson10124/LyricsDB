@@ -30,7 +30,7 @@ export function showNewTrackToast(
       : undefined;
 
   toast.success("New Track Available", {
-    description: `${title} • ${artist}`,
+    description: `${title} - ${artist}`,
     action,
   });
 }

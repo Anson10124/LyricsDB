@@ -68,7 +68,7 @@ export function TracksOverTimeChart({
       <CardHeader>
         <CardTitle>Tracks over time</CardTitle>
         <CardDescription>
-          Last 30 days · {formatCount(total)} cached (+{formatCount(added)})
+          Last 30 days - {formatCount(total)} cached (+{formatCount(added)})
         </CardDescription>
       </CardHeader>
       <CardContent className="flex-1">

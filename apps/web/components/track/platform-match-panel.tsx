@@ -180,7 +180,7 @@ function CompareStep({
             <p className="truncate text-xs text-white/45">
               {[track.album, formatDuration(track.durationMs)]
                 .filter(Boolean)
-                .join(" · ")}
+                .join(" - ")}
             </p>
           </div>
         </div>
@@ -221,7 +221,7 @@ function CompareStep({
                   {best.album}
                 </span>
               )}
-              {best.album && best.durationMs ? " · " : null}
+              {best.album && best.durationMs ? " - " : null}
               {best.durationMs ? (
                 <span className={cn(off !== null && differs)}>
                   {formatDuration(best.durationMs)}
@@ -302,7 +302,7 @@ function ResultRow({
   const off = durationOff(track.durationMs, result.durationMs);
   const details = [result.artists.join(", "), result.album]
     .filter(Boolean)
-    .join(" · ");
+    .join(" - ");
 
   return (
     <li className="flex items-center gap-3 py-2.5">

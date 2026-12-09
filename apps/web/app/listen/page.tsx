@@ -12,7 +12,7 @@ const DESCRIPTION =
   "Let LyricsDB listen through your microphone or a shared tab, recognise the song that's playing, and follow its word-synced lyrics as it plays.";
 
 export const metadata: Metadata = staticPageMetadata({
-  title: "Identify a song and follow its lyrics · LyricsDB",
+  title: "Identify a song and follow its lyrics - LyricsDB",
   description: DESCRIPTION,
   path: "/listen",
   image: "/og/listen",

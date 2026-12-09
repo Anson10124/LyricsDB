@@ -284,7 +284,7 @@ export function LyricsCodeViewer({
           <span className="hidden sm:inline-block text-[11px] text-zinc-400 font-medium tabular-nums">
             {lines.length} {lines.length === 1 ? "line " : "lines "}
             <span className="hidden md:inline-block text-[11px] text-zinc-500 tabular-nums">
-              • {code.length.toLocaleString()} chars
+              - {code.length.toLocaleString()} chars
             </span>
           </span>
         </div>

@@ -63,15 +63,15 @@ graph TD
   REQ["Request (link or platform ID)"] --> CACHE{"Already in the database?"}
 
   CACHE -- "Yes" --> HIT["Return the stored track and lyrics"]
-  CACHE -- "No" --> TIER1["Tier 1: word timing, all at once<br/>AMLL TTML DB · Apple Music · Lyricify<br/>QQ Music · Deezer · NetEase · Musixmatch"]
+  CACHE -- "No" --> TIER1["Tier 1: word timing, all at once<br/>AMLL TTML DB - Apple Music - Lyricify<br/>QQ Music - Deezer - NetEase - Musixmatch"]
 
   TIER1 --> EVAL1{"A complete result?"}
   EVAL1 -- "Yes" --> SAVE["Save and return the best one"]
-  EVAL1 -- "No" --> TIER2["Tier 2: line timing, all at once<br/>Lyricify · QQ Music · Deezer · NetEase<br/>Musixmatch · LRCLIB"]
+  EVAL1 -- "No" --> TIER2["Tier 2: line timing, all at once<br/>Lyricify - QQ Music - Deezer - NetEase<br/>Musixmatch - LRCLIB"]
 
   TIER2 --> EVAL2{"A complete result?"}
   EVAL2 -- "Yes" --> SAVE
-  EVAL2 -- "No" --> TIER3["Tier 3: plain text<br/>Deezer · Musixmatch · LRCLIB"]
+  EVAL2 -- "No" --> TIER3["Tier 3: plain text<br/>Deezer - Musixmatch - LRCLIB"]
 
   TIER3 --> SAVE
 ```

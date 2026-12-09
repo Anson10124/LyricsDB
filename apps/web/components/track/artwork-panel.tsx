@@ -62,7 +62,7 @@ function contrast(a: string, b: string) {
 
 /** What each colour is for, as Apple describes them */
 const ROLES: Record<ColourKey, string> = {
-  bgColor: "Background · the cover's average colour",
+  bgColor: "Background - the cover's average colour",
   textColor1: "Primary text",
   textColor2: "Secondary text",
   textColor3: "Tertiary text",
@@ -311,10 +311,10 @@ function MotionSection({ artwork }: { artwork: ArtworkMetadata }) {
         <div className="-mx-1 flex items-start gap-4 overflow-x-auto px-1 pb-1 [scrollbar-width:thin]">
           {artwork.squareVideoUrl && (
             <MotionFrame
-              title="Square · Album"
+              title="Square - Album"
               size={[videoSize(artwork.squareVideoUrl), "Apple Music"]
                 .filter(Boolean)
-                .join(" · ")}
+                .join(" - ")}
               aspect={1}
               href={artwork.squareVideoUrl}
             >
@@ -328,10 +328,10 @@ function MotionSection({ artwork }: { artwork: ArtworkMetadata }) {
           )}
           {artwork.tallVideoUrl && (
             <MotionFrame
-              title="Tall · Now Playing"
+              title="Tall - Now Playing"
               size={[videoSize(artwork.tallVideoUrl), "Apple Music"]
                 .filter(Boolean)
-                .join(" · ")}
+                .join(" - ")}
               aspect={3 / 4}
               href={artwork.tallVideoUrl}
             >
@@ -348,8 +348,8 @@ function MotionSection({ artwork }: { artwork: ArtworkMetadata }) {
               title="Spotify Canvas"
               size={
                 canvas.type === "video"
-                  ? "9:16 loop · Spotify"
-                  : "9:16 image · Spotify"
+                  ? "9:16 loop - Spotify"
+                  : "9:16 image - Spotify"
               }
               aspect={9 / 16}
               href={canvas.url}
@@ -490,7 +490,7 @@ function StillSection({ artwork }: { artwork: ArtworkMetadata }) {
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3">
           <span className="text-xs text-white/55">
             Original
-            {size ? ` · ${size.width}×${size.height}` : ""}
+            {size ? ` - ${size.width}×${size.height}` : ""}
           </span>
           <OpenLink href={original} label="Open full size" />
         </div>
@@ -643,7 +643,7 @@ function PaletteSection({
               : null;
             const role =
               source && alpha !== null
-                ? `${ROLES[key]} · ${source} at ${Math.round(alpha * 100)}%`
+                ? `${ROLES[key]} - ${source} at ${Math.round(alpha * 100)}%`
                 : ROLES[key];
             return (
               <li key={key}>
