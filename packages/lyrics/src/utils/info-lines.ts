@@ -291,6 +291,19 @@ function isVersionTagLine(text: string): boolean {
   );
 }
 
+// A background line holding a bracketed part of the title or artist, such as
+// "feat. X" or an artist's name in another script: what an older engine made of
+// a header's brackets before the header itself was removed
+function isHeaderBracketLine(line: CompactLyricLine, metadata?: LyricsMetadata): boolean {
+  const role = line.find((w): w is CompactLyricWord => Array.isArray(w))?.[0];
+  if (role !== 2 && role !== 4) return false;
+  const text = normalizeStringForMatch(getLineText(line).replace(/[()（）[\]【】]/g, " "));
+  if (!text) return false;
+  return [metadata?.title, metadata?.fileTitle, metadata?.artist, metadata?.fileArtist]
+    .flatMap((name) => name?.match(BRACKETED_PART) ?? [])
+    .some((part) => normalizeStringForMatch(part.replace(/[()（）[\]【】]/g, " ")) === text);
+}
+
 // The [ti:] and [ar:] tags of an LRC or QRC file
 export function readLyricFileTags(text: string): {
   fileTitle?: string;
@@ -433,21 +446,24 @@ export function stripInfoLines(
   // Trim heading credit lines (up to first 8 lines)
   for (let i = 0; i < Math.min(payload.length, 8); i++) {
     const text = getLineText(payload[i]!);
-    if (isHeadingInfoLine(text, metadata)) {
+    if (isHeadingInfoLine(text, metadata) || isHeaderBracketLine(payload[i]!, metadata)) {
       startIdx = i + 1;
     } else if (text.length > 0) {
       break;
     }
   }
 
-  // Trim ending credit lines (up to last 5 lines)
+  // Trim ending credit lines (up to last 5 lines). A bare title there is far more
+  // often the song ending on its name than a header, so it stays.
+  const normTitle = title ? normalizeStringForMatch(title) : "";
   for (
     let i = payload.length - 1;
     i >= Math.max(startIdx, payload.length - 5);
     i--
   ) {
     const text = getLineText(payload[i]!);
-    if (isHeadingInfoLine(text, metadata)) {
+    const isBareTitle = Boolean(normTitle) && normalizeStringForMatch(text) === normTitle;
+    if (!isBareTitle && isHeadingInfoLine(text, metadata)) {
       endIdx = i;
     } else if (text.length > 0) {
       break;

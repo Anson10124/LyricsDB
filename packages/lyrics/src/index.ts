@@ -27,3 +27,5 @@ export * from "./utils/timing-optimizer.js";
 export * from "./utils/translation-matcher.js";
 export * from "./engine.js";
 export * from "./tokens.js";
+export * from "./engine/realign.js";
+export type { AnnotationSources } from "./engine/enrich.js";

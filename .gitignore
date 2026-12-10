@@ -68,3 +68,6 @@ ehthumbs.db
 # Local database/storage backups
 backups/
 apps/api/scripts/
+
+# Generated reports (contain database contents)
+reports/

@@ -66,6 +66,25 @@ describe("QQ Music header lines", () => {
     }
   });
 
+  it("drops background lines an older engine split off the header's brackets", () => {
+    // What older engines stored for "Paper Chase (feat. Guest Singer) - Lead Rapper (领唱)"
+    const stored = lines(
+      "Paper Chase - Lead Rapper",
+      "feat. Guest Singer",
+      "领唱",
+      "Explicit",
+      "Counting paper every day",
+    );
+    stored[1]![0]![0] = 2;
+    stored[2]![0]![0] = 2;
+    const out = stripInfoLines(stored, {
+      title: "Paper Chase (feat. Guest Singer)",
+      artist: ARTIST,
+      fileArtist: "Lead Rapper (领唱)",
+    });
+    assert.deepEqual(texts(out), ["Counting paper every day"]);
+  });
+
   it("drops credit lines with a space before the colon", () => {
     const out = stripInfoLines(
       lines("Written by ：Some Writer /Other Writer", "Counting paper every day", "Lyrics by : Someone"),
@@ -93,6 +112,23 @@ describe("real lyrics that look like metadata", () => {
       const last = lines("Counting paper every day", text);
       assert.deepEqual(texts(stripInfoLines(last, metadata)), texts(last), text);
     }
+  });
+
+  it("keeps a sung line that repeats a bracketed part of the title", () => {
+    const md = { title: "Paper Chase (Never Looking Back)", artist: ARTIST };
+    // As a lead line, and as a background line that isn't part of the title
+    const lead = lines("Never looking back", "Counting paper every day");
+    assert.deepEqual(texts(stripInfoLines(lead, md)), texts(lead));
+    const background = lines("Yeah", "Counting paper every day");
+    background[0]![0]![0] = 2;
+    assert.deepEqual(texts(stripInfoLines(background, md)), texts(background));
+  });
+
+  it("keeps the title sung as the last line, but drops it as an opening header", () => {
+    const last = lines("Counting paper every day", "Paper Chase");
+    assert.deepEqual(texts(stripInfoLines(last, metadata)), texts(last));
+    const first = lines("Paper Chase", "Counting paper every day");
+    assert.deepEqual(texts(stripInfoLines(first, metadata)), ["Counting paper every day"]);
   });
 
   it("keeps the title sung in the middle of the song", () => {

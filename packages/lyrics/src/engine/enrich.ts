@@ -1,3 +1,4 @@
+import type { LyricLine } from "@applemusic-like-lyrics/lyric";
 import type { SyncedLyricsPayload } from "@repo/types";
 import type { NeteaseLyricsResponse } from "../fetchers/netease.js";
 import type { QQMusicLyricsResponse } from "../fetchers/qq-music.js";
@@ -7,6 +8,10 @@ import {
 } from "../utils/converter.js";
 import { alignTranslationsAndRomaji } from "../utils/translation-matcher.js";
 import type { ResolvedLyricsResult } from "./types.js";
+
+// How many more lines QQ's translation must fill before it replaces NetEase's
+const QQ_SWITCH_MIN_LINES = 2;
+const QQ_SWITCH_MIN_SHARE = 0.1;
 
 function lyricFeatureFlags(lyrics: SyncedLyricsPayload) {
   const annotations = lyrics.map((line) =>
@@ -18,8 +23,106 @@ function lyricFeatureFlags(lyrics: SyncedLyricsPayload) {
   };
 }
 
-// Adds translations and romaji from NetEase, then QQ Music. Apple Music's own
-// translations belong to its lines, so a song that has them keeps exactly those.
+export interface AnnotationSources {
+  translation: string | null;
+  translationProvider: "netease" | "qqmusic" | null;
+  romaji: string | null;
+  romajiProvider: "netease" | "qqmusic" | null;
+  // The original-language lyrics the translation/romaji lines were written for
+  referenceLrc: string | null;
+}
+
+// Picks the translation and romaji files, NetEase's first (its translations are
+// mostly written by people; QQ's are often machine-made), then QQ's. keepsTranslation
+// leaves the translation out, for lyrics that bring their own.
+export function pickAnnotationSources(
+  netease: NeteaseLyricsResponse | null | undefined,
+  qq: QQMusicLyricsResponse | null | undefined,
+  keepsTranslation: boolean,
+  first: "netease" | "qqmusic" = "netease",
+): AnnotationSources {
+  const sources: AnnotationSources = {
+    translation: null,
+    translationProvider: null,
+    romaji: null,
+    romajiProvider: null,
+    referenceLrc: null,
+  };
+
+  const neteaseFiles = netease && {
+    provider: "netease" as const,
+    translation: netease.tlyric?.lyric,
+    romaji: netease.romalrc?.lyric,
+    reference: netease.lrc?.lyric || netease.yrc?.lyric || null,
+  };
+  const qqFiles = qq && {
+    provider: "qqmusic" as const,
+    translation: qq.tlyric,
+    romaji: qq.romaQrc,
+    reference: qq.lrc || qq.qrc || null,
+  };
+  const order = first === "qqmusic" ? [qqFiles, neteaseFiles] : [neteaseFiles, qqFiles];
+
+  for (const files of order) {
+    if (!files) continue;
+    if (files.translation && !sources.translation && !keepsTranslation) {
+      sources.translation = files.translation;
+      sources.translationProvider = files.provider;
+      sources.referenceLrc = files.reference;
+    }
+    if (files.romaji && !sources.romaji) {
+      sources.romaji = files.romaji;
+      sources.romajiProvider = files.provider;
+      sources.referenceLrc ??= files.reference;
+    }
+  }
+
+  return sources;
+}
+
+const translatedCount = (lines: LyricLine[]) =>
+  lines.filter((line) => line.translatedLyric).length;
+
+// pickAnnotationSources, except that QQ's translation replaces NetEase's when it
+// fills clearly more of these lines: NetEase's own lyrics sometimes merge or drop
+// lines, and its translation then has nothing for them.
+export function chooseAnnotationSources(
+  lines: LyricLine[],
+  netease: NeteaseLyricsResponse | null | undefined,
+  qq: QQMusicLyricsResponse | null | undefined,
+  keepsTranslation: boolean,
+  metadata: { title: string; artist?: string },
+): AnnotationSources {
+  const preferred = pickAnnotationSources(netease, qq, keepsTranslation);
+  const other = pickAnnotationSources(netease, qq, keepsTranslation, "qqmusic");
+  if (
+    !preferred.translation ||
+    !other.translation ||
+    preferred.translationProvider === other.translationProvider
+  ) {
+    return preferred;
+  }
+
+  const filled = (sources: AnnotationSources) =>
+    translatedCount(
+      alignTranslationsAndRomaji(lines, {
+        translation: sources.translation,
+        referenceLrc: sources.referenceLrc,
+        metadata,
+      }),
+    );
+  const margin = Math.max(
+    QQ_SWITCH_MIN_LINES,
+    Math.ceil(lines.length * QQ_SWITCH_MIN_SHARE),
+  );
+  // QQ first throughout, so romaji and the reference lyrics come from the same
+  // provider whenever QQ has romaji
+  return filled(other) >= filled(preferred) + margin ? other : preferred;
+}
+
+// Adds translations and romaji from NetEase or QQ Music (see pickAnnotationSources).
+// Apple Music's own translations belong to its lines, so a song that has them
+// keeps exactly those.
 export async function enrichCandidateWithTranslationsAndRomaji(
   candidate: ResolvedLyricsResult,
   metadata: { title: string; artist?: string },
@@ -36,46 +139,38 @@ export async function enrichCandidateWithTranslationsAndRomaji(
     candidate.provider === "apple-music" &&
     lyricFeatureFlags(candidate.lyrics).hasTranslation;
 
-  let translationSource: string | null = null;
-  let romajiSource: string | null = null;
-  let referenceLrc: string | null = null;
+  const amllLines = convertCompactToAmllLines(
+    candidate.lyrics as SyncedLyricsPayload,
+  );
+  let sources: AnnotationSources = {
+    translation: null,
+    translationProvider: null,
+    romaji: null,
+    romajiProvider: null,
+    referenceLrc: null,
+  };
 
   try {
     const [neRes, qqRes] = await Promise.allSettled([
       getters.getNeteaseLyrics(),
       getters.getQQLyrics(),
     ]);
-
-    // 1. Check NetEase for tlyric and romalrc (NetEase translations often have exact line matching with its lrc)
-    if (neRes.status === "fulfilled" && neRes.value) {
-      if (neRes.value.tlyric?.lyric && !keepsTranslation) {
-        translationSource = neRes.value.tlyric.lyric;
-        referenceLrc = neRes.value.lrc?.lyric || neRes.value.yrc?.lyric || null;
-      }
-      if (neRes.value.romalrc?.lyric && !romajiSource) {
-        romajiSource = neRes.value.romalrc.lyric;
-        if (!referenceLrc) {
-          referenceLrc = neRes.value.lrc?.lyric || neRes.value.yrc?.lyric || null;
-        }
-      }
-    }
-
-    // 2. Check QQ Music for tlyric and romaQrc
-    if (qqRes.status === "fulfilled" && qqRes.value) {
-      if (qqRes.value.tlyric && !translationSource && !keepsTranslation) {
-        translationSource = qqRes.value.tlyric;
-        referenceLrc = qqRes.value.lrc || qqRes.value.qrc || null;
-      }
-      if (qqRes.value.romaQrc && !romajiSource) {
-        romajiSource = qqRes.value.romaQrc;
-        if (!referenceLrc) {
-          referenceLrc = qqRes.value.lrc || qqRes.value.qrc || null;
-        }
-      }
-    }
+    sources = chooseAnnotationSources(
+      amllLines,
+      neRes.status === "fulfilled" ? neRes.value : null,
+      qqRes.status === "fulfilled" ? qqRes.value : null,
+      keepsTranslation,
+      metadata,
+    );
   } catch {
     // Ignore error collecting translation sources
   }
+
+  const {
+    translation: translationSource,
+    romaji: romajiSource,
+    referenceLrc,
+  } = sources;
 
   if (!translationSource && !romajiSource) {
     return {
@@ -84,9 +179,6 @@ export async function enrichCandidateWithTranslationsAndRomaji(
     };
   }
 
-  const amllLines = convertCompactToAmllLines(
-    candidate.lyrics as SyncedLyricsPayload,
-  );
   const enrichedLines = alignTranslationsAndRomaji(amllLines, {
     translation: translationSource,
     romaji: romajiSource,
