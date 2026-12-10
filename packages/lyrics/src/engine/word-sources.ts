@@ -1,8 +1,3 @@
-import { globalProviderLimiter } from "@repo/music-resolver";
-import {
-  canFetchAppleMusicLyrics,
-  fetchAppleMusicTtml,
-} from "../fetchers/apple-music.js";
 import { parseDeezerWordLyrics } from "../parsers/deezer.js";
 import { parseMusixmatchRichSync } from "../parsers/musixmatch.js";
 import { parseQrc } from "../parsers/qrc.js";
@@ -41,21 +36,11 @@ export function startWordSources(search: LyricsSearch): LyricsTask[] {
     );
   }
 
-  // 2. Apple Music TTML (needs a subscriber's token; word timing only)
-  const appleMusicToken = search.tokens.appleMusic;
-  if (
-    appleMusicToken &&
-    canFetchAppleMusicLyrics(context) &&
-    globalProviderLimiter.isAvailable("applemusiclyrics")
-  ) {
+  // 2. Apple Music TTML (needs a subscriber's token)
+  if (responses.canAskAppleMusic()) {
     tasks.push(
       startSource(search, "apple-music", "word", async () => {
-        const ttml = await globalProviderLimiter.schedule("applemusiclyrics", () =>
-          fetchAppleMusicTtml(context, {
-            getDeveloperToken: (forceRefresh) =>
-              appleMusicToken(undefined, forceRefresh),
-          }),
-        );
+        const ttml = await responses.getAppleMusicTtml();
         if (!ttml) return null;
         const parsed = parseTtml(ttml, metadata);
         if (!hasWordTiming(parsed)) return null;

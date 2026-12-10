@@ -30,3 +30,25 @@ export function parseTtml(
   }
 }
 
+
+// The text of untimed TTML (itunes:timing="None"): one line per <p>, a blank line
+// between the <div> stanzas. Empty when it has none.
+export function ttmlToPlainText(ttmlText: string): string {
+  if (!ttmlText || typeof ttmlText !== "string") return "";
+  try {
+    const doc = new DOMParser().parseFromString(ttmlText, "text/xml");
+    const body = doc.getElementsByTagName("body")[0];
+    if (!body) return "";
+    const stanzas: string[] = [];
+    const divs = Array.from(body.getElementsByTagName("div"));
+    for (const container of divs.length > 0 ? divs : [body]) {
+      const lines = Array.from(container.getElementsByTagName("p"))
+        .map((p) => (p.textContent ?? "").replace(/\s+/g, " ").trim())
+        .filter(Boolean);
+      if (lines.length > 0) stanzas.push(lines.join("\n"));
+    }
+    return stanzas.join("\n\n");
+  } catch {
+    return "";
+  }
+}

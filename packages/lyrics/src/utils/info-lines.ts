@@ -112,6 +112,11 @@ const CREDIT_KEYWORDS = [
   "Copyright",
 ];
 
+// A short credit label at the start of a line, followed by a colon. Matched as a
+// whole label only: a keyword list would also catch lyrics such as "歌曲: ...".
+const CREDIT_LABEL =
+  /^(?:词|曲|词曲|编|编曲|唱|op|sp|lyrics?)(?:\s*by)?\s*:\s*\S/i;
+
 export const PLACEHOLDER_PATTERNS: RegExp[] = [
   /^暂无(歌词|滚动歌词|翻译|音译|lrc歌词)?([，,\s]*欢迎补充)?$/i,
   /^未收录歌词$/i,
@@ -297,11 +302,7 @@ function isVersionTagLine(text: string): boolean {
 function isHeaderBracketLine(line: CompactLyricLine, metadata?: LyricsMetadata): boolean {
   const role = line.find((w): w is CompactLyricWord => Array.isArray(w))?.[0];
   if (role !== 2 && role !== 4) return false;
-  const text = normalizeStringForMatch(getLineText(line).replace(/[()（）[\]【】]/g, " "));
-  if (!text) return false;
-  return [metadata?.title, metadata?.fileTitle, metadata?.artist, metadata?.fileArtist]
-    .flatMap((name) => name?.match(BRACKETED_PART) ?? [])
-    .some((part) => normalizeStringForMatch(part.replace(/[()（）[\]【】]/g, " ")) === text);
+  return isTitleBracketText(getLineText(line), metadata);
 }
 
 // The [ti:] and [ar:] tags of an LRC or QRC file
@@ -378,6 +379,12 @@ export function isCreditOrInfoLine(
     return true;
   }
 
+  // Short labels opening a credit line, as Chinese platforms write them:
+  // "词：X", "曲：X", "OP：X" (original publisher), "Lyrics：X"
+  if (CREDIT_LABEL.test(str)) {
+    return true;
+  }
+
   const hasColon = str.includes(":");
   const hitKeyword = CREDIT_KEYWORDS.some((kw) => {
     const lkw = kw.toLowerCase();
@@ -437,16 +444,40 @@ export function stripInfoLines(
 ): SyncedLyricsPayload {
   if (!Array.isArray(payload) || payload.length === 0) return payload;
 
-  const title = metadata?.title;
-  const artist = metadata?.artist;
+  const sliced = trimInfoLines(payload, metadata, getLineText, (line) =>
+    isHeaderBracketLine(line, metadata),
+  );
 
+  // Filter out any standalone placeholder or credit lines in the remaining body.
+  return sliced.filter((line) => !isBodyInfoLine(getLineText(line), metadata));
+}
+
+// A placeholder or credit line amid the lyrics. Title and artist are not matched
+// here, so genuine lines containing title words (e.g. "Sweet dreams are made of
+// this") are never removed.
+export function isBodyInfoLine(text: string, metadata?: LyricsMetadata): boolean {
+  return (
+    isPlaceholderText(text) ||
+    isCreditOrInfoLine(text, metadata?.title, metadata?.artist, true)
+  );
+}
+
+// The lines between the heading and closing info lines: credits, a "Title - Artist"
+// header and the like. `isHeaderExtra` names other heading lines a format has.
+// Lines without text are passed over in both directions.
+export function trimInfoLines<T>(
+  lines: T[],
+  metadata: LyricsMetadata | undefined,
+  textOf: (line: T) => string,
+  isHeaderExtra: (line: T) => boolean = () => false,
+): T[] {
   let startIdx = 0;
-  let endIdx = payload.length;
+  let endIdx = lines.length;
 
   // Trim heading credit lines (up to first 8 lines)
-  for (let i = 0; i < Math.min(payload.length, 8); i++) {
-    const text = getLineText(payload[i]!);
-    if (isHeadingInfoLine(text, metadata) || isHeaderBracketLine(payload[i]!, metadata)) {
+  for (let i = 0; i < Math.min(lines.length, 8); i++) {
+    const text = textOf(lines[i]!);
+    if (isHeadingInfoLine(text, metadata) || isHeaderExtra(lines[i]!)) {
       startIdx = i + 1;
     } else if (text.length > 0) {
       break;
@@ -455,13 +486,9 @@ export function stripInfoLines(
 
   // Trim ending credit lines (up to last 5 lines). A bare title there is far more
   // often the song ending on its name than a header, so it stays.
-  const normTitle = title ? normalizeStringForMatch(title) : "";
-  for (
-    let i = payload.length - 1;
-    i >= Math.max(startIdx, payload.length - 5);
-    i--
-  ) {
-    const text = getLineText(payload[i]!);
+  const normTitle = metadata?.title ? normalizeStringForMatch(metadata.title) : "";
+  for (let i = lines.length - 1; i >= Math.max(startIdx, lines.length - 5); i--) {
+    const text = textOf(lines[i]!);
     const isBareTitle = Boolean(normTitle) && normalizeStringForMatch(text) === normTitle;
     if (!isBareTitle && isHeadingInfoLine(text, metadata)) {
       endIdx = i;
@@ -470,21 +497,15 @@ export function stripInfoLines(
     }
   }
 
-  if (startIdx >= endIdx) {
-    return [];
-  }
+  return startIdx >= endIdx ? [] : lines.slice(startIdx, endIdx);
+}
 
-  const sliced = payload.slice(startIdx, endIdx);
-
-  // Filter out any standalone placeholder or credit lines in the remaining body.
-  // bodyPass=true skips title/artist matching so genuine lyric lines containing
-  // title words (e.g. "Sweet dreams are made of this") are never removed.
-  const filtered = sliced.filter((line) => {
-    const text = getLineText(line);
-    return (
-      !isPlaceholderText(text) && !isCreditOrInfoLine(text, title, artist, true)
-    );
-  });
-
-  return filtered;
+// A bracketed part of the title or artist on a line of its own, as some lyric
+// files open with: "(feat. X)", or an artist's name in another script
+export function isTitleBracketText(text: string, metadata?: LyricsMetadata): boolean {
+  const normalized = normalizeStringForMatch(text.replace(/[()（）[\]【】]/g, " "));
+  if (!normalized) return false;
+  return [metadata?.title, metadata?.fileTitle, metadata?.artist, metadata?.fileArtist]
+    .flatMap((name) => name?.match(BRACKETED_PART) ?? [])
+    .some((part) => normalizeStringForMatch(part.replace(/[()（）[\]【】]/g, " ")) === normalized);
 }

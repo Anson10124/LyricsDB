@@ -4,6 +4,10 @@ import {
   type AmllDbLyricsResponse,
 } from "../fetchers/amll-db.js";
 import {
+  canFetchAppleMusicLyrics,
+  fetchAppleMusicTtml,
+} from "../fetchers/apple-music.js";
+import {
   fetchDeezerLyrics,
   type DeezerLyricsResponse,
 } from "../fetchers/deezer.js";
@@ -16,6 +20,7 @@ import {
   type NeteaseLyricsResponse,
 } from "../fetchers/netease.js";
 import {
+  fetchQQMusicFullLrc,
   fetchQQMusicLyrics,
   type QQMusicLyricsResponse,
 } from "../fetchers/qq-music.js";
@@ -49,6 +54,39 @@ export function createProviderResponses(
       );
     }
     return qqLyricsPromise || Promise.resolve(null);
+  };
+
+  // QQ Music's lyrics as one LRC text, asked for when its QRC download has none
+  let qqFullLrcPromise: Promise<string | null> | null = null;
+  const getQQFullLrc = () => {
+    if (!context.qqMusicId || !globalProviderLimiter.isAvailable("qqmusic")) {
+      return Promise.resolve(null);
+    }
+    qqFullLrcPromise ??= globalProviderLimiter.schedule("qqmusic", () =>
+      fetchQQMusicFullLrc(context.qqMusicId!),
+    );
+    return qqFullLrcPromise;
+  };
+
+  // Apple Music's TTML, timed by word, by line or not at all. Needs a subscriber's
+  // token and the app's way to get the web player's.
+  const appleMusicToken = tokens.appleMusic;
+  const canAskAppleMusic = () =>
+    Boolean(appleMusicToken) &&
+    canFetchAppleMusicLyrics(context) &&
+    globalProviderLimiter.isAvailable("applemusiclyrics");
+  let appleMusicTtmlPromise: Promise<string | null> | null = null;
+  const getAppleMusicTtml = () => {
+    if (!canAskAppleMusic()) return Promise.resolve(null);
+    appleMusicTtmlPromise ??= globalProviderLimiter.schedule(
+      "applemusiclyrics",
+      () =>
+        fetchAppleMusicTtml(context, {
+          getDeveloperToken: (forceRefresh) =>
+            appleMusicToken!(undefined, forceRefresh),
+        }),
+    );
+    return appleMusicTtmlPromise;
   };
 
   const getDeezerLyrics = () => {
@@ -139,7 +177,10 @@ export function createProviderResponses(
   };
 
   return {
+    canAskAppleMusic,
+    getAppleMusicTtml,
     getQQLyrics,
+    getQQFullLrc,
     getDeezerLyrics,
     getNeteaseLyrics,
     getMusixmatchLyrics,

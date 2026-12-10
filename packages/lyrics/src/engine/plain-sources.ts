@@ -1,6 +1,9 @@
 import { globalProviderLimiter } from "@repo/music-resolver";
+import { appleMusicTiming } from "../fetchers/apple-music.js";
 import { fetchLrclibLyrics } from "../fetchers/lrclib.js";
+import { ttmlToPlainText } from "../parsers/ttml.js";
 import { isPlaceholderLyricText } from "../utils/info-lines.js";
+import { cleanUntimedLyrics } from "../utils/plain-lyrics.js";
 import {
   canAskMusixmatch,
   type LyricsSearch,
@@ -8,7 +11,7 @@ import {
   type LyricsTask,
 } from "./search.js";
 
-// Tier 3: plain text sources, all started at once
+// Tier 3: plain text sources, all started at once. Their order breaks ties.
 export function startPlainSources(search: LyricsSearch): LyricsTask[] {
   const { context, artist, metadata, responses } = search;
   const tasks: LyricsTask[] = [];
@@ -79,6 +82,60 @@ export function startPlainSources(search: LyricsSearch): LyricsTask[] {
           lyrics: res.plainLyrics,
           source: "lrclib-plain",
           provider: "lrclib",
+        };
+      }),
+    );
+  }
+
+  // 4. Apple Music untimed TTML, from the response the word search had
+  if (responses.canAskAppleMusic()) {
+    tasks.push(
+      startSource(search, "apple-music", "plain", async () => {
+        const ttml = await responses.getAppleMusicTtml();
+        if (!ttml || appleMusicTiming(ttml) !== "None") return null;
+        const lyrics = cleanUntimedLyrics(ttmlToPlainText(ttml), metadata);
+        if (!lyrics) return null;
+        return {
+          lyricsType: "plain",
+          lyrics,
+          source: "apple-music-plain",
+          provider: "apple-music",
+        };
+      }),
+    );
+  }
+
+  // 5. NetEase untimed lyrics: its LRC field without timestamps
+  if (context.neteaseId) {
+    tasks.push(
+      startSource(search, "netease", "plain", async () => {
+        const res = await responses.getNeteaseLyrics();
+        const lyrics = cleanUntimedLyrics(res?.lrc?.lyric, metadata);
+        if (!lyrics) return null;
+        return {
+          lyricsType: "plain",
+          lyrics,
+          source: "netease-plain",
+          provider: "netease",
+        };
+      }),
+    );
+  }
+
+  // 6. QQ Music untimed lyrics: its download's LRC, or its full LRC when the
+  // download has none (as the line search asks for it)
+  if (context.qqMusicId) {
+    tasks.push(
+      startSource(search, "qqmusic", "plain", async () => {
+        const res = await responses.getQQLyrics();
+        const text = res?.lrc ?? (await responses.getQQFullLrc());
+        const lyrics = cleanUntimedLyrics(text, metadata);
+        if (!lyrics) return null;
+        return {
+          lyricsType: "plain",
+          lyrics,
+          source: "qq-plain",
+          provider: "qqmusic",
         };
       }),
     );

@@ -1,9 +1,11 @@
 import { globalProviderLimiter } from "@repo/music-resolver";
+import { appleMusicTiming } from "../fetchers/apple-music.js";
 import { fetchLrclibLyrics } from "../fetchers/lrclib.js";
-import { fetchQQMusicFullLrc } from "../fetchers/qq-music.js";
 import { parseDeezerSyncedLines } from "../parsers/deezer.js";
 import { parseLrc } from "../parsers/lrc.js";
 import { parseMusixmatchSubtitles } from "../parsers/musixmatch.js";
+import { parseTtml } from "../parsers/ttml.js";
+import { hasWordTiming } from "../utils/editor.js";
 import {
   startSource,
   canAskMusixmatch,
@@ -17,7 +19,26 @@ export function startLineSources(search: LyricsSearch): LyricsTask[] {
   const tasks: LyricsTask[] = [];
   search.addLyricifyTask(tasks, "line");
 
-  // 1. QQ Music Full LRC (Checked via cached response or fcg_query_lyric_new.fcg)
+  // 1. Apple Music line-synced TTML, from the response the word search had
+  if (responses.canAskAppleMusic()) {
+    tasks.push(
+      startSource(search, "apple-music", "line", async () => {
+        const ttml = await responses.getAppleMusicTtml();
+        if (!ttml || appleMusicTiming(ttml) === "None") return null;
+        const parsed = parseTtml(ttml, metadata);
+        // Word-synced lyrics were the word search's to take
+        if (parsed.length === 0 || hasWordTiming(parsed)) return null;
+        return {
+          lyricsType: "line",
+          lyrics: parsed,
+          source: "apple-music-line",
+          provider: "apple-music",
+        };
+      }),
+    );
+  }
+
+  // 2. QQ Music Full LRC (Checked via cached response or fcg_query_lyric_new.fcg)
   if (context.qqMusicId) {
     tasks.push(
       startSource(search, "qqmusic", "line", async () => {
@@ -33,9 +54,7 @@ export function startLineSources(search: LyricsSearch): LyricsTask[] {
             };
           }
         }
-        const fullLrc = await globalProviderLimiter.schedule("qqmusic", () =>
-          fetchQQMusicFullLrc(context.qqMusicId!),
-        );
+        const fullLrc = await responses.getQQFullLrc();
         if (!fullLrc) return null;
         const parsed = parseLrc(fullLrc, metadata);
         if (parsed.length === 0) return null;
@@ -49,7 +68,7 @@ export function startLineSources(search: LyricsSearch): LyricsTask[] {
     );
   }
 
-  // 2. Deezer Synced Lines
+  // 3. Deezer Synced Lines
   if (context.deezerId) {
     tasks.push(
       startSource(search, "deezer", "line", async () => {
@@ -68,7 +87,7 @@ export function startLineSources(search: LyricsSearch): LyricsTask[] {
     );
   }
 
-  // 3. NetEase LRC
+  // 4. NetEase LRC
   if (context.neteaseId) {
     tasks.push(
       startSource(search, "netease", "line", async () => {
@@ -86,7 +105,7 @@ export function startLineSources(search: LyricsSearch): LyricsTask[] {
     );
   }
 
-  // 4. Musixmatch Subtitles
+  // 5. Musixmatch Subtitles
   if (canAskMusixmatch(context)) {
     tasks.push(
       startSource(search, "musixmatch", "line", async () => {
@@ -104,7 +123,7 @@ export function startLineSources(search: LyricsSearch): LyricsTask[] {
     );
   }
 
-  // 5. LRCLIB Synced LRC
+  // 6. LRCLIB Synced LRC
   if (context.title && globalProviderLimiter.isAvailable("lrclib")) {
     tasks.push(
       startSource(search, "lrclib", "line", async () => {

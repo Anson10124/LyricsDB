@@ -42,15 +42,15 @@ When a song is looked up for the first time, LyricsDB asks these sources and kee
 | Source | `lyricsProvider` value | Word timing | Line timing | Plain text |
 | :--- | :--- | :--- | :--- | :--- |
 | **AMLL TTML DB** | `amll-db` | Community-made TTML, with duets, background vocals and translations | — | — |
-| **Apple Music** *(optional)* | `apple-music` | Apple's own word-synced TTML (needs a subscriber's token) | — | — |
+| **Apple Music** *(optional)* | `apple-music` | Apple's own word-synced TTML (needs a subscriber's token) | Line-synced TTML | Yes |
 | **Lyricify** *(optional)* | `Lyricify` | Yes | Yes | — |
-| **QQ Music** | `qqmusic` | QRC | LRC | — |
+| **QQ Music** | `qqmusic` | QRC | LRC | Yes |
 | **Deezer** | `deezer` | Word-synced lines | Synced lines | Yes |
-| **NetEase Cloud Music** | `netease` | YRC | LRC | — |
+| **NetEase Cloud Music** | `netease` | YRC | LRC | Yes |
 | **Musixmatch** | `musixmatch` | RichSync | Subtitles | Yes |
 | **LRCLIB** | `lrclib` | — | Synced LRC | Yes |
 
-Apple Music and Lyricify are off unless the server has an account set up for them; the free public API decides that for you, and a self-hosted copy can turn them on (see [Self-Hosting](/docs/self-hosting#optional-lyrics-sources-and-extras)). Translations from NetEase or QQ Music are added to lyrics from any source when the source has none of its own.
+Apple Music and Lyricify are off unless the server has an account set up for them; the free public API decides that for you, and a self-hosted copy can turn them on (see [Self-Hosting](/docs/self-hosting#optional-lyrics-sources-and-extras)). Translations from NetEase or QQ Music are added to lyrics from any source when the source has none of its own. Plain text from NetEase and QQ Music is cleaned of the credits, tags and notices those platforms put around it.
 
 ---
 
@@ -67,11 +67,11 @@ graph TD
 
   TIER1 --> EVAL1{"A complete result?"}
   EVAL1 -- "Yes" --> SAVE["Save and return the best one"]
-  EVAL1 -- "No" --> TIER2["Tier 2: line timing, all at once<br/>Lyricify - QQ Music - Deezer - NetEase<br/>Musixmatch - LRCLIB"]
+  EVAL1 -- "No" --> TIER2["Tier 2: line timing, all at once<br/>Lyricify - Apple Music - QQ Music - Deezer<br/>NetEase - Musixmatch - LRCLIB"]
 
   TIER2 --> EVAL2{"A complete result?"}
   EVAL2 -- "Yes" --> SAVE
-  EVAL2 -- "No" --> TIER3["Tier 3: plain text<br/>Deezer - Musixmatch - LRCLIB"]
+  EVAL2 -- "No" --> TIER3["Tier 3: plain text<br/>Deezer - Musixmatch - LRCLIB<br/>Apple Music - NetEase - QQ Music"]
 
   TIER3 --> SAVE
 ```

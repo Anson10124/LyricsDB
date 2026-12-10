@@ -173,7 +173,7 @@ test("asks by ID only when Apple has no listing for the ISRC", async (t) => {
   });
   const query = { appleMusicId: "1", isrc: ISRC };
   assert.equal(await run(query), TTML);
-  assert.equal(await run(query), null);
+  assert.equal(await run(query), ttml("", "Line"));
   assert.equal(await run(query), null);
   assert.equal(await run({ isrc: ISRC }), null);
   assert.deepEqual(paths(), [
@@ -207,16 +207,33 @@ test("keeps only translations into Chinese", async (t) => {
   }
 });
 
-test("ignores answers that are not word-synced TTML", async (t) => {
+test("takes TTML timed by word, by line or not at all, and nothing else", async (t) => {
   mockApi(t, {
     [STOREFRONT]: storefront(),
     [lyricsPath("1")]: lyrics("[00:01.00]line lyrics"),
     [lyricsPath("2")]: { body: { data: [] } },
     [lyricsPath("3")]: lyrics(ttml("", "Line")),
+    [lyricsPath("4")]: lyrics(ttml("", "None")),
+    [lyricsPath("5")]: lyrics(ttml("", "Syllable")),
   });
   assert.equal(await run({ appleMusicId: "1" }), null);
   assert.equal(await run({ appleMusicId: "2" }), null);
-  assert.equal(await run({ appleMusicId: "3" }), null);
+  assert.equal(await run({ appleMusicId: "3" }), ttml("", "Line"));
+  assert.equal(await run({ appleMusicId: "4" }), ttml("", "None"));
+  assert.equal(await run({ appleMusicId: "5" }), null);
+});
+
+test("a recording's best-timed listing wins, whatever its length", async (t) => {
+  mockApi(t, {
+    [STOREFRONT]: storefront(),
+    [isrcPath]: [
+      songs(["1", ttml("untimed", "None")], ["2", ttml("line", "Line"), 200_000]),
+      songs(["1", ttml("line", "Line")], ["2", ttml("word"), 200_000]),
+    ],
+  });
+  const query = { appleMusicId: "1", isrc: ISRC, durationMs: 180_000 };
+  assert.equal(await run(query), ttml("line", "Line"));
+  assert.equal(await run(query), ttml("word"));
 });
 
 test("a 401 renews the developer token once", async (t) => {

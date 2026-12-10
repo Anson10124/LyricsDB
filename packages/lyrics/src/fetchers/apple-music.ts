@@ -66,7 +66,22 @@ export function canFetchAppleMusicLyrics(
   return Boolean(userTokenFrom(env) && (songId(query) || songIsrc(query)));
 }
 
-// The word-synced lyrics of a track. Those are only given to subscribers, so this
+// How Apple timed a track's lyrics: word by word, line by line, or not at all
+export type AppleMusicTiming = "Word" | "Line" | "None";
+
+const TIMING_RANK: Record<AppleMusicTiming, number> = { Word: 3, Line: 2, None: 1 };
+
+export function appleMusicTiming(ttml: string): AppleMusicTiming | null {
+  const timing = ttml.match(/<tt\s[^>]*\btiming="(Word|Line|None)"/i)?.[1];
+  if (!timing) return null;
+  const known = (Object.keys(TIMING_RANK) as AppleMusicTiming[]).find(
+    (t) => t.toLowerCase() === timing.toLowerCase(),
+  );
+  return known ?? null;
+}
+
+// The TTML lyrics of a track, word-synced when Apple has them, else line-synced or
+// untimed (see appleMusicTiming). Lyrics are only given to subscribers, so this
 // needs a subscriber's media-user-token next to the web player's developer token.
 export async function fetchAppleMusicTtml(
   query: AppleMusicLyricsQuery,
@@ -98,22 +113,22 @@ export async function fetchAppleMusicTtml(
 
   const id = songId(query);
   if (!id) return null;
-  return wordTtml(
+  return lyricsTtml(
     await readJson<LyricsAnswer>(
       await get(`${catalog}/${id}/syllable-lyrics?${LYRICS_PARAMS}`),
     ),
   );
 }
 
-// The word-synced lyrics of the listing closest to the track: one of its length, then
-// one with a translation, then the track's own
+// The lyrics of the listing closest to the track, the best timed first: then one of
+// its length, then one with a translation, then the track's own
 function pickListing(
   songs: Song[],
   query: AppleMusicLyricsQuery,
 ): string | null {
   let best: { ttml: string; rank: number } | null = null;
   for (const song of songs) {
-    const ttml = wordTtml(song.relationships?.["syllable-lyrics"]);
+    const ttml = lyricsTtml(song.relationships?.["syllable-lyrics"]);
     if (!ttml) continue;
     const durationMs = song.attributes?.durationInMillis;
     const isOtherLength =
@@ -121,6 +136,7 @@ function pickListing(
       durationMs !== undefined &&
       Math.abs(durationMs - query.durationMs) > MAX_DURATION_DELTA_MS;
     const rank =
+      TIMING_RANK[appleMusicTiming(ttml)!] * 8 +
       (isOtherLength ? 0 : 4) +
       (/<translation\b/.test(ttml) ? 2 : 0) +
       (song.id === songId(query) ? 1 : 0);
@@ -129,11 +145,10 @@ function pickListing(
   return best?.ttml ?? null;
 }
 
-function wordTtml(answer: LyricsAnswer | null | undefined): string | null {
+function lyricsTtml(answer: LyricsAnswer | null | undefined): string | null {
   const attributes = answer?.data?.[0]?.attributes;
   const ttml = attributes?.ttmlLocalizations ?? attributes?.ttml;
-  const isWordSynced = /<tt\s[^>]*\btiming="Word"/i.test(ttml ?? "");
-  return ttml && isWordSynced ? keepChineseTranslations(ttml) : null;
+  return ttml && appleMusicTiming(ttml) ? keepChineseTranslations(ttml) : null;
 }
 
 // For lyrics in Traditional Chinese, Apple sends the same text in Simplified as a

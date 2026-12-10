@@ -112,6 +112,8 @@ test("searches every source in order, one shared response per provider", async (
     "call netease",
     "search musixmatch word searching",
     "call musixmatch",
+    // Apple Music's line lyrics come from the response the word search had
+    "search apple-music line searching",
     "search qqmusic line searching",
     "search deezer line searching",
     "search netease line searching",
@@ -125,6 +127,9 @@ test("searches every source in order, one shared response per provider", async (
     "search musixmatch plain searching",
     "search lrclib plain searching",
     "call lrclib",
+    "search apple-music plain searching",
+    "search netease plain searching",
+    "search qqmusic plain searching",
   ]);
 });
 
@@ -301,10 +306,10 @@ test("providers cooling down are announced but not asked, except Apple Music and
     "search deezer line searching",
     "search netease line searching",
     "search musixmatch line searching",
-    // Scheduled without its own check; the limiter refuses it
-    "call qqmusic",
     "search deezer plain searching",
     "search musixmatch plain searching",
+    "search netease plain searching",
+    "search qqmusic plain searching",
   ]);
 });
 
@@ -445,10 +450,94 @@ test("providers that need a token are skipped when the app supplies none", async
   assert.ok(!calls.includes("call applemusiclyrics"));
 });
 
-test("Apple Music without word timing is ignored", async (t) => {
+test("Apple Music lyrics without word timing count as line lyrics", async (t) => {
   const oneWordPerLine = ttml().replace(/<span[^>]*>/g, "").replace(/<\/span>/g, "");
-  const { result } = await runEngine(t, { answers: { applemusiclyrics: [oneWordPerLine] } });
+  const { result, calls } = await runEngine(t, {
+    answers: { applemusiclyrics: [oneWordPerLine] },
+  });
+  assert.equal(result?.source, "apple-music-line");
+  assert.equal(result?.lyricsType, "line");
+  assert.deepEqual(textLines(result?.lyrics), LINES);
+  // One request serves both searches
+  assert.equal(calls.filter((c) => c === "call applemusiclyrics").length, 1);
+});
+
+// Untimed lyrics as each provider sends them, wrapped in its own metadata
+const UNTIMED_TTML = `<tt xmlns="http://www.w3.org/ns/ttml" xmlns:itunes="http://music.apple.com/lyric-ttml-internal" itunes:timing="None"><body><div><p>${LINES[0]}</p><p>${LINES[1]}</p></div><div><p>${LINES[2]}</p><p>${LINES[3]}</p></div></body></tt>`;
+const NETEASE_UNTIMED = ['{"t":0,"c":[{"tx":"作词: "},{"tx":"Someone"}]}', "作曲 : Someone", ...LINES].join("\n");
+const QQ_UNTIMED = ["[ti:Song]", "[ar:Artist]", "[offset:0]", "Song - Artist", "词：Someone", ...LINES, "OP：Label"].join("\n");
+
+const UNTIMED_SOURCES: Array<{ source: string; provider: string; answers: Answers; text: string[] }> = [
+  {
+    source: "apple-music-plain",
+    provider: "apple-music",
+    answers: { applemusiclyrics: [UNTIMED_TTML] },
+    text: [LINES[0]!, LINES[1]!, "", LINES[2]!, LINES[3]!],
+  },
+  {
+    source: "netease-plain",
+    provider: "netease",
+    answers: { netease: [{ code: 200, lrc: { lyric: NETEASE_UNTIMED } }] },
+    text: LINES,
+  },
+  // The QRC download has nothing, so the line search asks for the full LRC
+  { source: "qq-plain", provider: "qqmusic", answers: { qqmusic: [null, QQ_UNTIMED] }, text: LINES },
+  { source: "qq-plain", provider: "qqmusic", answers: { qqmusic: [{ lrc: QQ_UNTIMED }] }, text: LINES },
+];
+
+for (const { source, provider, answers, text } of UNTIMED_SOURCES) {
+  test(`${source} is the untimed text of ${provider}, without its metadata`, async (t) => {
+    const { result, calls, log } = await runEngine(t, { answers });
+    assert.equal(result?.source, source);
+    assert.equal(result?.provider, provider);
+    assert.equal(result?.lyricsType, "plain");
+    assert.deepEqual(textLines(result?.lyrics), text);
+    assert.equal(log.at(-1), `found ${provider} plain found`);
+    // Plain text never carries translation or romaji flags
+    assert.equal(result?.hasTranslation, undefined);
+    assert.equal(result?.hasRomaji, undefined);
+    // Read from responses the earlier searches had
+    const providerCalls = calls.filter((c) => c === `call ${Object.keys(answers)[0]}`);
+    assert.equal(providerCalls.length, provider === "qqmusic" ? 2 : 1);
+  });
+}
+
+test("timed or placeholder text of NetEase and QQ Music is not plain lyrics", async (t) => {
+  const timed = await runEngine(t, {
+    answers: {
+      netease: [{ code: 200, lrc: { lyric: lrc(LINES.slice(0, 2)) } }],
+      qqmusic: [null, lrc(LINES.slice(0, 2))],
+    },
+  });
+  assert.equal(timed.result, null);
+
+  const placeholder = await runEngine(t, {
+    answers: {
+      netease: [{ code: 200, lrc: { lyric: "作词 : Someone\n纯音乐，请欣赏" } }],
+      qqmusic: [null, "[ti:Song]\n此歌曲为没有填词的纯音乐，请您欣赏"],
+    },
+  });
+  assert.equal(placeholder.result, null);
+});
+
+test("Apple Music's untimed lyrics are not line lyrics, nor its timed ones plain", async (t) => {
+  const { result, log } = await runEngine(t, {
+    answers: { applemusiclyrics: [UNTIMED_TTML.replace('itunes:timing="None"', 'itunes:timing="Line"')] },
+  });
+  // Lines without times parse to nothing, and Line TTML is not plain text
   assert.equal(result, null);
+  assert.ok(log.includes("search apple-music plain searching"));
+});
+
+test("the older plain sources win a score tie", async (t) => {
+  const { result } = await runEngine(t, {
+    answers: {
+      musixmatch: [{ plainLyrics: LINES.join("\n") }],
+      netease: [{ code: 200, lrc: { lyric: LINES.join("\n") } }],
+      qqmusic: [{ lrc: LINES.join("\n") }],
+    },
+  });
+  assert.equal(result?.source, "musixmatch-plain");
 });
 
 test("plain text is used even when incomplete, the better-scored one first", async (t) => {

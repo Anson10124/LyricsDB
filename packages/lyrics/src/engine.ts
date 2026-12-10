@@ -51,9 +51,9 @@ export class LyricsEngine {
   // Resolves lyrics using a Tiered Concurrent Strategy to minimize latency and prevent rate limits:
   // Tier 1: Word-by-Word Sources (AMLL TTML DB, Apple Music TTML, QQ Music QRC, Deezer Word-by-Word, NetEase YRC, Musixmatch RichSync)
   //         -> If valid complete result found, returns immediately (Tiers 2 & 3 skipped).
-  // Tier 2: Line-by-Line / LRC Sources (QQ Music Full LRC, NetEase LRC, Deezer Synced, Musixmatch Subtitles, LRCLIB)
+  // Tier 2: Line-by-Line / LRC Sources (Apple Music Line TTML, QQ Music Full LRC, Deezer Synced, NetEase LRC, Musixmatch Subtitles, LRCLIB)
   //         -> If valid complete result found, returns immediately (Tier 3 skipped).
-  // Tier 3: Plain text Sources (Deezer Plain, Musixmatch Plain, LRCLIB Plain)
+  // Tier 3: Plain text Sources (Deezer, Musixmatch, LRCLIB, then the untimed text of Apple Music, NetEase and QQ Music)
   async resolveLyrics(
     context: ResolveLyricsContext,
   ): Promise<ResolvedLyricsResult | null> {
