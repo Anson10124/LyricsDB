@@ -2,7 +2,10 @@ import { parseQrc as parseAmllQrc } from "@applemusic-like-lyrics/lyric";
 import type { SyncedLyricsPayload } from "@repo/types";
 import { convertAmllLinesToCompact } from "../utils/converter.js";
 import { extractLyricContent } from "../utils/qrc-decoder.js";
-import { isPlaceholderLyricText } from "../utils/info-lines.js";
+import {
+  isPlaceholderLyricText,
+  readLyricFileTags,
+} from "../utils/info-lines.js";
 
 // Parses QQ Music QRC into line-grouped compact tuple format.
 export function parseQrc(
@@ -23,7 +26,11 @@ export function parseQrc(
       return [];
     }
     const rawLines = parseAmllQrc(cleanText);
-    return convertAmllLinesToCompact(rawLines, metadata);
+    // QQ opens with a "Title - Artist" line spelled the way its own tags are
+    return convertAmllLinesToCompact(rawLines, {
+      ...metadata,
+      ...readLyricFileTags(cleanText),
+    });
   } catch {
     return [];
   }

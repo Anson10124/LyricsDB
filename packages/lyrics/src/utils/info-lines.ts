@@ -215,6 +215,93 @@ function normalizeStringForMatch(str: string): string {
     .trim();
 }
 
+// The track as a lyric file may name it in a header line
+export interface LyricsMetadata {
+  title?: string;
+  artist?: string;
+  // The file's own [ti:] and [ar:] tags, which may spell the title differently
+  // (another script, a version tag) than the track does
+  fileTitle?: string;
+  fileArtist?: string;
+}
+
+// Bracketed parts such as "(Explicit)", "(feat. X)" or an artist's name in
+// another script; an unclosed one runs to the end, as in "[ti:Song(Explicit]"
+const BRACKETED_PART = /[(（[【][^)）\]】]*(?:[)）\]】]|$)/g;
+const ARTIST_SEPARATOR = /\s*(?:[/／,，、&＆]|\bfeat\.|\bft\.)\s*/i;
+// " - " between title and artist; wide dashes need no spaces around them
+const HEADER_DASH = /\s+-\s+|\s*[－–—]\s*/g;
+
+function titleKeys(title: string): string[] {
+  return [
+    normalizeStringForMatch(title.replace(BRACKETED_PART, " ")),
+    normalizeStringForMatch(title),
+  ].filter(Boolean);
+}
+
+function artistKeys(artist: string): string[] {
+  return [
+    normalizeStringForMatch(artist.replace(BRACKETED_PART, " ")),
+    ...artist
+      .replace(BRACKETED_PART, " ")
+      .split(ARTIST_SEPARATOR)
+      .map(normalizeStringForMatch),
+  ].filter(Boolean);
+}
+
+// "Title - Artist" or "Artist - Title", as QQ Music opens its QRC with:
+// "Money (Explicit) - Aminé", "Song (Taylor's Version) - Taylor Swift (泰勒·斯威夫特)",
+// "Song - Nas/Lake". The title may carry version tags the track's title lacks,
+// and naming any one of the artists is enough.
+export function isTrackHeaderLine(
+  text: string,
+  titles: Array<string | undefined>,
+  artists: Array<string | undefined>,
+): boolean {
+  const knownTitles = new Set(
+    titles.flatMap((t) => (t ? titleKeys(t) : [])),
+  );
+  const knownArtists = new Set(
+    artists.flatMap((a) => (a ? artistKeys(a) : [])),
+  );
+  if (knownTitles.size === 0 || knownArtists.size === 0) return false;
+
+  // A bare version tag stands in for a title an earlier cleanup took away:
+  // "Explicit - Artist/Artist"
+  const isTitle = (part: string) =>
+    titleKeys(part).some((k) => knownTitles.has(k)) || isVersionTagLine(part);
+  const isArtist = (part: string) => artistKeys(part).some((k) => knownArtists.has(k));
+
+  for (const dash of text.matchAll(HEADER_DASH)) {
+    const left = text.slice(0, dash.index);
+    const right = text.slice(dash.index + dash[0].length);
+    if ((isTitle(left) && isArtist(right)) || (isArtist(left) && isTitle(right))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// A version tag left on a line of its own, e.g. "Explicit" split off a header
+function isVersionTagLine(text: string): boolean {
+  const trimmed = text.trim();
+  return (
+    /^[(（[【]?\s*(?:explicit(?:\s+(?:version|content))?|clean\s+version)\s*[)）\]】]?$/i.test(trimmed) ||
+    /^[(（[【]\s*clean\s*[)）\]】]$/i.test(trimmed)
+  );
+}
+
+// The [ti:] and [ar:] tags of an LRC or QRC file
+export function readLyricFileTags(text: string): {
+  fileTitle?: string;
+  fileArtist?: string;
+} {
+  const tag = (name: string) =>
+    text.match(new RegExp(`^\\s*\\[${name}:([^\\]\\r\\n]*)\\]`, "im"))?.[1]?.trim() ||
+    undefined;
+  return { fileTitle: tag("ti"), fileArtist: tag("ar") };
+}
+
 export function isCreditOrInfoLine(
   text: string,
   title?: string,
@@ -223,7 +310,8 @@ export function isCreditOrInfoLine(
 ): boolean {
   if (!text || text.trim().length === 0) return false;
 
-  const str = text.replace(/：/g, ": ").trim();
+  // "Written by ：X" and "Written by: X" read the same
+  const str = text.replace(/\s*[：:]\s*/g, ": ").trim();
   const lowerStr = str.toLowerCase();
 
   // Check placeholder texts (e.g. "暂无歌词", "纯音乐，请欣赏", "Instrumental")
@@ -310,14 +398,29 @@ export function isCreditOrInfoLine(
       const combined2 = normArtist + normTitle;
       if (normLine === combined1 || normLine === combined2) return true;
     }
+
+    if (isTrackHeaderLine(str, [title], [artist])) return true;
+    if (isVersionTagLine(str)) return true;
   }
 
   return false;
 }
 
+// A heading or closing line that names the track, by its title or the file's tags
+function isHeadingInfoLine(text: string, metadata?: LyricsMetadata): boolean {
+  return (
+    isCreditOrInfoLine(text, metadata?.title, metadata?.artist) ||
+    isTrackHeaderLine(
+      text,
+      [metadata?.title, metadata?.fileTitle],
+      [metadata?.artist, metadata?.fileArtist],
+    )
+  );
+}
+
 export function stripInfoLines(
   payload: SyncedLyricsPayload,
-  metadata?: { title?: string; artist?: string },
+  metadata?: LyricsMetadata,
 ): SyncedLyricsPayload {
   if (!Array.isArray(payload) || payload.length === 0) return payload;
 
@@ -330,7 +433,7 @@ export function stripInfoLines(
   // Trim heading credit lines (up to first 8 lines)
   for (let i = 0; i < Math.min(payload.length, 8); i++) {
     const text = getLineText(payload[i]!);
-    if (isCreditOrInfoLine(text, title, artist)) {
+    if (isHeadingInfoLine(text, metadata)) {
       startIdx = i + 1;
     } else if (text.length > 0) {
       break;
@@ -344,7 +447,7 @@ export function stripInfoLines(
     i--
   ) {
     const text = getLineText(payload[i]!);
-    if (isCreditOrInfoLine(text, title, artist)) {
+    if (isHeadingInfoLine(text, metadata)) {
       endIdx = i;
     } else if (text.length > 0) {
       break;

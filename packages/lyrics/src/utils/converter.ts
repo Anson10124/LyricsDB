@@ -22,7 +22,7 @@ import type {
 } from "@repo/types";
 import { DOMImplementation, XMLSerializer } from "@xmldom/xmldom";
 
-import { stripInfoLines } from "./info-lines.js";
+import { stripInfoLines, type LyricsMetadata } from "./info-lines.js";
 import { fixExplicitLyrics } from "./explicit.js";
 import { extractBackgroundVocals } from "./background-vocals.js";
 import { standardizeSyllables } from "./syllable-sanitizer.js";
@@ -46,7 +46,7 @@ export {
 
 export function optimizeLyricsPayload(
   payload: SyncedLyricsPayload,
-  metadata?: { title?: string; artist?: string },
+  metadata?: LyricsMetadata,
   references?: Array<SyncedLyricsPayload | string | null | undefined>,
   timingOptions?: OptimizeTimingOptions,
   preserveAuthoredStructure = false,
@@ -73,7 +73,7 @@ export function optimizeLyricsPayload(
 // ]
 export function convertAmllLinesToCompact(
   rawLines: LyricLine[],
-  metadata?: { title?: string; artist?: string },
+  metadata?: LyricsMetadata,
   preserveAuthoredStructure = false,
 ): SyncedLyricsPayload {
   if (!rawLines || !Array.isArray(rawLines)) {

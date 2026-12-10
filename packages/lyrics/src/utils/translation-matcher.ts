@@ -48,29 +48,97 @@ export function isVocalizeText(text: string): boolean {
 function normalizeForComparison(str: string): string {
   return str
     .toLowerCase()
+    // "don't" is one word, not "don" and "t"
+    .replace(/['’‘＇`]/g, "")
     .replace(/[^\p{L}\p{N}\s]/gu, " ")
     .replace(/\s+/g, " ")
     .trim();
 }
 
+// How similar two lines need to be for the text to count as evidence
+const STRONG_SIMILARITY = 0.6;
+// Further apart than this, a translation line only matches when its original
+// text says the same specific thing
+const MAX_TIME_ONLY_DIFF_MS = 6000;
+// How much better several lines together must match a translation's original
+// text than any one of them alone, before the translation is spread over them
+const COMPOUND_MIN_GAIN = 0.1;
+// Every line a translation is spread over must share at least this much with
+// its original text
+const COMPOUND_MIN_LINE_SIMILARITY = 0.2;
+const COMPOUND_NEXT_LINE_MARGIN_MS = 250;
+
+const CJK_CHAR = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
+const CJK_OR_RUN =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]|[^\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]+/gu;
+
+// Words of a line; Chinese, Japanese and Korean go character by character, as
+// their lines have few or no spaces. One-letter words ("I", "U", "a") are left
+// out: they make unrelated lines look alike.
+function comparisonTokens(text: string): string[] {
+  const norm = normalizeForComparison(text);
+  if (!norm) return [];
+  return norm
+    .split(" ")
+    .flatMap((word) => (CJK_CHAR.test(word) ? word.match(CJK_OR_RUN) ?? [] : [word]))
+    .filter((token) => token.length > 1 || CJK_CHAR.test(token));
+}
+
+// Shared items over all items (Dice), counting repeats
+function multisetDice(itemsA: string[], itemsB: string[]): number {
+  if (itemsA.length === 0 || itemsB.length === 0) return 0;
+  const remaining = new Map<string, number>();
+  for (const item of itemsA) {
+    remaining.set(item, (remaining.get(item) ?? 0) + 1);
+  }
+  let shared = 0;
+  for (const item of itemsB) {
+    const count = remaining.get(item) ?? 0;
+    if (count > 0) {
+      shared++;
+      remaining.set(item, count - 1);
+    }
+  }
+  return (2 * shared) / (itemsA.length + itemsB.length);
+}
+
+function letterPairs(text: string): string[] {
+  const pairs: string[] = [];
+  for (let i = 0; i < text.length - 1; i++) pairs.push(text.slice(i, i + 2));
+  return pairs;
+}
+
+// A Latin line written without spaces, as some NetEase lyrics are:
+// "Ifyoushouldevergoblind"
+function isGluedText(normalized: string): boolean {
+  return normalized.length >= 8 && !normalized.includes(" ") && !CJK_CHAR.test(normalized);
+}
+
+// Shared words over all words (Dice), counting repeats: "yah yah yah" against
+// "yah" is 0.5, not a full match, so repetitive lines don't all look alike.
+// When one side has its spaces missing, letter pairs are compared instead.
 export function wordSimilarity(textA: string, textB: string): number {
+  const words = multisetDice(comparisonTokens(textA), comparisonTokens(textB));
+
   const normA = normalizeForComparison(textA);
   const normB = normalizeForComparison(textB);
-  if (!normA || !normB) return 0;
-  if (normA === normB) return 1.0;
-
-  const wordsA = new Set(normA.split(" ").filter((w) => w.length > 1));
-  const wordsB = new Set(normB.split(" ").filter((w) => w.length > 1));
-  if (wordsA.size === 0 || wordsB.size === 0) {
-    return normA === normB ? 1.0 : 0;
+  if (isGluedText(normA) !== isGluedText(normB)) {
+    const letters = multisetDice(
+      letterPairs(normA.replace(/ /g, "")),
+      letterPairs(normB.replace(/ /g, "")),
+    );
+    return Math.max(words, letters);
   }
+  return words;
+}
 
-  let intersection = 0;
-  for (const w of wordsA) {
-    if (wordsB.has(w)) intersection++;
-  }
-  const union = new Set([...wordsA, ...wordsB]).size;
-  return union > 0 ? intersection / union : 0;
+// Says something specific enough that matching it means the same line: three
+// different words or more, unlike "Yah-yah, yah-yah" or "Woah, hey". Text
+// without spaces needs eight different letter pairs ("yahyahyah" has three).
+export function isInformativeText(text: string): boolean {
+  const norm = normalizeForComparison(text);
+  if (isGluedText(norm)) return new Set(letterPairs(norm)).size >= 8;
+  return new Set(comparisonTokens(text)).size >= 3;
 }
 
 export function parseLrcTimestamp(tag: string): number | null {
@@ -117,7 +185,69 @@ export function isMetadataOrPlaceholder(text: string): boolean {
     return true;
   }
 
+  // Notices about who translated, e.g. QQ's "以下歌词翻译由文曲大模型提供"
+  if (/^(以下)?(歌词)?翻译(内容)?由.{1,24}(提供|生成)/.test(trimmed)) {
+    return true;
+  }
+
   return false;
+}
+
+// Line starts and texts of a word-timed QRC or YRC file, used as the original
+// text a translation was written against
+function parseWordTimedReference(
+  rawText: string,
+  metadata?: { title?: string; artist?: string },
+): TimestampedLine[] {
+  const text = extractLyricContent(rawText) || rawText;
+  let lines: LyricLine[] = [];
+  try {
+    if (/^\[\d+,\d+\]\(\d+,\d+,\d+\)/m.test(text)) {
+      lines = parseAmllYrc(text);
+    } else if (/^\[\d+,\d+\][^\r\n]*?\(\d+,\d+\)/m.test(text)) {
+      lines = parseAmllQrc(text);
+    }
+  } catch {
+    return [];
+  }
+  return lines
+    .map((line) => ({
+      startTime: line.startTime,
+      text: line.words.map((w) => w.word).join("").trim(),
+    }))
+    .filter(
+      (line) =>
+        line.text &&
+        !isMetadataOrPlaceholder(line.text) &&
+        !isPlaceholderLyricText(line.text, metadata),
+    );
+}
+
+// The reference line starting closest to `startTime`, within 400 ms. Not just
+// the first one in range: lines can start a few hundred ms apart.
+function nearestReferenceLine(
+  referenceLines: TimestampedLine[],
+  startTime: number,
+): TimestampedLine | undefined {
+  let nearest: TimestampedLine | undefined;
+  let nearestDiff = 400;
+  for (const ref of referenceLines) {
+    const diff = Math.abs(ref.startTime - startTime);
+    if (diff < nearestDiff || (diff === nearestDiff && !nearest)) {
+      nearest = ref;
+      nearestDiff = diff;
+    }
+  }
+  return nearest;
+}
+
+// The original lines of a reference file: LRC, or word-timed QRC/YRC
+function parseReferenceLines(
+  rawText: string,
+  metadata?: { title?: string; artist?: string },
+): TimestampedLine[] {
+  const lrc = parseTimestampedLines(rawText, metadata);
+  return lrc.length > 0 ? lrc : parseWordTimedReference(rawText, metadata);
 }
 
 export function parseTimestampedLines(
@@ -166,12 +296,10 @@ export function parseTimestampedLines(
 
   // If reference text is provided, pair each translation line with its corresponding original text line
   if (referenceRawText && typeof referenceRawText === "string") {
-    const referenceLines = parseTimestampedLines(referenceRawText, metadata);
+    const referenceLines = parseReferenceLines(referenceRawText, metadata);
     if (referenceLines.length > 0) {
       for (const transLine of result) {
-        const matchingRef = referenceLines.find(
-          (ref) => Math.abs(ref.startTime - transLine.startTime) <= 400,
-        );
+        const matchingRef = nearestReferenceLine(referenceLines, transLine.startTime);
         if (matchingRef) {
           transLine.originalText = matchingRef.text;
         }
@@ -266,12 +394,10 @@ export function parseRomajiSource(
 
   // If reference text is provided, attach original text
   if (referenceRawText && typeof referenceRawText === "string") {
-    const referenceLines = parseTimestampedLines(referenceRawText, metadata);
+    const referenceLines = parseReferenceLines(referenceRawText, metadata);
     if (referenceLines.length > 0) {
       for (const romaLine of matches) {
-        const matchingRef = referenceLines.find(
-          (ref) => Math.abs(ref.startTime - romaLine.startTime) <= 400,
-        );
+        const matchingRef = nearestReferenceLine(referenceLines, romaLine.startTime);
         if (matchingRef) {
           romaLine.originalText = matchingRef.text;
         }
@@ -806,6 +932,9 @@ function alignSequenceDP<
   );
   const lineVocalize = lineTexts.map((t) => isVocalizeText(t));
   const candVocalize = candidates.map((c) => isVocalizeText(c.text));
+  const candInformative = candidates.map((c) =>
+    c.originalText ? isInformativeText(c.originalText) : false,
+  );
 
   // DP table: dp[i][j] = min cost to align base 0..i with candidates 0..j
   const dp: number[][] = Array.from({ length: N + 1 }, () =>
@@ -858,11 +987,14 @@ function alignSequenceDP<
           sim = wordSimilarity(fullText, cand.originalText);
         }
 
-        // Allow match if within 6s OR if high text similarity
-        if (diffMs <= 6000 || sim >= 0.5) {
+        // Close in time, or far off but saying the same specific thing: an
+        // ad-lib like "yah yah" resembles every other ad-lib in the song
+        const textVouches =
+          sim >= STRONG_SIMILARITY && candInformative[j]!;
+        if (diffMs <= MAX_TIME_ONLY_DIFF_MS || textVouches) {
           let matchCost = Math.pow(diffMs / 1000, 2) * 70;
 
-          if (sim >= 0.6) {
+          if (sim >= STRONG_SIMILARITY) {
             matchCost = -400 + (diffMs / 1000) * 15;
           } else if (cand.originalText && sim < 0.2 && !isVocalize) {
             matchCost += 800;
@@ -881,32 +1013,64 @@ function alignSequenceDP<
       }
 
       // Option 4: Compound 1-to-N Match: candidate j spans consecutive lead lines i .. i+span-1 (span in [2, 3])
-      if (j < M) {
+      if (i < N && j < M) {
         const cand = candidates[j]!;
-        for (let span = 2; span <= 3 && i + span <= N; span++) {
+        const nextCand = candidates[j + 1];
+        const firstLine = baseLines[i]!;
+        const diffMs = Math.abs(firstLine.startTime - cand.startTime);
+        // Each line's own similarity to the original text, as the group grows
+        const lineSims: number[] = [];
+
+        for (
+          let span = 2;
+          span <= 3 && i + span <= N && diffMs <= MAX_TIME_ONLY_DIFF_MS;
+          span++
+        ) {
           const groupLines = baseLines.slice(i, i + span);
           // Compound matching is strictly for multiple lead lines (not attached background lines)
           if (groupLines.some((l) => l.isBG)) continue;
 
-          const firstLine = groupLines[0]!;
-          const diffMs = Math.abs(firstLine.startTime - cand.startTime);
-          const combinedText = lineTexts.slice(i, i + span).join(" ");
-
-          let sim = 0;
-          if (cand.originalText) {
-            sim = wordSimilarity(combinedText, cand.originalText);
+          // The group's last line must start well before the next translation
+          // line would, measured from each one's own first line so a constant
+          // offset between the two sources doesn't matter
+          const lastLine = groupLines[span - 1]!;
+          if (
+            nextCand &&
+            lastLine.startTime - firstLine.startTime >=
+              nextCand.startTime - cand.startTime - COMPOUND_NEXT_LINE_MARGIN_MS
+          ) {
+            break;
           }
 
-          if (diffMs <= 6000 || sim >= 0.4) {
-            let compoundCost = Math.pow(diffMs / 1000, 2) * 60;
-            if (sim >= 0.5) {
-              compoundCost = -500 + (diffMs / 1000) * 10;
+          let compoundCost: number;
+          if (cand.originalText) {
+            // With the original text to compare, every line must be part of
+            // it, and together they must explain it clearly better than any
+            // one of them alone does (else that one line is the match)
+            for (let k = lineSims.length; k < span; k++) {
+              lineSims.push(wordSimilarity(lineTexts[i + k]!, cand.originalText));
             }
+            const sim = wordSimilarity(
+              lineTexts.slice(i, i + span).join(" "),
+              cand.originalText,
+            );
+            if (
+              sim < STRONG_SIMILARITY ||
+              sim < Math.max(...lineSims) + COMPOUND_MIN_GAIN ||
+              Math.min(...lineSims) < COMPOUND_MIN_LINE_SIMILARITY
+            ) {
+              continue;
+            }
+            // A little better than a 1-to-1 match plus skipped lines, never
+            // better than matching those lines 1-to-1 as well
+            compoundCost = -400 - 100 * (span - 1) + (diffMs / 1000) * 10;
+          } else {
+            compoundCost = Math.pow(diffMs / 1000, 2) * 60;
+          }
 
-            if (cur + compoundCost < dp[i + span]![j + 1]!) {
-              dp[i + span]![j + 1] = cur + compoundCost;
-              choice[i + span]![j + 1] = { action: "compound", span };
-            }
+          if (cur + compoundCost < dp[i + span]![j + 1]!) {
+            dp[i + span]![j + 1] = cur + compoundCost;
+            choice[i + span]![j + 1] = { action: "compound", span };
           }
         }
       }
