@@ -120,6 +120,69 @@ export async function fetchAppleMusicTtml(
   );
 }
 
+// Most song IDs Apple takes in one request (301 is refused with 400)
+export const APPLE_MUSIC_BATCH_SIZE = 300;
+
+export interface AppleMusicLayersBatchOptions extends AppleMusicFetchOptions {
+  // The translation language to ask for, as an Apple locale ("ja-JP"); Apple
+  // answers with one translation language per request
+  lyricsLocale?: string;
+  // The transliteration to ask for: only its script counts ("en-Kana")
+  scriptLocale?: string;
+}
+
+export interface AppleMusicLayersBatch {
+  // The storefront the songs were looked up in
+  storefront: string;
+  // TTML (with every translation and transliteration) by song ID; null when
+  // the song has no lyrics with timing
+  ttml: Map<string, string | null>;
+  // IDs the storefront doesn't have (left out of Apple's answer)
+  missing: string[];
+}
+
+// The lyrics of up to 300 songs at once, each with the one translation and the
+// one transliteration asked for. Nothing is removed from the TTML, unlike
+// fetchAppleMusicTtml, which keeps only Chinese translations.
+export async function fetchAppleMusicLayersBatch(
+  appleMusicIds: readonly string[],
+  options: AppleMusicLayersBatchOptions = {},
+): Promise<AppleMusicLayersBatch | null> {
+  const env = options.env ?? process.env;
+  const { getDeveloperToken } = options;
+  const ids = [...new Set(appleMusicIds.map((id) => songId({ appleMusicId: id })).filter(
+    (id): id is string => Boolean(id),
+  ))];
+  if (!getDeveloperToken || !userTokenFrom(env) || ids.length === 0) return null;
+  if (ids.length > APPLE_MUSIC_BATCH_SIZE) {
+    throw new Error(`Apple Music takes at most ${APPLE_MUSIC_BATCH_SIZE} songs a request`);
+  }
+
+  const userToken = userTokenFrom(env);
+  // A 300-song answer is several megabytes
+  const get = createApiClient(userToken, getDeveloperToken, options.timeout ?? 60_000);
+  const storefront = await getStorefront(userToken, get);
+  const params = new URLSearchParams({ ids: ids.join(","), include: "syllable-lyrics" });
+  if (options.lyricsLocale) params.set("l[lyrics]", options.lyricsLocale);
+  if (options.scriptLocale) params.set("l[script]", options.scriptLocale);
+  params.set("extend", "ttmlLocalizations");
+  const response = await get(`/v1/catalog/${storefront}/songs?${params}`);
+  // Apple answers a request whose songs it has none of with 404
+  if (response.status === 404) return { storefront, ttml: new Map(), missing: ids };
+  const songs = await readJson<SongsAnswer>(response);
+  if (!songs?.data) {
+    throw new Error(`Apple Music sent no songs (HTTP ${response.status})`);
+  }
+
+  const ttml = new Map<string, string | null>();
+  for (const song of songs.data) {
+    const attributes = song.relationships?.["syllable-lyrics"]?.data?.[0]?.attributes;
+    const text = attributes?.ttmlLocalizations ?? attributes?.ttml;
+    ttml.set(song.id, text && appleMusicTiming(text) ? text : null);
+  }
+  return { storefront, ttml, missing: ids.filter((id) => !ttml.has(id)) };
+}
+
 // The lyrics of the listing closest to the track, the best timed first: then one of
 // its length, then one with a translation, then the track's own
 function pickListing(

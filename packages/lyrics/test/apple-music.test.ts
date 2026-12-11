@@ -4,6 +4,7 @@ import { ProviderProtectionManager } from "@repo/music-resolver";
 import {
   AppleMusicBlockedError,
   canFetchAppleMusicLyrics,
+  fetchAppleMusicLayersBatch,
   fetchAppleMusicTtml,
   resetAppleMusicStorefront,
   type AppleMusicLyricsQuery,
@@ -348,4 +349,49 @@ test("accepts word timing and rejects line-only TTML", () => {
     "ttml",
   ).content as string;
   assert.equal(hasWordTiming(parseTtml(lineTtml)), false);
+});
+
+const batchPath = (ids: string, extra = "") =>
+  `/v1/catalog/gb/songs?ids=${ids.replace(/,/g, "%2C")}&include=syllable-lyrics${extra}&extend=ttmlLocalizations`;
+const HEAD_TTML = ttml(
+  '<head><metadata><iTunesMetadata><translations><translation type="subtitle" xml:lang="ja-JP"></translation></translations></iTunesMetadata></metadata></head>',
+);
+
+const runBatch = (ids: string[], locales: { lyricsLocale?: string; scriptLocale?: string } = {}) =>
+  fetchAppleMusicLayersBatch(ids, {
+    env,
+    getDeveloperToken: async () => "developer-token",
+    ...locales,
+  });
+
+test("a batch asks for many songs with one translation and one script, and keeps every translation", async (t) => {
+  const api = mockApi(t, {
+    [STOREFRONT]: storefront(),
+    [batchPath("1,2,3", "&l%5Blyrics%5D=ja-JP&l%5Bscript%5D=en-Kana")]: songs(["1", HEAD_TTML], ["2"]),
+  });
+  const batch = await runBatch(["1", "2", "3", "1", "not-an-id"], {
+    lyricsLocale: "ja-JP",
+    scriptLocale: "en-Kana",
+  });
+  assert.equal(batch?.storefront, "gb");
+  assert.match(batch!.ttml.get("1")!, /xml:lang="ja-JP"/);
+  assert.equal(batch!.ttml.get("2"), null);
+  assert.deepEqual(batch!.missing, ["3"]);
+  assert.equal(api.paths().length, 2);
+});
+
+test("a batch of songs the storefront has none of answers that they're all missing", async (t) => {
+  mockApi(t, { [STOREFRONT]: storefront() });
+  const batch = await runBatch(["7", "8"]);
+  assert.deepEqual(batch?.missing, ["7", "8"]);
+  assert.equal(batch?.ttml.size, 0);
+});
+
+test("a batch is refused past 300 songs, and throttling is passed on", async (t) => {
+  await assert.rejects(runBatch(Array.from({ length: 301 }, (_, i) => String(i + 1))), /at most 300/);
+  mockApi(t, {
+    [STOREFRONT]: storefront(),
+    [batchPath("1")]: { status: 429, headers: { "retry-after": "30" } },
+  });
+  await assert.rejects(runBatch(["1"]), blocked(429, "30"));
 });
