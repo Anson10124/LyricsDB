@@ -124,6 +124,7 @@ The track routes (`/api/tracks`, `/api/tracks/{id}`, search, edit and the admin 
   "lyricsProvider": "amll-db",
   "hasTranslation": true,
   "hasRomaji": false,
+  "lyricsLanguage": "en",
   "isVerified": true,
   "hasLyrics": true,
   "createdAt": "2026-10-06T08:19:53.798Z",
@@ -139,6 +140,7 @@ The track routes (`/api/tracks`, `/api/tracks/{id}`, search, edit and the admin 
 | `lyricsType` | `word`, `line`, `plain`, or `null` when there are no lyrics. |
 | `lyricsProvider` | Where the lyrics came from, such as `amll-db`, `apple-music`, `qqmusic` or `lrclib` (see [Lyrics sources](/docs/supported-platforms#lyrics-sources)). |
 | `hasLyrics`, `hasTranslation`, `hasRomaji` | Whether lyrics, a translation and a romanization are stored. |
+| `lyricsLanguage` | The language the lyrics are written in, as a BCP-47 tag such as `en`, `ja`, `ko` or `zh`. Detected from the lyrics; `null` until detected or when unclear. |
 | `isVerified` | `true` once an admin confirmed the track. Verified tracks can't be edited or refreshed. |
 | `createdAt`, `updatedAt` | When the track was first saved and last changed. |
 

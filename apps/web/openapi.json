@@ -5043,6 +5043,12 @@
             "example": true,
             "description": "Whether romanized lyrics (e.g. Romaji / Pinyin) are available for this track"
           },
+          "lyricsLanguage": {
+            "type": "string",
+            "example": "en",
+            "description": "The language the lyrics are written in, as a BCP-47 tag such as en, ja, ko or zh. Detected from the lyrics; null until detected or when unclear",
+            "nullable": true
+          },
           "createdAt": {
             "type": "string",
             "example": "2026-08-20T22:31:20.790Z",
@@ -5219,6 +5225,12 @@
             "type": "boolean",
             "example": true,
             "description": "Whether romanized lyrics (e.g. Romaji / Pinyin) are available for this track"
+          },
+          "lyricsLanguage": {
+            "type": "string",
+            "example": "en",
+            "description": "The language the lyrics are written in, as a BCP-47 tag such as en, ja, ko or zh. Detected from the lyrics; null until detected or when unclear",
+            "nullable": true
           },
           "createdAt": {
             "type": "string",
@@ -6167,6 +6179,12 @@
             "type": "boolean",
             "example": true,
             "description": "Whether romanized lyrics (e.g. Romaji / Pinyin) are available for this track"
+          },
+          "lyricsLanguage": {
+            "type": "string",
+            "example": "en",
+            "description": "The language the lyrics are written in, as a BCP-47 tag such as en, ja, ko or zh. Detected from the lyrics; null until detected or when unclear",
+            "nullable": true
           },
           "createdAt": {
             "type": "string",

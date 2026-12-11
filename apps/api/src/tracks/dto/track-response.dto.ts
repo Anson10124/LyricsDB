@@ -164,6 +164,16 @@ export class SanitizedTrackDto {
   hasRomaji?: boolean;
 
   @ApiProperty({
+    example: "en",
+    description:
+      "The language the lyrics are written in, as a BCP-47 tag such as en, ja, ko or zh. Detected from the lyrics; null until detected or when unclear",
+    required: false,
+    nullable: true,
+    type: String,
+  })
+  lyricsLanguage?: string | null;
+
+  @ApiProperty({
     example: "2026-08-20T22:31:20.790Z",
     description: "Timestamp when this track was first indexed into PostgreSQL",
   })

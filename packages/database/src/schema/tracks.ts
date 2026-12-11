@@ -1,17 +1,25 @@
 import type {
   ArtworkMetadata,
+  LyricLayerAuthorship,
+  LyricLayerKind,
+  LyricLayerLine,
+  LyricLayerMeta,
+  LyricLayerSourceLine,
+  LyricLayerStatus,
   LyricsType,
   PlatformIdKind,
   SyncedLyricsPayload,
 } from "@repo/types";
 import { sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   boolean,
   index,
   integer,
   jsonb,
   pgTable,
   primaryKey,
+  real,
   text,
   timestamp,
   uniqueIndex,
@@ -58,6 +66,10 @@ export const tracks = pgTable(
     // Translation and Romaji (Romanization) Metadata
     hasTranslation: boolean("has_translation").default(false).notNull(),
     hasRomaji: boolean("has_romaji").default(false).notNull(),
+
+    // The lyrics' own language as a BCP-47 tag ('en', 'ja', 'ko', 'zh'), detected
+    // from the lyrics (detectLyricsLanguage); null until detected or when unclear
+    lyricsLanguage: varchar("lyrics_language", { length: 35 }),
 
     // Verification Flag (defaults to false for human review)
     isVerified: boolean("is_verified").default(false).notNull(),
@@ -182,6 +194,72 @@ export const trackRevisions = pgTable(
 );
 
 export type TrackRevision = typeof trackRevisions.$inferSelect;
+
+// Translations and pronunciations, one row per track, kind, language and source,
+// kept apart from the lyrics so a track can have many (see @repo/types layers).
+// sourceLines is what the source gave; lines is that projected onto the track's
+// current lyrics by line index, valid while baseHash matches the lyrics.
+export const trackLyricLayers = pgTable(
+  "track_lyric_layers",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    trackId: uuid("track_id")
+      .notNull()
+      .references(() => tracks.id, { onDelete: "cascade" }),
+    kind: varchar("kind", { length: 16 }).$type<LyricLayerKind>().notNull(),
+    // layerLanguageTag(): 'en', 'zh-Hans', 'zh-Hant', 'ja-Latn', 'zh-Latn-pinyin'
+    lang: varchar("lang", { length: 35 }).notNull(),
+    // The tag as the source wrote it ('es-MX', 'zh-CN'), when it wrote one
+    sourceLang: varchar("source_lang", { length: 35 }),
+    // LYRIC_LAYER_SOURCES; a free string so new sources need no migration
+    source: varchar("source", { length: 32 }).notNull(),
+    authorship: varchar("authorship", { length: 16 })
+      .$type<LyricLayerAuthorship>()
+      .default("unknown")
+      .notNull(),
+    // The layer this one was converted from (OpenCC Traditional from Simplified)
+    derivedFrom: uuid("derived_from").references(
+      (): AnyPgColumn => trackLyricLayers.id,
+      { onDelete: "cascade" },
+    ),
+    status: varchar("status", { length: 16 })
+      .$type<LyricLayerStatus>()
+      .default("ok")
+      .notNull(),
+    sourceLines: jsonb("source_lines")
+      .$type<LyricLayerSourceLine[]>()
+      .default([])
+      .notNull(),
+    lines: jsonb("lines").$type<LyricLayerLine[]>().default([]).notNull(),
+    // Hash of the lyrics `lines` was projected onto; null before the first projection
+    baseHash: varchar("base_hash", { length: 64 }),
+    // Share of the lyrics' lines that got text, 0 to 1
+    coverage: real("coverage"),
+    meta: jsonb("meta").$type<LyricLayerMeta>().default({}).notNull(),
+    // When the source was last asked, for refreshing "absent" rows
+    checkedAt: timestamp("checked_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    // One layer per language from each source; doubles as the lookup by track
+    uniqueIndex("idx_track_lyric_layers_track_kind_lang_source").on(
+      table.trackId,
+      table.kind,
+      table.lang,
+      table.source,
+    ),
+  ],
+);
+
+export type TrackLyricLayer = typeof trackLyricLayers.$inferSelect;
+export type NewTrackLyricLayer = typeof trackLyricLayers.$inferInsert;
 
 // Platform IDs a person removed from a track because the match was wrong. A later
 // resolve never attaches them to that track again.
