@@ -36,6 +36,18 @@ describe("chooseLayer", () => {
     assert.equal(chooseLayer(layers, "translation", ["fr"]), null);
   });
 
+  it("never answers with another script", () => {
+    const layers = [
+      layer({ id: "hans", lang: "zh-Hans" }),
+      layer({ id: "en", lang: "en" }),
+      layer({ id: "kana", kind: "pronunciation", lang: "ko-Kana" }),
+    ];
+    assert.equal(chooseLayer(layers, "translation", ["zh-Hant"]), null);
+    assert.equal(chooseLayer(layers, "translation", ["zh-Hant", "en"])?.id, "en");
+    assert.equal(chooseLayer(layers, "pronunciation", ["ko-Latn"]), null);
+    assert.equal(chooseLayer(layers, "pronunciation", ["ko"])?.id, "kana");
+  });
+
   it('treats "none" as the end of the list', () => {
     const layers = [layer({ lang: "en" })];
     assert.equal(chooseLayer(layers, "translation", ["none"]), null);

@@ -261,7 +261,11 @@ export class LyricLayersService {
     }
     if (stale) void this.reproject(track.id, lyrics, metadata);
 
-    const storedKinds = new Set(rows.map((row) => row.kind));
+    // "absent" rows only record that a source has none: they don't replace
+    // the inline text
+    const storedKinds = new Set(
+      rows.filter((row) => row.status === "ok").map((row) => row.kind),
+    );
     for (const legacy of inlineLegacyLayers(lyrics, track.lyricsLanguage)) {
       if (!storedKinds.has(legacy.kind)) layers.push(legacy);
     }

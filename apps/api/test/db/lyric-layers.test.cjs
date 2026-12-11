@@ -116,3 +116,13 @@ test("a track without layers offers its inline translation", async () => {
   assert.equal(served[0].source, "legacy");
   assert.equal(served[0].lang, "zh-Hans");
 });
+
+test("a source that has none doesn't hide the inline translation", async () => {
+  const track = await storedTrack();
+  await db.insert(trackLyricLayers).values({
+    trackId: track.id, kind: "translation", lang: "en", source: "apple-music", status: "absent",
+  });
+  const inline = [[...line(1000, "Zorb ul ka"), "一", ""], ...lyrics.slice(1)];
+  const served = await layers.forLyrics(track, inline);
+  assert.deepEqual(served.map((l) => l.source), ["legacy"]);
+});

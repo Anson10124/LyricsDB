@@ -5098,7 +5098,7 @@
       "description": "Current Host / Reverse Proxy (Auto-detected)"
     },
     {
-      "url": "http://localhost:4001",
+      "url": "http://localhost:4000",
       "description": "Local Development Server"
     }
   ],

@@ -108,7 +108,8 @@ export function layerLanguageTag(tag: string): string | null {
 // The first of `available` that a preference list asks for. Each preference,
 // in order, matches exactly, then any tag it is a prefix of ("zh" matches
 // "zh-Hans"), then the same after dropping its last subtag ("zh-Hant-TW" falls
-// back to "zh-Hant", then "zh").
+// back to "zh-Hant"). A script is never dropped: "zh-Hant" doesn't fall back
+// to Simplified, nor "ko-Latn" to Katakana.
 export function matchLanguageTag(
   preferences: readonly string[],
   available: readonly string[],
@@ -121,7 +122,9 @@ export function matchLanguageTag(
       if (exact) return exact.tag;
       const prefixed = tags.find((t) => t.key.startsWith(`${wanted}-`));
       if (prefixed) return prefixed.tag;
-      wanted = wanted.includes("-") ? wanted.slice(0, wanted.lastIndexOf("-")) : "";
+      const last = wanted.slice(wanted.lastIndexOf("-") + 1);
+      if (!wanted.includes("-") || /^[a-z]{4}$/.test(last)) break;
+      wanted = wanted.slice(0, wanted.lastIndexOf("-"));
     }
   }
   return null;
