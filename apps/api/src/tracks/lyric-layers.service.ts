@@ -6,6 +6,7 @@ import {
   eq,
   sql,
   trackLyricLayers,
+  type TrackRevisionSnapshot,
 } from "@repo/database";
 import {
   applyLayersToLyrics,
@@ -22,12 +23,16 @@ import type {
   CompactLyricWord,
   LyricLayerChoice,
   LyricLayerKind,
+  LyricLayerLine,
   LyricLayerRequest,
   LyricLayerSourceLine,
   SyncedLyricsPayload,
 } from "@repo/types";
 
 import { DATABASE_CONNECTION } from "../database/database.constants";
+
+// The source of a person's own translation or pronunciation (an edit)
+export const COMMUNITY_SOURCE = "community";
 
 type Metadata = { title?: string; artist?: string };
 
@@ -330,5 +335,127 @@ export class LyricLayersService {
         `Re-projecting lyric layers for track ${trackId} failed: ${err instanceof Error ? err.message : String(err)}`,
       );
     }
+  }
+
+  // ---------- community layers (people's own edits) ----------
+
+  // The community layers a track has for these kinds and languages, as a
+  // revision snapshot keeps them (sourceLines null: there is none)
+  async communitySnapshot(
+    trackId: string,
+    pairs: ReadonlyArray<{ kind: LyricLayerKind; lang: string }>,
+  ): Promise<NonNullable<TrackRevisionSnapshot["layers"]>> {
+    if (pairs.length === 0) return [];
+    const rows = await this.db
+      .select({
+        kind: trackLyricLayers.kind,
+        lang: trackLyricLayers.lang,
+        sourceLines: trackLyricLayers.sourceLines,
+      })
+      .from(trackLyricLayers)
+      .where(
+        and(
+          eq(trackLyricLayers.trackId, trackId),
+          eq(trackLyricLayers.source, COMMUNITY_SOURCE),
+        ),
+      );
+    return pairs.map(({ kind, lang }) => ({
+      kind,
+      lang,
+      sourceLines:
+        (rows.find((row) => row.kind === kind && row.lang === lang)?.sourceLines as
+          | LyricLayerSourceLine[]
+          | undefined) ?? null,
+    }));
+  }
+
+  // Saves a person's translation or pronunciation in one language, one entry
+  // per line of `lyrics` (empty: none for that line). All empty removes it.
+  async saveCommunity(
+    trackId: string,
+    lyrics: SyncedLyricsPayload,
+    layer: { kind: LyricLayerKind; lang: string; lines: ReadonlyArray<string | null> },
+  ): Promise<void> {
+    const sourceLines: LyricLayerSourceLine[] = [];
+    const lines: LyricLayerLine[] = lyrics.map((line, i) => {
+      const words = Array.isArray(line)
+        ? line.filter((item): item is CompactLyricWord => Array.isArray(item))
+        : [];
+      const text = layer.lines[i]?.trim() || null;
+      if (!text || words.length === 0) return null;
+      sourceLines.push({
+        startMs: words[0]![1],
+        text,
+        originalText: words.map((w) => w[3]).join("").trim(),
+        ...(words[0]![0] === 2 || words[0]![0] === 4 ? { background: true } : {}),
+      });
+      return text;
+    });
+    await this.writeCommunity(trackId, lyrics, layer.kind, layer.lang, sourceLines, lines);
+  }
+
+  // Puts back the community layers a revision snapshot kept, matched to `lyrics`
+  async restoreCommunity(
+    trackId: string,
+    lyrics: unknown,
+    layers: TrackRevisionSnapshot["layers"],
+    metadata: Metadata = {},
+  ): Promise<void> {
+    for (const layer of layers ?? []) {
+      if (!layer.sourceLines || !isSyncedLyrics(lyrics)) {
+        await this.writeCommunity(trackId, null, layer.kind, layer.lang, [], []);
+        continue;
+      }
+      const { lines } = projectLayer(lyrics, { kind: layer.kind, sourceLines: layer.sourceLines }, metadata);
+      await this.writeCommunity(trackId, lyrics, layer.kind, layer.lang, layer.sourceLines, lines);
+    }
+  }
+
+  private async writeCommunity(
+    trackId: string,
+    lyrics: SyncedLyricsPayload | null,
+    kind: LyricLayerKind,
+    lang: string,
+    sourceLines: LyricLayerSourceLine[],
+    lines: LyricLayerLine[],
+  ): Promise<void> {
+    const key = and(
+      eq(trackLyricLayers.trackId, trackId),
+      eq(trackLyricLayers.kind, kind),
+      eq(trackLyricLayers.lang, lang),
+      eq(trackLyricLayers.source, COMMUNITY_SOURCE),
+    );
+    if (!lyrics || sourceLines.length === 0) {
+      await this.db.delete(trackLyricLayers).where(key);
+      return;
+    }
+    const wordLines = lyrics.filter(
+      (line) => Array.isArray(line) && line.some((item) => Array.isArray(item)),
+    ).length;
+    const now = new Date();
+    const row = {
+      authorship: "human" as const,
+      sourceLang: null,
+      status: "ok" as const,
+      sourceLines,
+      lines,
+      baseHash: lyricsBaseHash(lyrics),
+      coverage: wordLines > 0 ? lines.filter(Boolean).length / wordLines : 0,
+      meta: {},
+      checkedAt: now,
+      updatedAt: now,
+    };
+    await this.db
+      .insert(trackLyricLayers)
+      .values({ trackId, kind, lang, source: COMMUNITY_SOURCE, ...row })
+      .onConflictDoUpdate({
+        target: [
+          trackLyricLayers.trackId,
+          trackLyricLayers.kind,
+          trackLyricLayers.lang,
+          trackLyricLayers.source,
+        ],
+        set: row,
+      });
   }
 }

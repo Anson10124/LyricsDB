@@ -172,6 +172,14 @@ export interface TrackRevisionSnapshot {
     // Missing from snapshots taken before YouTube was supported
     youtubeId?: string | null;
   };
+  // The community layers (people's own translations and pronunciations) the
+  // edit replaced, by kind and language; sourceLines null when there was none.
+  // A revert puts them back.
+  layers?: Array<{
+    kind: LyricLayerKind;
+    lang: string;
+    sourceLines: LyricLayerSourceLine[] | null;
+  }>;
 }
 
 export const trackRevisions = pgTable(
@@ -182,7 +190,7 @@ export const trackRevisions = pgTable(
       .notNull()
       .references(() => tracks.id, { onDelete: "cascade" }),
     previous: jsonb("previous").$type<TrackRevisionSnapshot>().notNull(),
-    // Which parts the edit changed: 'lyrics' and/or 'ids'
+    // Which parts the edit changed: 'lyrics', 'ids' and/or 'layers'
     changed: jsonb("changed").$type<string[]>().default([]).notNull(),
     // Salted hash of the editor's IP, to spot repeat vandalism without storing IPs
     editorHash: varchar("editor_hash", { length: 64 }),

@@ -389,4 +389,22 @@ export class EditTrackDto {
   @IsOptional()
   @IsObject()
   ids?: Record<string, string | null>;
+
+  @ApiProperty({
+    required: false,
+    description:
+      "Translations and pronunciations to save as the community's own, one language each (up to 10): `kind` (`translation` or `pronunciation`), `lang` (a BCP 47 tag such as `en` or `ja-Latn`) and `lines`, one string or null per line of the lyrics the edit ends with. A community layer is chosen first for its language. All lines empty removes it. Changes to the inline translation or romaji in `lyrics` are saved the same way, in the language they're written in.",
+    type: "array",
+    items: {
+      type: "object",
+      properties: {
+        kind: { type: "string", enum: ["translation", "pronunciation"] },
+        lang: { type: "string", example: "en" },
+        lines: { type: "array", items: { type: "string", nullable: true } },
+      },
+    },
+  })
+  @IsOptional()
+  @IsArray()
+  layers?: unknown[];
 }

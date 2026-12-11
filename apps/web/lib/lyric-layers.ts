@@ -22,10 +22,15 @@ export interface LayerSummary {
 
 // The layers a track has, or null when the list can't be had (an older API or
 // database without layers): the player then works as before
-export async function fetchTrackLayers(trackId: string): Promise<LayerSummary[] | null> {
+// `fresh`: not a copy the browser kept (the editor, which may follow a save)
+export async function fetchTrackLayers(
+  trackId: string,
+  { fresh = false } = {},
+): Promise<LayerSummary[] | null> {
   try {
     const res = await apiFetch(
       `${getApiBaseUrl()}/api/tracks/${encodeURIComponent(trackId)}/layers`,
+      fresh ? { cache: "no-cache" } : {},
     );
     if (!res.ok) return null;
     const body = (await res.json()) as { layers?: LayerSummary[] };
@@ -50,6 +55,24 @@ export async function fetchLyricsWithLayers(
     if (!res.ok) return null;
     const body = (await res.json()) as unknown;
     return Array.isArray(body) ? (body as SyncedLyricsPayload) : null;
+  } catch {
+    return null;
+  }
+}
+
+// One stored layer's lines, one per line of the stored lyrics
+export async function fetchLayerLines(
+  trackId: string,
+  layerId: string,
+): Promise<Array<string | null> | null> {
+  try {
+    const res = await apiFetch(
+      `${getApiBaseUrl()}/api/tracks/${encodeURIComponent(trackId)}/layers/${encodeURIComponent(layerId)}`,
+      { cache: "no-cache" },
+    );
+    if (!res.ok) return null;
+    const body = (await res.json()) as { lines?: Array<string | null> };
+    return Array.isArray(body.lines) ? body.lines : null;
   } catch {
     return null;
   }

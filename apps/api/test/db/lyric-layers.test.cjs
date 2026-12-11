@@ -126,3 +126,94 @@ test("a source that has none doesn't hide the inline translation", async () => {
   const served = await layers.forLyrics(track, inline);
   assert.deepEqual(served.map((l) => l.source), ["legacy"]);
 });
+
+const communityOf = async (trackId) =>
+  (await layersOf(trackId))
+    .filter((row) => row.source === "community")
+    .map((row) => `${row.kind} ${row.lang}: ${row.lines.map((l) => l ?? "-").join("|")}`)
+    .sort();
+
+test("an edit saves each language sent as the community's own, and a revert puts back what it replaced", async () => {
+  const track = await storedTrack();
+
+  // A first edit adds English
+  await edits.editTrack(track.id, {
+    layers: [{ kind: "translation", lang: "en", lines: ["One", null, "Three"] }],
+  });
+  assert.deepEqual(await communityOf(track.id), ["translation en: One|-|Three"]);
+
+  // A second one changes it and adds a pronunciation
+  const second = await edits.editTrack(track.id, {
+    layers: [
+      { kind: "translation", lang: "EN", lines: ["One", "Two", "Three"] },
+      { kind: "pronunciation", lang: "ja-Latn", lines: ["zoru", null, null] },
+    ],
+  });
+  assert.deepEqual(await communityOf(second.id), [
+    "pronunciation ja-Latn: zoru|-|-",
+    "translation en: One|Two|Three",
+  ]);
+  const [revision] = await edits.listRevisions(track.id);
+  assert.deepEqual(revision.changed, ["layers"]);
+
+  // Reverting the second edit brings back the first English and removes the pronunciation
+  await edits.revertToRevision(track.id, revision.id);
+  assert.deepEqual(await communityOf(track.id), ["translation en: One|-|Three"]);
+
+  // All lines empty removes a language
+  await edits.editTrack(track.id, {
+    layers: [{ kind: "translation", lang: "en", lines: [null, "", null] }],
+  });
+  assert.deepEqual(await communityOf(track.id), []);
+});
+
+test("an edit of the inline translation is saved in its language, and lines follow the edited lyrics", async () => {
+  const track = await storedTrack();
+  const withTranslation = (texts) => lyrics.map((l, i) => (texts[i] ? [...l, texts[i]] : l));
+
+  // Only the words change: no layer
+  await edits.editTrack(track.id, { lyrics: [line(1000, "Zorb ul ka"), line(5000, "Melo"), line(9000, "Quin sala")] });
+  assert.deepEqual(await communityOf(track.id), []);
+
+  await edits.editTrack(track.id, { lyrics: withTranslation(["一行", "二行", "三行"]) });
+  assert.deepEqual(await communityOf(track.id), ["translation zh-Hans: 一行|二行|三行"]);
+  // It's chosen first for its language
+  const [stored] = await db.select().from(tracks).where(eq(tracks.id, track.id));
+  const served = await layers.apply(stored, withTranslation(["一行", "二行", "三行"]), { translation: ["zh"] });
+  assert.equal(served.choices[0].source, "community");
+
+  // Lines must match the lyrics the edit ends with
+  await assert.rejects(
+    edits.editTrack(track.id, { layers: [{ kind: "translation", lang: "en", lines: ["x"] }] }),
+    /one entry per line/,
+  );
+  await assert.rejects(
+    edits.editTrack(track.id, { layers: [{ kind: "translation", lang: "not a tag!", lines: [null, null, null] }] }),
+    /language tag/,
+  );
+});
+
+test("a language-only edit follows the stored lines, lines without words included; moving text isn't writing it", async () => {
+  // A line without words sits between the others (an instrumental gap)
+  const [track] = await db
+    .insert(tracks)
+    .values({
+      title: "Northern Lights",
+      artists: ["Aurora Vale"],
+      durationMs: 200000,
+      lyrics: [lyrics[0], [], lyrics[1], lyrics[2]],
+      lyricsType: "word",
+    })
+    .returning();
+  await edits.editTrack(track.id, {
+    layers: [{ kind: "translation", lang: "en", lines: ["One", null, "Two", null] }],
+  });
+  assert.deepEqual(await communityOf(track.id), ["translation en: One|-|Two|-"]);
+
+  // Inline translations moved one line down: the same texts, nobody's new text
+  const other = await storedTrack();
+  const withTexts = (texts) => lyrics.map((l, i) => (texts[i] ? [...l, texts[i]] : l));
+  await db.update(tracks).set({ lyrics: withTexts(["一", "二", null]) }).where(eq(tracks.id, other.id));
+  await edits.editTrack(other.id, { lyrics: withTexts([null, "一", "二"]) });
+  assert.deepEqual(await communityOf(other.id), []);
+});

@@ -26,14 +26,18 @@ import {
 } from "@repo/database";
 import {
   detectLyricsLanguage,
+  EDIT_LIMITS,
   editedLyricFlags,
+  inlineLayerCandidates,
   editedLyricsType,
   lyricsOverrunToleranceMs,
   payloadEndMs,
   validateEditedLyrics,
 } from "@repo/lyrics";
 import { YOUTUBE_ID_REGEX, type YouTubeVideo } from "@repo/music-resolver";
+import { canonicalLanguageTag } from "@repo/types";
 import type {
+  LyricLayerKind,
   SyncedLyricsPayload,
   TrackVersion,
   TrackVersionsResponse,
@@ -46,14 +50,31 @@ import { ResolverService } from "../resolver/resolver.service";
 import { StorageService } from "../storage/storage.service";
 import { PLATFORM_TRACK_FIELDS, type TrackIdField } from "./platform-ids";
 import { COMMUNITY_LYRICS_PROVIDER } from "./refresh-lock";
-import { LyricLayersService, lyricsLanguageOf } from "./lyric-layers.service";
+import {
+  COMMUNITY_SOURCE,
+  LyricLayersService,
+  lyricsLanguageOf,
+} from "./lyric-layers.service";
 
 export interface TrackEditInput {
   // The track's updatedAt when the editor opened; a newer row means someone else saved first
   baseUpdatedAt?: string;
   lyrics?: unknown;
   ids?: Partial<Record<TrackIdField, string | null>>;
+  // People's own translations and pronunciations, one entry per line of the
+  // lyrics the edit ends with; all empty removes that language's
+  layers?: unknown;
 }
+
+// A translation or pronunciation in one language, as an edit saves it
+export interface LayerEdit {
+  kind: LyricLayerKind;
+  lang: string;
+  lines: Array<string | null>;
+}
+
+// Most languages one edit can change
+const MAX_LAYER_EDITS = 10;
 
 // What each platform's IDs look like. Loose enough for every catalog's real IDs,
 // strict enough to catch a pasted URL or a typo.
@@ -182,7 +203,16 @@ export class TrackEditService {
     }
     const newLyrics = this.checkLyrics(track, currentLyrics, input.lyrics);
     const idChanges = this.checkIds(track, input.ids);
-    if (!newLyrics && idChanges.length === 0) {
+    // The lyrics the track ends with, which the layers' lines follow
+    const finalLyrics =
+      newLyrics ?? (Array.isArray(currentLyrics) ? (currentLyrics as SyncedLyricsPayload) : null);
+    const layerEdits = this.lyricLayers
+      ? this.mergeLayerEdits(
+          newLyrics ? this.inlineLayerEdits(currentLyrics, newLyrics, track) : [],
+          this.checkLayers(input.layers, finalLyrics),
+        )
+      : [];
+    if (!newLyrics && idChanges.length === 0 && layerEdits.length === 0) {
       throw new BadRequestException("Nothing was changed.");
     }
     await this.assertIdsAreFree(track.id, idChanges);
@@ -212,15 +242,23 @@ export class TrackEditService {
         sql`nullif(coalesce(${tracks.artwork}, '{}'::jsonb) - 'canvas', '{}'::jsonb)`;
     }
 
+    // The community layers this edit replaces, for a revert
+    const replacedLayers =
+      layerEdits.length > 0 ? await this.lyricLayers!.communitySnapshot(track.id, layerEdits) : [];
+
     const saved = await this.saveWithRevision(
       track,
       {
         id: revisionId,
         trackId: track.id,
-        previous: this.snapshot(track, currentLyrics),
+        previous: {
+          ...this.snapshot(track, currentLyrics),
+          ...(replacedLayers.length > 0 ? { layers: replacedLayers } : {}),
+        },
         changed: [
           ...(newLyrics ? ["lyrics"] : []),
           ...(idChanges.length > 0 ? ["ids"] : []),
+          ...(layerEdits.length > 0 ? ["layers"] : []),
         ],
         editorHash: this.hashIp(clientIp),
       },
@@ -230,7 +268,100 @@ export class TrackEditService {
       EDIT_CONFLICT_MESSAGE,
     );
     if (newLyrics) await this.reprojectLayers(saved, newLyrics);
+    for (const edit of layerEdits) {
+      await this.lyricLayers!.saveCommunity(saved.id, finalLyrics!, edit);
+    }
     return saved;
+  }
+
+  // Checks the translations and pronunciations an edit sends: each a kind, a
+  // language tag and one string (or null) per line of the lyrics it ends with
+  private checkLayers(raw: unknown, lyrics: SyncedLyricsPayload | null): LayerEdit[] {
+    if (raw === undefined || raw === null) return [];
+    if (!Array.isArray(raw)) throw new BadRequestException("`layers` must be a list.");
+    if (raw.length > MAX_LAYER_EDITS) {
+      throw new BadRequestException(`Change at most ${MAX_LAYER_EDITS} languages at a time.`);
+    }
+    if (raw.length > 0 && !lyrics) {
+      throw new BadRequestException("This track has no synced lyrics to add a translation to.");
+    }
+    const edits: LayerEdit[] = [];
+    for (const item of raw as Array<Record<string, unknown>>) {
+      const kind = item?.kind;
+      if (kind !== "translation" && kind !== "pronunciation") {
+        throw new BadRequestException("A layer's kind must be translation or pronunciation.");
+      }
+      const lang = typeof item.lang === "string" ? canonicalLanguageTag(item.lang) : null;
+      if (!lang || lang.length > 35) {
+        throw new BadRequestException(`"${String(item.lang)}" isn't a language tag such as en or zh-Hans.`);
+      }
+      const lines = item.lines;
+      if (!Array.isArray(lines) || lines.length !== lyrics!.length) {
+        throw new BadRequestException(
+          `A ${kind} needs one entry per line of the lyrics (${lyrics!.length}).`,
+        );
+      }
+      for (const line of lines) {
+        if (line !== null && typeof line !== "string") {
+          throw new BadRequestException(`Each line of a ${kind} must be text or null.`);
+        }
+        if (typeof line === "string" && line.length > EDIT_LIMITS.maxAnnotationLength) {
+          throw new BadRequestException(
+            `A ${kind} line can be at most ${EDIT_LIMITS.maxAnnotationLength} characters.`,
+          );
+        }
+      }
+      if (edits.some((e) => e.kind === kind && e.lang === lang)) {
+        throw new BadRequestException(`${lang} ${kind} is sent twice.`);
+      }
+      edits.push({ kind, lang, lines: lines as Array<string | null> });
+    }
+    return edits;
+  }
+
+  // An edit that writes new inline translation or romaji (the text stored with
+  // the lyrics) makes it a person's text in that language too: it's saved as
+  // its community layer, so choosing the language shows the edit
+  private inlineLayerEdits(
+    current: TrackRevisionSnapshot["lyrics"],
+    edited: SyncedLyricsPayload,
+    track: Track,
+  ): LayerEdit[] {
+    const slotTexts = (lyrics: unknown, slot: number): string[] =>
+      Array.isArray(lyrics)
+        ? lyrics.flatMap((line) => {
+            if (!Array.isArray(line)) return [];
+            const text = line.filter((item): item is string => typeof item === "string")[slot]?.trim();
+            return text ? [text] : [];
+          })
+        : [];
+    const language = detectLyricsLanguage(edited).language ?? track.lyricsLanguage;
+    const edits: LayerEdit[] = [];
+    for (const candidate of inlineLayerCandidates(edited, COMMUNITY_SOURCE, language)) {
+      const slot = candidate.kind === "translation" ? 0 : 1;
+      // Only text someone wrote: moving lines, removing some or changing the
+      // words alone doesn't make the stored text theirs
+      const before = new Set(slotTexts(current, slot));
+      if (!slotTexts(edited, slot).some((text) => !before.has(text))) continue;
+      edits.push({
+        kind: candidate.kind,
+        lang: candidate.lang,
+        lines: edited.map((line) =>
+          Array.isArray(line)
+            ? line.filter((item): item is string => typeof item === "string")[slot]?.trim() || null
+            : null,
+        ),
+      });
+    }
+    return edits;
+  }
+
+  // Languages sent explicitly win over the same language read from the inline text
+  private mergeLayerEdits(inline: LayerEdit[], explicit: LayerEdit[]): LayerEdit[] {
+    return [
+      ...inline.filter((a) => !explicit.some((b) => b.kind === a.kind && b.lang === a.lang)),
+      ...explicit,
+    ];
   }
 
   // Matches the track's translation and pronunciation layers to its new lyrics
@@ -434,12 +565,21 @@ export class TrackEditService {
         sql`nullif(coalesce(${tracks.artwork}, '{}'::jsonb) - 'canvas', '{}'::jsonb)`;
     }
 
+    // The community layers the reverted edit replaced go back; the ones they
+    // replace now are kept in this revision, so the revert can be undone too
+    const replacedLayers = previous.layers?.length
+      ? ((await this.lyricLayers?.communitySnapshot(track.id, previous.layers)) ?? [])
+      : [];
+
     const saved = await this.saveWithRevision(
       track,
       {
         id: newRevisionId,
         trackId: track.id,
-        previous: this.snapshot(track, currentLyrics),
+        previous: {
+          ...this.snapshot(track, currentLyrics),
+          ...(replacedLayers.length > 0 ? { layers: replacedLayers } : {}),
+        },
         changed: ["revert", ...revision.changed.filter((c) => c !== "revert")],
         editorHash: "admin",
       },
@@ -449,6 +589,10 @@ export class TrackEditService {
       REVERT_CONFLICT_MESSAGE,
     );
     await this.reprojectLayers(saved, previous.lyrics);
+    await this.lyricLayers?.restoreCommunity(saved.id, previous.lyrics, previous.layers, {
+      title: saved.title,
+      artist: saved.artists?.[0],
+    });
     return saved;
   }
 
