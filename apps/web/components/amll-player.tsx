@@ -50,6 +50,7 @@ import { LyricLayerMenu } from "@/components/lyric-layer-picker";
 import {
   fetchLyricsWithLayers,
   fetchTrackLayers,
+  hostChoice,
   initialChoice,
   layerOptions,
   readLayerPreference,
@@ -142,9 +143,12 @@ interface AmllPlayerProps {
   // of seeking, so whoever keeps the clock can move there
   onSeekRequest?: (positionMs: number) => void;
   // Set from outside, such as the embed's host page: the player follows these
-  // and hides its own button for each one given
+  // and hides its own choice for each one given. On, it shows the first of
+  // the languages there is, else the browser's, else the stored text.
   showTranslation?: boolean;
   showRomaji?: boolean;
+  translationLangs?: readonly string[];
+  pronunciationLangs?: readonly string[];
   // Hides the whole player, YouTube video included, but keeps it mounted and
   // laid out (AMLL measures its lines), so the position isn't lost
   hidden?: boolean;
@@ -288,6 +292,8 @@ export function AmllPlayer({
   onSeekRequest,
   showTranslation: showTranslationProp,
   showRomaji: showRomajiProp,
+  translationLangs,
+  pronunciationLangs,
   hidden = false,
 }: AmllPlayerProps) {
   const followOnly = followOnlyProp ?? Boolean(controls);
@@ -329,19 +335,16 @@ export function AmllPlayer({
   );
 
   // Translations and pronunciations to choose from. A kind set from outside
-  // (the embed's host page, the editor's unsaved lyrics) keeps its stored text
-  // and gets no picker.
-  const pickable: Record<LayerKind, boolean> = {
-    translation: showTranslationProp === undefined,
-    pronunciation: showRomajiProp === undefined,
+  // (the embed's host page) follows it and isn't in the menu.
+  const hostSet: Record<LayerKind, boolean> = {
+    translation: showTranslationProp !== undefined,
+    pronunciation: showRomajiProp !== undefined,
   };
-  const anyPickable = pickable.translation || pickable.pronunciation;
   const [layerList, setLayerList] = useState<{
     trackId: string;
     layers: LayerSummary[] | null;
   } | null>(null);
   useEffect(() => {
-    if (!anyPickable) return;
     let cancelled = false;
     void fetchTrackLayers(track.id).then((layers) => {
       if (!cancelled) setLayerList({ trackId: track.id, layers });
@@ -349,7 +352,7 @@ export function AmllPlayer({
     return () => {
       cancelled = true;
     };
-  }, [track.id, anyPickable]);
+  }, [track.id]);
   const trackLayers = layerList?.trackId === track.id ? layerList.layers : null;
   const options = useMemo(() => {
     // Until the list comes (or when it can't), the stored text is the one option
@@ -362,10 +365,10 @@ export function AmllPlayer({
       return listed.length > 0 ? listed : stored(kind, has);
     };
     return {
-      translation: pickable.translation ? of("translation", hasTranslation) : [],
-      pronunciation: pickable.pronunciation ? of("pronunciation", hasRomaji) : [],
+      translation: of("translation", hasTranslation),
+      pronunciation: of("pronunciation", hasRomaji),
     };
-  }, [trackLayers, pickable.translation, pickable.pronunciation, hasTranslation, hasRomaji]);
+  }, [trackLayers, hasTranslation, hasRomaji]);
 
   // The choice remembered from earlier songs, read once mounted (there's no
   // storage during server rendering)
@@ -386,7 +389,18 @@ export function AmllPlayer({
     trackId: string;
     choices: Partial<Record<LayerKind, LayerSummary | null>>;
   }>({ trackId: track.id, choices: {} });
+  const hostLangs: Record<LayerKind, readonly string[]> = {
+    translation: translationLangs ?? [],
+    pronunciation: pronunciationLangs ?? [],
+  };
+  const hostOn: Record<LayerKind, boolean | undefined> = {
+    translation: showTranslationProp,
+    pronunciation: showRomajiProp,
+  };
   const choiceOf = (kind: LayerKind): LayerSummary | null => {
+    if (hostSet[kind]) {
+      return hostOn[kind] ? hostChoice(options[kind], kind, hostLangs[kind], browserLanguages) : null;
+    }
     const own = picked.trackId === track.id ? picked.choices : {};
     if (kind in own) return own[kind] ?? null;
     return initialChoice(options[kind], preferences[kind], browserLanguages);
@@ -414,8 +428,8 @@ export function AmllPlayer({
     [track.id],
   );
 
-  const showTranslation = showTranslationProp ?? translationChoice !== null;
-  const showRomaji = showRomajiProp ?? pronunciationChoice !== null;
+  const showTranslation = translationChoice !== null;
+  const showRomaji = pronunciationChoice !== null;
 
   // Chosen layers come in the lyrics' own slots, filled in by the API so they
   // match the stored lines. Until they arrive, the stored lyrics show.
@@ -950,7 +964,12 @@ export function AmllPlayer({
   }, [isPlaying, durationMs, handleSeek]);
 
   // A follow-only player with nothing to toggle shows no bar at all
-  const layerButton = options.translation.length > 0 || options.pronunciation.length > 0;
+  // What the menu offers: the kinds not set from outside
+  const menuOptions = {
+    translation: hostSet.translation ? [] : options.translation,
+    pronunciation: hostSet.pronunciation ? [] : options.pronunciation,
+  };
+  const layerButton = menuOptions.translation.length > 0 || menuOptions.pronunciation.length > 0;
   const showBar =
     !followOnly ||
     Boolean(controls) ||
@@ -1032,12 +1051,12 @@ export function AmllPlayer({
           {layerButton && (
             <LyricLayerMenu
               translation={{
-                options: options.translation,
+                options: menuOptions.translation,
                 choice: translationChoice,
                 onChoice: onChoiceOf("translation"),
               }}
               pronunciation={{
-                options: options.pronunciation,
+                options: menuOptions.pronunciation,
                 choice: pronunciationChoice,
                 onChoice: onChoiceOf("pronunciation"),
               }}

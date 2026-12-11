@@ -69,6 +69,13 @@ export const configMessage = z.object({
   // host sends one of these, the embed follows it and hides its own button.
   translation: z.boolean().optional(),
   romanization: z.boolean().optional(),
+  // Which language to show, as BCP 47 tags in order of preference, comma-
+  // separated ("en", "zh-Hant,zh-Hans"). Naming one turns that kind on unless
+  // translation/romanization is false; the embed hides its own button for it.
+  // A pronunciation can also be named by its script alone ("Latn" is any
+  // romanization). Without a match: the browser's language, then the stored text.
+  translationLang: z.string().trim().max(100).optional(),
+  pronunciationLang: z.string().trim().max(100).optional(),
 });
 
 export const hostMessage = z.discriminatedUnion("type", [
