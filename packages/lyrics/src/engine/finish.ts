@@ -37,7 +37,7 @@ async function withAllLayers(
   const lyricsLanguage = detectLyricsLanguage(enriched.lyrics).language;
   const layers = [...(enriched.layers ?? [])];
   try {
-    const ttml = await responses.peekFetchedTtml();
+    const ttml = responses.peekFetchedTtml();
     if (ttml.appleMusic) {
       layers.push(...ttmlLayerCandidates(ttml.appleMusic, "apple-music", lyricsLanguage));
     }

@@ -76,16 +76,25 @@ export function createProviderResponses(
     canFetchAppleMusicLyrics(context) &&
     globalProviderLimiter.isAvailable("applemusiclyrics");
   let appleMusicTtmlPromise: Promise<string | null> | null = null;
+  // The TTML files once they have arrived, for peekFetchedTtml
+  let fetchedAppleMusicTtml: string | null = null;
+  let fetchedAmllDbTtml: string | null = null;
   const getAppleMusicTtml = () => {
     if (!canAskAppleMusic()) return Promise.resolve(null);
-    appleMusicTtmlPromise ??= globalProviderLimiter.schedule(
-      "applemusiclyrics",
-      () =>
-        fetchAppleMusicTtml(context, {
-          getDeveloperToken: (forceRefresh) =>
-            appleMusicToken!(undefined, forceRefresh),
-        }),
-    );
+    if (!appleMusicTtmlPromise) {
+      appleMusicTtmlPromise = globalProviderLimiter.schedule(
+        "applemusiclyrics",
+        () =>
+          fetchAppleMusicTtml(context, {
+            getDeveloperToken: (forceRefresh) =>
+              appleMusicToken!(undefined, forceRefresh),
+          }),
+      );
+      appleMusicTtmlPromise.then(
+        (ttml) => (fetchedAppleMusicTtml = ttml),
+        () => {},
+      );
+    }
     return appleMusicTtmlPromise;
   };
 
@@ -172,24 +181,20 @@ export function createProviderResponses(
           durationMs: context.durationMs,
         }),
       );
+      amllDbLyricsPromise.then(
+        (response) => (fetchedAmllDbTtml = response?.ttml ?? null),
+        () => {},
+      );
     }
     return amllDbLyricsPromise || Promise.resolve(null);
   };
 
-  // The TTML files this search already fetched, without asking for them again
-  const peekFetchedTtml = async (): Promise<{
+  // The TTML files this search has already received. Never asks for them, and
+  // never waits for a fetch still running (or queued behind a rate limit)
+  const peekFetchedTtml = (): {
     appleMusic: string | null;
     amllDb: string | null;
-  }> => {
-    const [appleMusic, amllDb] = await Promise.allSettled([
-      appleMusicTtmlPromise ?? Promise.resolve(null),
-      amllDbLyricsPromise ?? Promise.resolve(null),
-    ]);
-    return {
-      appleMusic: appleMusic.status === "fulfilled" ? appleMusic.value : null,
-      amllDb: amllDb.status === "fulfilled" ? (amllDb.value?.ttml ?? null) : null,
-    };
-  };
+  } => ({ appleMusic: fetchedAppleMusicTtml, amllDb: fetchedAmllDbTtml });
 
   return {
     canAskAppleMusic,
