@@ -352,3 +352,16 @@ export function projectLayer(
   });
   return { lines, coverage: filled / kept.length };
 }
+
+// Postgres can't store U+0000 in jsonb or text, and a few NetEase files end a
+// line with one: drop it from every string of a layer before it is written
+export function withoutNul<T>(value: T): T {
+  if (typeof value === "string") {
+    return (value.includes("\u0000") ? value.replaceAll("\u0000", "").trim() : value) as T;
+  }
+  if (Array.isArray(value)) return value.map(withoutNul) as T;
+  if (value && typeof value === "object" && !(value instanceof Date)) {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, withoutNul(v)])) as T;
+  }
+  return value;
+}
