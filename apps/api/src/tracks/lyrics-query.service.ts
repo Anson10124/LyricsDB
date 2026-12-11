@@ -543,6 +543,7 @@ export class LyricsQueryService {
         meta.isrc,
         resolved.source,
       );
+      await this.trackSync.saveLayers(finalTrack, lyricsData);
       const sanitized = this.trackLyrics.sanitizeTrack(finalTrack);
       const source = await this.platformIds.describeSource(options, finalTrack);
       let formattedLyrics: FormattedLyricsResult | undefined;

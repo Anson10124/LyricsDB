@@ -30,6 +30,8 @@ export interface TranslationSourceOptions {
   /** Already parsed timestamps, for formats or signed offsets LRC cannot encode. */
   translationLines?: TimestampedLine[];
   romaji?: string | null;
+  /** Already parsed romaji lines, used instead of `romaji`. */
+  romajiLines?: RomajiLineMatch[];
   referenceLrc?: string | null;
   metadata?: { title?: string; artist?: string };
 }
@@ -1224,12 +1226,17 @@ export function alignTranslationsAndRomaji(
   }
 
   // 2. Align Romaji
-  if (sources.romaji && typeof sources.romaji === "string") {
-    const romajiCandidates = parseRomajiSource(
-      sources.romaji,
-      sources.metadata,
-      sources.referenceLrc || undefined,
-    );
+  if (
+    sources.romajiLines ||
+    (sources.romaji && typeof sources.romaji === "string")
+  ) {
+    const romajiCandidates =
+      sources.romajiLines ??
+      parseRomajiSource(
+        sources.romaji!,
+        sources.metadata,
+        sources.referenceLrc || undefined,
+      );
 
     if (romajiCandidates.length > 0) {
       alignSequenceDP(

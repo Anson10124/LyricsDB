@@ -15,6 +15,7 @@ import { TrackEditService } from "./track-edit.service";
 import { PlatformSearchService } from "./platform-search.service";
 import { LyricsCandidatesService } from "./lyrics-candidates.service";
 import { CanvasService } from "./canvas.service";
+import { LyricLayersService } from "./lyric-layers.service";
 
 @Module({
   imports: [ResolverModule, ActivityModule, TurnstileModule],
@@ -31,6 +32,7 @@ import { CanvasService } from "./canvas.service";
     TrackLookupService,
     LyricsQueryService,
     CanvasService,
+    LyricLayersService,
   ],
   exports: [TracksService],
 })

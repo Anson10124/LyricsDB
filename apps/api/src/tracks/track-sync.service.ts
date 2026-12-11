@@ -22,7 +22,7 @@ import {
   runWithAbortSignal,
   type ResolveResult,
 } from "@repo/music-resolver";
-import { LyricsEngine } from "@repo/lyrics";
+import { LyricsEngine, type LyricLayerCandidate } from "@repo/lyrics";
 import type {
   GetOrSyncTrackOptions,
   LyricsType,
@@ -52,6 +52,7 @@ import {
 import { PlatformIdService, toPlatformIdRef } from "./platform-id.service";
 import { TrackLyricsService } from "./track-lyrics.service";
 import { CanvasService } from "./canvas.service";
+import { LyricLayersService, lyricsLanguageOf } from "./lyric-layers.service";
 
 // Postgres unique_violation, or a driver message saying the same. drizzle
 // wraps driver errors, so both checks look through the error's cause chain.
@@ -93,6 +94,7 @@ export class TrackSyncService {
     private readonly trackLyrics: TrackLyricsService,
     private readonly canvas: CanvasService,
     @Optional() private readonly cdnCache?: CdnCacheService,
+    @Optional() private readonly lyricLayers?: LyricLayersService,
   ) {
     this.lyricsEngine = createLyricsEngine(db);
   }
@@ -315,11 +317,31 @@ export class TrackSyncService {
       existingTrack,
     );
 
-    return this.saveTrackWithPlatformIds(
+    const saved = await this.saveTrackWithPlatformIds(
       newTrackData,
       validIds,
       meta.isrc,
       resolved.source,
+    );
+    await this.saveLayers(saved, lyricsData);
+    return saved;
+  }
+
+  // Stores the translation and pronunciation layers a fresh lyrics resolve found
+  // (none when the stored lyrics were kept)
+  async saveLayers(
+    track: Track,
+    lyricsData: {
+      resolvedRawLyrics: unknown;
+      layers?: LyricLayerCandidate[];
+    },
+  ): Promise<void> {
+    if (!lyricsData.layers) return;
+    await this.lyricLayers?.saveResolved(
+      track.id,
+      lyricsData.resolvedRawLyrics,
+      lyricsData.layers,
+      { title: track.title, artist: track.artists?.[0] },
     );
   }
 
@@ -376,6 +398,9 @@ export class TrackSyncService {
     lyricsProvider: string | null;
     hasTranslation: boolean;
     hasRomaji: boolean;
+    lyricsLanguage: string | null;
+    // Set only when the lyrics were resolved again, not kept
+    layers?: LyricLayerCandidate[];
     resolvedRawLyrics:
       | SyncedLyricsPayload
       | string
@@ -388,6 +413,8 @@ export class TrackSyncService {
     let lyricsProvider = existingTrack?.lyricsProvider ?? null;
     let hasTranslation = existingTrack?.hasTranslation ?? false;
     let hasRomaji = existingTrack?.hasRomaji ?? false;
+    let lyricsLanguage = existingTrack?.lyricsLanguage ?? null;
+    let layers: LyricLayerCandidate[] | undefined;
     let resolvedRawLyrics:
       | SyncedLyricsPayload
       | string
@@ -428,6 +455,9 @@ export class TrackSyncService {
         resolvedRawLyrics = resolvedLyrics.lyrics;
         hasTranslation = Boolean(resolvedLyrics.hasTranslation);
         hasRomaji = Boolean(resolvedLyrics.hasRomaji);
+        lyricsLanguage =
+          resolvedLyrics.lyricsLanguage ?? lyricsLanguageOf(resolvedLyrics.lyrics);
+        layers = resolvedLyrics.layers ?? [];
 
         if (this.storageService.isConfigured()) {
           const trackKey = existingTrack?.id || randomUUID();
@@ -445,6 +475,8 @@ export class TrackSyncService {
     if (!resolvedRawLyrics && existingTrack) {
       resolvedRawLyrics = await this.trackLyrics.resolveTrackLyrics(existingTrack);
     }
+    // Kept lyrics from before the language was recorded get it now
+    if (!lyricsLanguage) lyricsLanguage = lyricsLanguageOf(resolvedRawLyrics);
 
     return {
       lyricsType,
@@ -453,6 +485,8 @@ export class TrackSyncService {
       lyricsProvider,
       hasTranslation,
       hasRomaji,
+      lyricsLanguage,
+      layers,
       resolvedRawLyrics,
     };
   }
@@ -467,6 +501,7 @@ export class TrackSyncService {
       lyricsProvider: string | null;
       hasTranslation?: boolean;
       hasRomaji?: boolean;
+      lyricsLanguage?: string | null;
     },
     existingTrack?: Track | null,
   ): NewTrack {
@@ -503,6 +538,8 @@ export class TrackSyncService {
         lyricsData.hasTranslation ?? existingTrack?.hasTranslation ?? false,
       hasRomaji:
         lyricsData.hasRomaji ?? existingTrack?.hasRomaji ?? false,
+      lyricsLanguage:
+        lyricsData.lyricsLanguage ?? existingTrack?.lyricsLanguage ?? null,
       isVerified: existingTrack?.isVerified ?? false,
       needsEnrichment: false,
     };
