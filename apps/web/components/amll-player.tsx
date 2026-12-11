@@ -13,7 +13,6 @@ import { createPortal } from "react-dom";
 import dynamic from "next/dynamic";
 import { AnimatePresence, motion } from "motion/react";
 import {
-  CaseSensitive,
   HeadphoneOff,
   Headphones,
   Languages,
@@ -47,7 +46,7 @@ import {
   type YouTubePlayerHandle,
 } from "@/components/youtube-player";
 import { PillButton } from "@/components/pill-button";
-import { LyricLayerPicker } from "@/components/lyric-layer-picker";
+import { LyricLayerMenu } from "@/components/lyric-layer-picker";
 import {
   fetchLyricsWithLayers,
   fetchTrackLayers,
@@ -261,6 +260,7 @@ export function PlayerBar({
 }) {
   return (
     <motion.div
+      data-player-bar
       initial={{ opacity: 0, y: 16, scale: 0.96 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       transition={{ ...spring.smooth, delay: 0.35 }}
@@ -393,6 +393,12 @@ export function AmllPlayer({
   };
   const translationChoice = choiceOf("translation");
   const pronunciationChoice = choiceOf("pronunciation");
+  // What the menu's "On" turns on: the remembered language, else the browser's,
+  // else the stored text, else the first
+  const onChoiceOf = (kind: LayerKind): LayerSummary | null =>
+    initialChoice(options[kind], { on: true, langs: preferences[kind]?.langs ?? [] }, browserLanguages) ??
+    options[kind][0] ??
+    null;
   const choose = useCallback(
     (kind: LayerKind, choice: LayerSummary | null) => {
       setPicked((prev) => ({
@@ -944,13 +950,11 @@ export function AmllPlayer({
   }, [isPlaying, durationMs, handleSeek]);
 
   // A follow-only player with nothing to toggle shows no bar at all
-  const translationButton = options.translation.length > 0;
-  const romajiButton = options.pronunciation.length > 0;
+  const layerButton = options.translation.length > 0 || options.pronunciation.length > 0;
   const showBar =
     !followOnly ||
     Boolean(controls) ||
-    translationButton ||
-    romajiButton ||
+    layerButton ||
     canPreview;
 
   if (!isClient) {
@@ -1025,25 +1029,22 @@ export function AmllPlayer({
               />
             </>
           )}
-          {translationButton && (
-            <LyricLayerPicker
-              kind="translation"
-              options={options.translation}
-              choice={translationChoice}
-              onChoose={(choice) => choose("translation", choice)}
+          {layerButton && (
+            <LyricLayerMenu
+              translation={{
+                options: options.translation,
+                choice: translationChoice,
+                onChoice: onChoiceOf("translation"),
+              }}
+              pronunciation={{
+                options: options.pronunciation,
+                choice: pronunciationChoice,
+                onChoice: onChoiceOf("pronunciation"),
+              }}
+              onChoose={choose}
             >
               <Languages className="size-4" />
-            </LyricLayerPicker>
-          )}
-          {romajiButton && (
-            <LyricLayerPicker
-              kind="pronunciation"
-              options={options.pronunciation}
-              choice={pronunciationChoice}
-              onChoose={(choice) => choose("pronunciation", choice)}
-            >
-              <CaseSensitive className="size-4" />
-            </LyricLayerPicker>
+            </LyricLayerMenu>
           )}
           {canPreview && (
             <PillButton

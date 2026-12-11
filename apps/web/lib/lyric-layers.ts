@@ -124,15 +124,35 @@ function displayName(lang: string, inLocale: string): string | null {
   }
 }
 
+const SCRIPT_LABELS: Record<string, string> = {
+  latn: "Romanized",
+  kana: "Katakana",
+  hira: "Hiragana",
+  hang: "Hangul",
+  cyrl: "Cyrillic",
+};
+
 // A translation is named in its own language ("Español", "简体中文"), so a
-// reader finds theirs; a pronunciation in English by the language it reads
-// and its script ("Japanese (Latin)"), since its readers may not read the
-// original
+// reader finds theirs; a pronunciation by the script it's written in
+// ("Romanized", "Katakana"): it reads the song's own language
 export function layerLanguageLabel(layer: Pick<LayerSummary, "kind" | "lang">): string {
-  const name =
-    layer.kind === "translation" ? displayName(layer.lang, layer.lang) : displayName(layer.lang, "en");
+  if (!layer.lang) return layer.kind === "translation" ? "Translation" : "Pronunciation";
+  if (layer.kind === "pronunciation") {
+    const script = layer.lang.split("-").find((part, i) => i > 0 && part.length === 4);
+    const label = script && SCRIPT_LABELS[script.toLowerCase()];
+    if (label) return label;
+    return displayName(layer.lang, "en") ?? layer.lang;
+  }
+  const name = displayName(layer.lang, layer.lang);
   if (!name || name === layer.lang) return layer.lang;
   return name.charAt(0).toLocaleUpperCase(layer.lang) + name.slice(1);
+}
+
+// The language's English name ("Simplified Chinese"), for the line under a
+// translation named in its own language
+export function layerEnglishName(layer: Pick<LayerSummary, "lang">): string | null {
+  if (!layer.lang) return null;
+  return displayName(layer.lang, "en");
 }
 
 const SOURCE_LABELS: Record<string, string> = {
