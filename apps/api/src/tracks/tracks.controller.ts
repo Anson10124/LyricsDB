@@ -4,6 +4,7 @@ import {
   Get,
   HttpCode,
   MessageEvent,
+  NotFoundException,
   Optional,
   Param,
   ParseUUIDPipe,
@@ -34,25 +35,36 @@ import {
 import { Throttle } from "@nestjs/throttler";
 import type { Response } from "express";
 import { Observable } from "rxjs";
-import { SUPPORTED_LYRIC_FORMATS } from "@repo/types";
+import { bestLayerPerLanguage, layerToLrc } from "@repo/lyrics";
+import { SUPPORTED_LYRIC_FORMATS, type SyncedLyricsPayload } from "@repo/types";
 import { TracksService } from "./tracks.service";
 import { TrackEditService } from "./track-edit.service";
 import { PlatformSearchService } from "./platform-search.service";
 import { LyricsCandidatesService } from "./lyrics-candidates.service";
 import {
+  LyricLayerDto,
   LyricsCandidatesResponseDto,
   PlatformSearchResponseDto,
   TrackMetadataDto,
+  TrackLayersResponseDto,
   TrackWithSourceDto,
   TrackNeighborsDto,
   TrackRevisionDto,
   TrackVersionDto,
   TrackVersionsResponseDto,
 } from "./dto/track-response.dto";
-import { lyricsEventStream, sendLyricsResponse } from "./lyrics-response";
+import {
+  lyricsCachePolicy,
+  lyricsEventStream,
+  sendLyricsResponse,
+} from "./lyrics-response";
+import { ApiLyricLayerQueries, LYRIC_LAYER_HEADERS_DOC } from "./lyric-layers.docs";
+import { LyricLayersService, type TrackLayer } from "./lyric-layers.service";
 import { ErrorResponseDto } from "../common/dto/error-response.dto";
 import {
   EditTrackDto,
+  LayerFormatQueryDto,
+  layerRequestOf,
   LyricsByIdQueryDto,
   PlatformSearchQueryDto,
   TrackQueryDto,
@@ -85,6 +97,7 @@ export class TracksController {
     private readonly lyricsCandidatesService: LyricsCandidatesService,
     @Optional() private readonly ipRateLimiter?: IpRateLimiterService,
     @Optional() private readonly cdnCache?: CdnCacheService,
+    @Optional() private readonly lyricLayers?: LyricLayersService,
   ) {}
 
   // How long a CDN may keep a response that shows a track
@@ -126,6 +139,7 @@ export class TracksController {
     description: "Output lyric format (default: json)",
     example: "json",
   })
+  @ApiLyricLayerQueries()
   @ApiQuery({
     name: "forceRefresh",
     required: false,
@@ -726,9 +740,11 @@ export class TracksController {
     description: "Output lyric format (default: json)",
     example: "json",
   })
+  @ApiLyricLayerQueries()
   @ApiResponse({
     status: 200,
     description: "Formatted synchronized lyrics output in requested format",
+    headers: LYRIC_LAYER_HEADERS_DOC,
     content: {
       "application/json": {
         schema: {
@@ -788,6 +804,7 @@ export class TracksController {
       {
         trackId,
         format: query.format || "json",
+        layers: layerRequestOf(query),
       },
       clientIp,
     );
@@ -795,7 +812,125 @@ export class TracksController {
     // changes can't purge it). Browsers always revalidate, so someone reloading
     // after an edit sees it. Errors (not found, rate limited) never reach here
     // and aren't cached.
-    setCdnCache(res, this.trackPolicy(), [result.trackId]);
+    setCdnCache(res, lyricsCachePolicy(result, this.trackPolicy()), [result.trackId]);
     return sendLyricsResponse(result, res);
+  }
+
+  // A track's layers, matched to its current lyrics
+  private async trackLayers(
+    trackId: string,
+    clientIp: string,
+  ): Promise<{ lyrics: SyncedLyricsPayload; layers: TrackLayer[] }> {
+    const track = await this.tracksService.findById(trackId, clientIp);
+    const lyrics = await this.tracksService.resolveTrackLyrics(track);
+    if (!Array.isArray(lyrics) || lyrics.length === 0 || !this.lyricLayers) {
+      return { lyrics: [], layers: [] };
+    }
+    const synced = lyrics as SyncedLyricsPayload;
+    return { lyrics: synced, layers: await this.lyricLayers.forLyrics(track, synced) };
+  }
+
+  @ApiTags("Lyrics")
+  @ApiOperation({
+    summary: "List a track's translations and pronunciations",
+    description:
+      "Every translation and pronunciation stored for the track, one per language and source, with where it came from and how many lines it fills. Choose one in any lyrics request with `translation`, `pronunciation` or `layer` (60 RPM/IP).",
+  })
+  @ApiParam({
+    name: "id",
+    description: "Track internal database UUID",
+    example: "791f8b9b-9593-46ce-9852-b1801d88a5d1",
+  })
+  @ApiOkResponse({ type: TrackLayersResponseDto })
+  @ApiNotFoundResponse({ type: ErrorResponseDto, description: "Track not found" })
+  @Get("tracks/:id/layers")
+  async listLayers(
+    @Param("id", new ParseUUIDPipe({ version: "4" })) trackId: string,
+    @ClientIp() clientIp: string,
+    @Res({ passthrough: true }) res?: Response,
+  ): Promise<TrackLayersResponseDto> {
+    const { layers } = await this.trackLayers(trackId, clientIp);
+    const preferred = new Set<TrackLayer>();
+    for (const kind of ["translation", "pronunciation"] as const) {
+      for (const layer of bestLayerPerLanguage(layers, kind).values()) preferred.add(layer);
+    }
+    const kindOrder = { translation: 0, pronunciation: 1 };
+    const summaries = [...layers]
+      .sort(
+        (a, b) =>
+          kindOrder[a.kind] - kindOrder[b.kind] ||
+          a.lang.localeCompare(b.lang) ||
+          Number(preferred.has(b)) - Number(preferred.has(a)) ||
+          (b.coverage ?? 0) - (a.coverage ?? 0),
+      )
+      .map((layer) => ({
+        id: layer.id,
+        kind: layer.kind,
+        lang: layer.lang,
+        source: layer.source,
+        authorship: layer.authorship,
+        coverage: layer.coverage === null ? null : Math.round(layer.coverage * 1000) / 1000,
+        preferred: preferred.has(layer),
+      }));
+    // A list without layers may gain some moments later (a resolve saves them
+    // just after the track), and saving them doesn't purge the cache
+    setCdnCache(
+      res,
+      summaries.length > 0 ? this.trackPolicy() : CDN_POLICIES.trackUnpurged,
+      [trackId],
+    );
+    return { layers: summaries };
+  }
+
+  @ApiTags("Lyrics")
+  @ApiOperation({
+    summary: "Get one translation or pronunciation of a track",
+    description:
+      "One layer's text for each line of the track's lyrics, by line index, so several translations can be shown together. With `format=lrc`, the layer alone as LRC, each line timed by its lyrics line (60 RPM/IP).",
+  })
+  @ApiParam({
+    name: "id",
+    description: "Track internal database UUID",
+    example: "791f8b9b-9593-46ce-9852-b1801d88a5d1",
+  })
+  @ApiParam({ name: "layerId", description: "A layer ID from the track's layer list" })
+  @ApiQuery({
+    name: "format",
+    required: false,
+    enum: ["json", "lrc"],
+    description: "json (default) or lrc",
+  })
+  @ApiOkResponse({ type: LyricLayerDto })
+  @ApiNotFoundResponse({ type: ErrorResponseDto, description: "Track or layer not found" })
+  @Get("tracks/:id/layers/:layerId")
+  async getLayer(
+    @Param("id", new ParseUUIDPipe({ version: "4" })) trackId: string,
+    @Param("layerId", new ParseUUIDPipe()) layerId: string,
+    @Query() query: LayerFormatQueryDto,
+    @ClientIp() clientIp: string,
+    @Res() res?: Response,
+  ) {
+    const { lyrics, layers } = await this.trackLayers(trackId, clientIp);
+    const layer = layers.find((l) => l.id === layerId.toLowerCase());
+    if (!layer) throw new NotFoundException("This track has no such layer.");
+    setCdnCache(res, this.trackPolicy(), [trackId]);
+    if (query.format === "lrc") {
+      const lrc = layerToLrc(lyrics, layer.lines);
+      res?.setHeader("Content-Type", "text/plain; charset=utf-8");
+      return res ? res.send(lrc) : lrc;
+    }
+    const body: LyricLayerDto = {
+      id: layer.id,
+      kind: layer.kind,
+      lang: layer.lang,
+      source: layer.source,
+      authorship: layer.authorship,
+      coverage: layer.coverage === null ? null : Math.round(layer.coverage * 1000) / 1000,
+      preferred: bestLayerPerLanguage(layers, layer.kind).get(layer.lang) === layer,
+      lines: layer.lines.map((line) =>
+        line === null ? null : typeof line === "string" ? line : line.text,
+      ),
+    };
+    return res ? res.json(body) : body;
   }
 }

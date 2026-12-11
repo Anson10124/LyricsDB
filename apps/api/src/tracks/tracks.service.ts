@@ -112,11 +112,9 @@ export class TracksService {
   }
 
   getLyricsBySearch(
-    query: string,
-    format?: string,
-    clientIp?: string,
+    ...args: Parameters<LyricsQueryService["getLyricsBySearch"]>
   ): Promise<TrackLyricsResult> {
-    return this.lyricsQuery.getLyricsBySearch(query, format, clientIp);
+    return this.lyricsQuery.getLyricsBySearch(...args);
   }
 
   // Search results carry their stored Canvas

@@ -126,3 +126,30 @@ export function matchLanguageTag(
   }
   return null;
 }
+
+// Shortest share of a track's lines a layer must fill to be chosen when a
+// request asks for its language; thinner layers are still listed
+export const LYRIC_LAYER_MIN_COVERAGE = 0.5;
+
+// What a lyrics request asks for (query parameters translation, pronunciation
+// and layer). A kind left out keeps the lyrics' own inline text, as stored.
+export interface LyricLayerRequest {
+  // Language preferences, first available wins; ["none"] leaves it empty
+  translation?: string[];
+  pronunciation?: string[];
+  // Exact layers by ID (at most one per kind); they win over the preferences
+  layerIds?: string[];
+}
+
+// The layer a request got for one kind, for the X-Lyrics-Translation /
+// X-Lyrics-Pronunciation headers and the SSE "done" event
+export interface LyricLayerChoice {
+  kind: LyricLayerKind;
+  // "unavailable" when nothing matched the request, "off" when it asked for "none"
+  status: "ok" | "unavailable" | "off";
+  lang?: string;
+  source?: string;
+  authorship?: LyricLayerAuthorship;
+  // Null for the inline text of tracks saved before layers existed
+  layerId?: string | null;
+}

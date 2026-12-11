@@ -66,6 +66,8 @@ async function bootstrap() {
       "X-Match-Track-Id",
       "X-Cached-In-DB",
       "X-Lyrics-Timing-Reliable",
+      "X-Lyrics-Translation",
+      "X-Lyrics-Pronunciation",
     ],
     maxAge: 86400,
   });

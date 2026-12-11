@@ -54,6 +54,15 @@ Apple Music and Lyricify are off unless the server has an account set up for the
 
 ---
 
+### Translations and pronunciations
+
+Every translation and pronunciation a lookup finds is kept, each labelled with its language and source, so you can [choose one](/docs/api-overview#translations-and-pronunciations):
+
+- **Apple Music**: a translation and a Latin-letter pronunciation where Apple has them. Apple marks some as machine-made, and so does the API (`authorship=machine`).
+- **NetEase**: translations (mostly Simplified Chinese, written by people) and romanizations.
+- **QQ Music**: translations (often machine-made, so marked `unknown`) and romanizations.
+- **AMLL TTML DB, Lyricify, Deezer**: their own translations, where they have them.
+
 ## How the best lyrics are picked
 
 LyricsDB works in three tiers, so a song gets word timing whenever any source has it:

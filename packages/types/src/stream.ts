@@ -1,3 +1,4 @@
+import type { LyricLayerChoice, LyricLayerRequest } from "./layers.js";
 import type { FormattedLyricsResult, SupportedLyricFormat } from "./lyrics.js";
 import type {
   GetOrSyncTrackOptions,
@@ -27,6 +28,7 @@ export interface ProgressLogEvent {
 export interface StreamLyricsOptions extends GetOrSyncTrackOptions {
   format?: SupportedLyricFormat | string;
   forceRefresh?: boolean;
+  layers?: LyricLayerRequest;
 }
 
 export interface StreamLyricsDonePayload {
@@ -34,4 +36,6 @@ export interface StreamLyricsDonePayload {
   lyrics?: FormattedLyricsResult["content"];
   format?: string;
   contentType?: string;
+  // Which translation and pronunciation were sent, when the request asked for any
+  layers?: LyricLayerChoice[];
 }

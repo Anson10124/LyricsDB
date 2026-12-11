@@ -286,6 +286,9 @@ export function formatLyricsPayload(
     | undefined,
   format: string = "json",
   metadata: { title?: string; artist?: string; album?: string } = {},
+  // Languages of the inline translation and romaji, when a request chose them
+  // (TTML labels them; it assumes Simplified Chinese and Japanese romaji)
+  languages: { translation?: string; pronunciation?: string } = {},
 ): FormattedLyricsResult {
   const normFormat = format
     .toLowerCase()
@@ -356,8 +359,8 @@ export function formatLyricsPayload(
         amllLines as unknown as Parameters<typeof toTTMLResult>[0],
         amllMeta,
         {
-          translationLanguage: "zh-Hans",
-          romanizationLanguage: "ja-Latn",
+          translationLanguage: languages.translation || "zh-Hans",
+          romanizationLanguage: languages.pronunciation || "ja-Latn",
         },
       );
 

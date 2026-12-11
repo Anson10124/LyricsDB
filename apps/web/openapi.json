@@ -517,6 +517,36 @@
             }
           },
           {
+            "name": "translation",
+            "required": false,
+            "in": "query",
+            "description": "Translation languages in order of preference, as BCP 47 tags (up to 5, comma-separated): the first the track has fills the translation. \"zh\" matches \"zh-Hans\" and \"zh-Hant\". \"none\" leaves it out. When none of them is available the translation is left out, never sent in another language. Leave it out to get the translation stored with the lyrics.",
+            "schema": {
+              "example": "en,zh-Hans",
+              "type": "string"
+            }
+          },
+          {
+            "name": "pronunciation",
+            "required": false,
+            "in": "query",
+            "description": "Pronunciation (romanization) languages in order of preference, as BCP 47 tags naming the language read and its script: \"ja-Latn\" is Japanese in Latin letters, \"ko-Kana\" Korean in Katakana. \"ja\" matches \"ja-Latn\". \"none\" leaves it out. Leave it out to get the romaji stored with the lyrics.",
+            "schema": {
+              "example": "ja-Latn",
+              "type": "string"
+            }
+          },
+          {
+            "name": "layer",
+            "required": false,
+            "in": "query",
+            "description": "Exact layers to send, by the IDs GET /api/tracks/{id}/layers lists: one translation and/or one pronunciation, comma-separated. Wins over translation and pronunciation.",
+            "schema": {
+              "example": "0b8f6c3e-2a4d-4f1e-9c7b-5d3e2f1a0b9c",
+              "type": "string"
+            }
+          },
+          {
             "name": "format",
             "required": false,
             "in": "query",
@@ -624,6 +654,36 @@
             "description": "Direct song/track URL from any streaming platform",
             "schema": {
               "example": "https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT",
+              "type": "string"
+            }
+          },
+          {
+            "name": "translation",
+            "required": false,
+            "in": "query",
+            "description": "Translation languages in order of preference, as BCP 47 tags (up to 5, comma-separated): the first the track has fills the translation. \"zh\" matches \"zh-Hans\" and \"zh-Hant\". \"none\" leaves it out. When none of them is available the translation is left out, never sent in another language. Leave it out to get the translation stored with the lyrics.",
+            "schema": {
+              "example": "en,zh-Hans",
+              "type": "string"
+            }
+          },
+          {
+            "name": "pronunciation",
+            "required": false,
+            "in": "query",
+            "description": "Pronunciation (romanization) languages in order of preference, as BCP 47 tags naming the language read and its script: \"ja-Latn\" is Japanese in Latin letters, \"ko-Kana\" Korean in Katakana. \"ja\" matches \"ja-Latn\". \"none\" leaves it out. Leave it out to get the romaji stored with the lyrics.",
+            "schema": {
+              "example": "ja-Latn",
+              "type": "string"
+            }
+          },
+          {
+            "name": "layer",
+            "required": false,
+            "in": "query",
+            "description": "Exact layers to send, by the IDs GET /api/tracks/{id}/layers lists: one translation and/or one pronunciation, comma-separated. Wins over translation and pronunciation.",
+            "schema": {
+              "example": "0b8f6c3e-2a4d-4f1e-9c7b-5d3e2f1a0b9c",
               "type": "string"
             }
           },
@@ -739,6 +799,36 @@
             }
           },
           {
+            "name": "translation",
+            "required": false,
+            "in": "query",
+            "description": "Translation languages in order of preference, as BCP 47 tags (up to 5, comma-separated): the first the track has fills the translation. \"zh\" matches \"zh-Hans\" and \"zh-Hant\". \"none\" leaves it out. When none of them is available the translation is left out, never sent in another language. Leave it out to get the translation stored with the lyrics.",
+            "schema": {
+              "example": "en,zh-Hans",
+              "type": "string"
+            }
+          },
+          {
+            "name": "pronunciation",
+            "required": false,
+            "in": "query",
+            "description": "Pronunciation (romanization) languages in order of preference, as BCP 47 tags naming the language read and its script: \"ja-Latn\" is Japanese in Latin letters, \"ko-Kana\" Korean in Katakana. \"ja\" matches \"ja-Latn\". \"none\" leaves it out. Leave it out to get the romaji stored with the lyrics.",
+            "schema": {
+              "example": "ja-Latn",
+              "type": "string"
+            }
+          },
+          {
+            "name": "layer",
+            "required": false,
+            "in": "query",
+            "description": "Exact layers to send, by the IDs GET /api/tracks/{id}/layers lists: one translation and/or one pronunciation, comma-separated. Wins over translation and pronunciation.",
+            "schema": {
+              "example": "0b8f6c3e-2a4d-4f1e-9c7b-5d3e2f1a0b9c",
+              "type": "string"
+            }
+          },
+          {
             "name": "q",
             "required": false,
             "in": "query",
@@ -776,6 +866,20 @@
           "200": {
             "description": "Formatted synchronized lyrics payload. The X-Lyrics-Timing-Reliable header is \"false\" when the request named an official music video: the lyrics are timed to the song, which the video may not line up with.",
             "headers": {
+              "X-Lyrics-Translation": {
+                "description": "Only sent when the request asked for a translation: \"<language>; source=<source>; authorship=<human|machine|unknown>; layer=<id>\", \"unavailable\" when the track has none of the languages asked for, or \"none\"",
+                "schema": {
+                  "type": "string",
+                  "example": "en; source=apple-music; authorship=human"
+                }
+              },
+              "X-Lyrics-Pronunciation": {
+                "description": "Only sent when the request asked for a pronunciation: \"<language>; source=<source>; authorship=<human|machine|unknown>; layer=<id>\", \"unavailable\" when the track has none of the languages asked for, or \"none\"",
+                "schema": {
+                  "type": "string",
+                  "example": "en; source=apple-music; authorship=human"
+                }
+              },
               "X-Lyrics-Timing-Reliable": {
                 "description": "Only sent, as false, when the times may not fit the requested music video",
                 "schema": {
@@ -943,6 +1047,36 @@
             }
           },
           {
+            "name": "translation",
+            "required": false,
+            "in": "query",
+            "description": "Translation languages in order of preference, as BCP 47 tags (up to 5, comma-separated): the first the track has fills the translation. \"zh\" matches \"zh-Hans\" and \"zh-Hant\". \"none\" leaves it out. When none of them is available the translation is left out, never sent in another language. Leave it out to get the translation stored with the lyrics.",
+            "schema": {
+              "example": "en,zh-Hans",
+              "type": "string"
+            }
+          },
+          {
+            "name": "pronunciation",
+            "required": false,
+            "in": "query",
+            "description": "Pronunciation (romanization) languages in order of preference, as BCP 47 tags naming the language read and its script: \"ja-Latn\" is Japanese in Latin letters, \"ko-Kana\" Korean in Katakana. \"ja\" matches \"ja-Latn\". \"none\" leaves it out. Leave it out to get the romaji stored with the lyrics.",
+            "schema": {
+              "example": "ja-Latn",
+              "type": "string"
+            }
+          },
+          {
+            "name": "layer",
+            "required": false,
+            "in": "query",
+            "description": "Exact layers to send, by the IDs GET /api/tracks/{id}/layers lists: one translation and/or one pronunciation, comma-separated. Wins over translation and pronunciation.",
+            "schema": {
+              "example": "0b8f6c3e-2a4d-4f1e-9c7b-5d3e2f1a0b9c",
+              "type": "string"
+            }
+          },
+          {
             "name": "q",
             "required": false,
             "in": "query",
@@ -980,6 +1114,20 @@
           "200": {
             "description": "Formatted synchronized lyrics payload. The X-Lyrics-Timing-Reliable header is \"false\" when the request named an official music video: the lyrics are timed to the song, which the video may not line up with.",
             "headers": {
+              "X-Lyrics-Translation": {
+                "description": "Only sent when the request asked for a translation: \"<language>; source=<source>; authorship=<human|machine|unknown>; layer=<id>\", \"unavailable\" when the track has none of the languages asked for, or \"none\"",
+                "schema": {
+                  "type": "string",
+                  "example": "en; source=apple-music; authorship=human"
+                }
+              },
+              "X-Lyrics-Pronunciation": {
+                "description": "Only sent when the request asked for a pronunciation: \"<language>; source=<source>; authorship=<human|machine|unknown>; layer=<id>\", \"unavailable\" when the track has none of the languages asked for, or \"none\"",
+                "schema": {
+                  "type": "string",
+                  "example": "en; source=apple-music; authorship=human"
+                }
+              },
               "X-Lyrics-Timing-Reliable": {
                 "description": "Only sent, as false, when the times may not fit the requested music video",
                 "schema": {
@@ -1117,6 +1265,36 @@
         "operationId": "TracksController_getLyricsFuzzy[0]",
         "parameters": [
           {
+            "name": "translation",
+            "required": false,
+            "in": "query",
+            "description": "Translation languages in order of preference, as BCP 47 tags (up to 5, comma-separated): the first the track has fills the translation. \"zh\" matches \"zh-Hans\" and \"zh-Hant\". \"none\" leaves it out. When none of them is available the translation is left out, never sent in another language. Leave it out to get the translation stored with the lyrics.",
+            "schema": {
+              "example": "en,zh-Hans",
+              "type": "string"
+            }
+          },
+          {
+            "name": "pronunciation",
+            "required": false,
+            "in": "query",
+            "description": "Pronunciation (romanization) languages in order of preference, as BCP 47 tags naming the language read and its script: \"ja-Latn\" is Japanese in Latin letters, \"ko-Kana\" Korean in Katakana. \"ja\" matches \"ja-Latn\". \"none\" leaves it out. Leave it out to get the romaji stored with the lyrics.",
+            "schema": {
+              "example": "ja-Latn",
+              "type": "string"
+            }
+          },
+          {
+            "name": "layer",
+            "required": false,
+            "in": "query",
+            "description": "Exact layers to send, by the IDs GET /api/tracks/{id}/layers lists: one translation and/or one pronunciation, comma-separated. Wins over translation and pronunciation.",
+            "schema": {
+              "example": "0b8f6c3e-2a4d-4f1e-9c7b-5d3e2f1a0b9c",
+              "type": "string"
+            }
+          },
+          {
             "name": "title",
             "required": true,
             "in": "query",
@@ -1205,6 +1383,20 @@
                     "true",
                     "false"
                   ]
+                }
+              },
+              "X-Lyrics-Translation": {
+                "description": "Only sent when the request asked for a translation: \"<language>; source=<source>; authorship=<human|machine|unknown>; layer=<id>\", \"unavailable\" when the track has none of the languages asked for, or \"none\"",
+                "schema": {
+                  "type": "string",
+                  "example": "en; source=apple-music; authorship=human"
+                }
+              },
+              "X-Lyrics-Pronunciation": {
+                "description": "Only sent when the request asked for a pronunciation: \"<language>; source=<source>; authorship=<human|machine|unknown>; layer=<id>\", \"unavailable\" when the track has none of the languages asked for, or \"none\"",
+                "schema": {
+                  "type": "string",
+                  "example": "en; source=apple-music; authorship=human"
                 }
               }
             }
@@ -1243,6 +1435,36 @@
         "operationId": "TracksController_getLyricsFuzzy[1]",
         "parameters": [
           {
+            "name": "translation",
+            "required": false,
+            "in": "query",
+            "description": "Translation languages in order of preference, as BCP 47 tags (up to 5, comma-separated): the first the track has fills the translation. \"zh\" matches \"zh-Hans\" and \"zh-Hant\". \"none\" leaves it out. When none of them is available the translation is left out, never sent in another language. Leave it out to get the translation stored with the lyrics.",
+            "schema": {
+              "example": "en,zh-Hans",
+              "type": "string"
+            }
+          },
+          {
+            "name": "pronunciation",
+            "required": false,
+            "in": "query",
+            "description": "Pronunciation (romanization) languages in order of preference, as BCP 47 tags naming the language read and its script: \"ja-Latn\" is Japanese in Latin letters, \"ko-Kana\" Korean in Katakana. \"ja\" matches \"ja-Latn\". \"none\" leaves it out. Leave it out to get the romaji stored with the lyrics.",
+            "schema": {
+              "example": "ja-Latn",
+              "type": "string"
+            }
+          },
+          {
+            "name": "layer",
+            "required": false,
+            "in": "query",
+            "description": "Exact layers to send, by the IDs GET /api/tracks/{id}/layers lists: one translation and/or one pronunciation, comma-separated. Wins over translation and pronunciation.",
+            "schema": {
+              "example": "0b8f6c3e-2a4d-4f1e-9c7b-5d3e2f1a0b9c",
+              "type": "string"
+            }
+          },
+          {
             "name": "title",
             "required": true,
             "in": "query",
@@ -1331,6 +1553,20 @@
                     "true",
                     "false"
                   ]
+                }
+              },
+              "X-Lyrics-Translation": {
+                "description": "Only sent when the request asked for a translation: \"<language>; source=<source>; authorship=<human|machine|unknown>; layer=<id>\", \"unavailable\" when the track has none of the languages asked for, or \"none\"",
+                "schema": {
+                  "type": "string",
+                  "example": "en; source=apple-music; authorship=human"
+                }
+              },
+              "X-Lyrics-Pronunciation": {
+                "description": "Only sent when the request asked for a pronunciation: \"<language>; source=<source>; authorship=<human|machine|unknown>; layer=<id>\", \"unavailable\" when the track has none of the languages asked for, or \"none\"",
+                "schema": {
+                  "type": "string",
+                  "example": "en; source=apple-music; authorship=human"
                 }
               }
             }
@@ -1395,6 +1631,36 @@
             "description": "Direct song/track URL",
             "schema": {
               "example": "https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT",
+              "type": "string"
+            }
+          },
+          {
+            "name": "translation",
+            "required": false,
+            "in": "query",
+            "description": "Translation languages in order of preference, as BCP 47 tags (up to 5, comma-separated): the first the track has fills the translation. \"zh\" matches \"zh-Hans\" and \"zh-Hant\". \"none\" leaves it out. When none of them is available the translation is left out, never sent in another language. Leave it out to get the translation stored with the lyrics.",
+            "schema": {
+              "example": "en,zh-Hans",
+              "type": "string"
+            }
+          },
+          {
+            "name": "pronunciation",
+            "required": false,
+            "in": "query",
+            "description": "Pronunciation (romanization) languages in order of preference, as BCP 47 tags naming the language read and its script: \"ja-Latn\" is Japanese in Latin letters, \"ko-Kana\" Korean in Katakana. \"ja\" matches \"ja-Latn\". \"none\" leaves it out. Leave it out to get the romaji stored with the lyrics.",
+            "schema": {
+              "example": "ja-Latn",
+              "type": "string"
+            }
+          },
+          {
+            "name": "layer",
+            "required": false,
+            "in": "query",
+            "description": "Exact layers to send, by the IDs GET /api/tracks/{id}/layers lists: one translation and/or one pronunciation, comma-separated. Wins over translation and pronunciation.",
+            "schema": {
+              "example": "0b8f6c3e-2a4d-4f1e-9c7b-5d3e2f1a0b9c",
               "type": "string"
             }
           },
@@ -1505,6 +1771,36 @@
             "description": "Direct song/track URL",
             "schema": {
               "example": "https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT",
+              "type": "string"
+            }
+          },
+          {
+            "name": "translation",
+            "required": false,
+            "in": "query",
+            "description": "Translation languages in order of preference, as BCP 47 tags (up to 5, comma-separated): the first the track has fills the translation. \"zh\" matches \"zh-Hans\" and \"zh-Hant\". \"none\" leaves it out. When none of them is available the translation is left out, never sent in another language. Leave it out to get the translation stored with the lyrics.",
+            "schema": {
+              "example": "en,zh-Hans",
+              "type": "string"
+            }
+          },
+          {
+            "name": "pronunciation",
+            "required": false,
+            "in": "query",
+            "description": "Pronunciation (romanization) languages in order of preference, as BCP 47 tags naming the language read and its script: \"ja-Latn\" is Japanese in Latin letters, \"ko-Kana\" Korean in Katakana. \"ja\" matches \"ja-Latn\". \"none\" leaves it out. Leave it out to get the romaji stored with the lyrics.",
+            "schema": {
+              "example": "ja-Latn",
+              "type": "string"
+            }
+          },
+          {
+            "name": "layer",
+            "required": false,
+            "in": "query",
+            "description": "Exact layers to send, by the IDs GET /api/tracks/{id}/layers lists: one translation and/or one pronunciation, comma-separated. Wins over translation and pronunciation.",
+            "schema": {
+              "example": "0b8f6c3e-2a4d-4f1e-9c7b-5d3e2f1a0b9c",
               "type": "string"
             }
           },
@@ -3573,6 +3869,36 @@
             }
           },
           {
+            "name": "translation",
+            "required": false,
+            "in": "query",
+            "description": "Translation languages in order of preference, as BCP 47 tags (up to 5, comma-separated): the first the track has fills the translation. \"zh\" matches \"zh-Hans\" and \"zh-Hant\". \"none\" leaves it out. When none of them is available the translation is left out, never sent in another language. Leave it out to get the translation stored with the lyrics.",
+            "schema": {
+              "example": "en,zh-Hans",
+              "type": "string"
+            }
+          },
+          {
+            "name": "pronunciation",
+            "required": false,
+            "in": "query",
+            "description": "Pronunciation (romanization) languages in order of preference, as BCP 47 tags naming the language read and its script: \"ja-Latn\" is Japanese in Latin letters, \"ko-Kana\" Korean in Katakana. \"ja\" matches \"ja-Latn\". \"none\" leaves it out. Leave it out to get the romaji stored with the lyrics.",
+            "schema": {
+              "example": "ja-Latn",
+              "type": "string"
+            }
+          },
+          {
+            "name": "layer",
+            "required": false,
+            "in": "query",
+            "description": "Exact layers to send, by the IDs GET /api/tracks/{id}/layers lists: one translation and/or one pronunciation, comma-separated. Wins over translation and pronunciation.",
+            "schema": {
+              "example": "0b8f6c3e-2a4d-4f1e-9c7b-5d3e2f1a0b9c",
+              "type": "string"
+            }
+          },
+          {
             "name": "format",
             "required": false,
             "in": "query",
@@ -3599,6 +3925,22 @@
         "responses": {
           "200": {
             "description": "Formatted synchronized lyrics output in requested format",
+            "headers": {
+              "X-Lyrics-Translation": {
+                "description": "Only sent when the request asked for a translation: \"<language>; source=<source>; authorship=<human|machine|unknown>; layer=<id>\", \"unavailable\" when the track has none of the languages asked for, or \"none\"",
+                "schema": {
+                  "type": "string",
+                  "example": "en; source=apple-music; authorship=human"
+                }
+              },
+              "X-Lyrics-Pronunciation": {
+                "description": "Only sent when the request asked for a pronunciation: \"<language>; source=<source>; authorship=<human|machine|unknown>; layer=<id>\", \"unavailable\" when the track has none of the languages asked for, or \"none\"",
+                "schema": {
+                  "type": "string",
+                  "example": "en; source=apple-music; authorship=human"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -3727,6 +4069,36 @@
             }
           },
           {
+            "name": "translation",
+            "required": false,
+            "in": "query",
+            "description": "Translation languages in order of preference, as BCP 47 tags (up to 5, comma-separated): the first the track has fills the translation. \"zh\" matches \"zh-Hans\" and \"zh-Hant\". \"none\" leaves it out. When none of them is available the translation is left out, never sent in another language. Leave it out to get the translation stored with the lyrics.",
+            "schema": {
+              "example": "en,zh-Hans",
+              "type": "string"
+            }
+          },
+          {
+            "name": "pronunciation",
+            "required": false,
+            "in": "query",
+            "description": "Pronunciation (romanization) languages in order of preference, as BCP 47 tags naming the language read and its script: \"ja-Latn\" is Japanese in Latin letters, \"ko-Kana\" Korean in Katakana. \"ja\" matches \"ja-Latn\". \"none\" leaves it out. Leave it out to get the romaji stored with the lyrics.",
+            "schema": {
+              "example": "ja-Latn",
+              "type": "string"
+            }
+          },
+          {
+            "name": "layer",
+            "required": false,
+            "in": "query",
+            "description": "Exact layers to send, by the IDs GET /api/tracks/{id}/layers lists: one translation and/or one pronunciation, comma-separated. Wins over translation and pronunciation.",
+            "schema": {
+              "example": "0b8f6c3e-2a4d-4f1e-9c7b-5d3e2f1a0b9c",
+              "type": "string"
+            }
+          },
+          {
             "name": "format",
             "required": false,
             "in": "query",
@@ -3753,6 +4125,22 @@
         "responses": {
           "200": {
             "description": "Formatted synchronized lyrics output in requested format",
+            "headers": {
+              "X-Lyrics-Translation": {
+                "description": "Only sent when the request asked for a translation: \"<language>; source=<source>; authorship=<human|machine|unknown>; layer=<id>\", \"unavailable\" when the track has none of the languages asked for, or \"none\"",
+                "schema": {
+                  "type": "string",
+                  "example": "en; source=apple-music; authorship=human"
+                }
+              },
+              "X-Lyrics-Pronunciation": {
+                "description": "Only sent when the request asked for a pronunciation: \"<language>; source=<source>; authorship=<human|machine|unknown>; layer=<id>\", \"unavailable\" when the track has none of the languages asked for, or \"none\"",
+                "schema": {
+                  "type": "string",
+                  "example": "en; source=apple-music; authorship=human"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -3859,6 +4247,230 @@
           }
         },
         "summary": "Get synchronized lyrics for a track ID",
+        "tags": [
+          "Tracks",
+          "Lyrics"
+        ]
+      }
+    },
+    "/api/tracks/{id}/layers": {
+      "get": {
+        "description": "Every translation and pronunciation stored for the track, one per language and source, with where it came from and how many lines it fills. Choose one in any lyrics request with `translation`, `pronunciation` or `layer` (60 RPM/IP).",
+        "operationId": "TracksController_listLayers[0]",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Track internal database UUID",
+            "schema": {
+              "example": "791f8b9b-9593-46ce-9852-b1801d88a5d1",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackLayersResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Track not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "List a track's translations and pronunciations",
+        "tags": [
+          "Tracks",
+          "Lyrics"
+        ]
+      }
+    },
+    "/tracks/{id}/layers": {
+      "get": {
+        "description": "Every translation and pronunciation stored for the track, one per language and source, with where it came from and how many lines it fills. Choose one in any lyrics request with `translation`, `pronunciation` or `layer` (60 RPM/IP).",
+        "operationId": "TracksController_listLayers[1]",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Track internal database UUID",
+            "schema": {
+              "example": "791f8b9b-9593-46ce-9852-b1801d88a5d1",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackLayersResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Track not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "List a track's translations and pronunciations",
+        "tags": [
+          "Tracks",
+          "Lyrics"
+        ]
+      }
+    },
+    "/api/tracks/{id}/layers/{layerId}": {
+      "get": {
+        "description": "One layer's text for each line of the track's lyrics, by line index, so several translations can be shown together. With `format=lrc`, the layer alone as LRC, each line timed by its lyrics line (60 RPM/IP).",
+        "operationId": "TracksController_getLayer[0]",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Track internal database UUID",
+            "schema": {
+              "example": "791f8b9b-9593-46ce-9852-b1801d88a5d1",
+              "type": "string"
+            }
+          },
+          {
+            "name": "layerId",
+            "required": true,
+            "in": "path",
+            "description": "A layer ID from the track's layer list",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "format",
+            "required": false,
+            "in": "query",
+            "description": "json (default) or lrc",
+            "schema": {
+              "enum": [
+                "json",
+                "lrc"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LyricLayerDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Track or layer not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get one translation or pronunciation of a track",
+        "tags": [
+          "Tracks",
+          "Lyrics"
+        ]
+      }
+    },
+    "/tracks/{id}/layers/{layerId}": {
+      "get": {
+        "description": "One layer's text for each line of the track's lyrics, by line index, so several translations can be shown together. With `format=lrc`, the layer alone as LRC, each line timed by its lyrics line (60 RPM/IP).",
+        "operationId": "TracksController_getLayer[1]",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Track internal database UUID",
+            "schema": {
+              "example": "791f8b9b-9593-46ce-9852-b1801d88a5d1",
+              "type": "string"
+            }
+          },
+          {
+            "name": "layerId",
+            "required": true,
+            "in": "path",
+            "description": "A layer ID from the track's layer list",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "format",
+            "required": false,
+            "in": "query",
+            "description": "json (default) or lrc",
+            "schema": {
+              "enum": [
+                "json",
+                "lrc"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LyricLayerDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Track or layer not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get one translation or pronunciation of a track",
         "tags": [
           "Tracks",
           "Lyrics"
@@ -4486,7 +5098,7 @@
       "description": "Current Host / Reverse Proxy (Auto-detected)"
     },
     {
-      "url": "http://localhost:4000",
+      "url": "http://localhost:4001",
       "description": "Local Development Server"
     }
   ],
@@ -5701,6 +6313,152 @@
             ]
           }
         }
+      },
+      "LyricLayerSummaryDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "0b8f6c3e-2a4d-4f1e-9c7b-5d3e2f1a0b9c",
+            "nullable": true,
+            "description": "Pass it as `layer` to get exactly this layer. Null for the translation or romaji of a track saved before layers existed, which can still be chosen by language."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "translation",
+              "pronunciation"
+            ],
+            "example": "translation"
+          },
+          "lang": {
+            "type": "string",
+            "example": "en",
+            "description": "BCP 47 tag. Translations: the language (\"en\", \"zh-Hans\"). Pronunciations: the language read and the script it is written in (\"ja-Latn\", \"ko-Kana\", \"zh-Latn-pinyin\"). \"und\" when it could not be told."
+          },
+          "source": {
+            "type": "string",
+            "example": "apple-music",
+            "description": "Where it came from: apple-music, netease, qqmusic, deezer, Lyricify, amll-db, community (a person's edit), or legacy (saved before sources were recorded)"
+          },
+          "authorship": {
+            "type": "string",
+            "enum": [
+              "human",
+              "machine",
+              "unknown"
+            ],
+            "example": "human",
+            "description": "machine when the source marks it as machine-made"
+          },
+          "coverage": {
+            "type": "number",
+            "example": 0.94,
+            "nullable": true,
+            "description": "Share of the lyrics' lines it fills, 0 to 1. Layers under 0.5 are listed but never chosen by language."
+          },
+          "preferred": {
+            "type": "boolean",
+            "example": true,
+            "description": "True for the layer a request for this language gets (by authorship, source and coverage)"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "lang",
+          "source",
+          "authorship",
+          "coverage",
+          "preferred"
+        ]
+      },
+      "TrackLayersResponseDto": {
+        "type": "object",
+        "properties": {
+          "layers": {
+            "description": "Translations first, then pronunciations, each by language",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LyricLayerSummaryDto"
+            }
+          }
+        },
+        "required": [
+          "layers"
+        ]
+      },
+      "LyricLayerDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "0b8f6c3e-2a4d-4f1e-9c7b-5d3e2f1a0b9c",
+            "nullable": true,
+            "description": "Pass it as `layer` to get exactly this layer. Null for the translation or romaji of a track saved before layers existed, which can still be chosen by language."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "translation",
+              "pronunciation"
+            ],
+            "example": "translation"
+          },
+          "lang": {
+            "type": "string",
+            "example": "en",
+            "description": "BCP 47 tag. Translations: the language (\"en\", \"zh-Hans\"). Pronunciations: the language read and the script it is written in (\"ja-Latn\", \"ko-Kana\", \"zh-Latn-pinyin\"). \"und\" when it could not be told."
+          },
+          "source": {
+            "type": "string",
+            "example": "apple-music",
+            "description": "Where it came from: apple-music, netease, qqmusic, deezer, Lyricify, amll-db, community (a person's edit), or legacy (saved before sources were recorded)"
+          },
+          "authorship": {
+            "type": "string",
+            "enum": [
+              "human",
+              "machine",
+              "unknown"
+            ],
+            "example": "human",
+            "description": "machine when the source marks it as machine-made"
+          },
+          "coverage": {
+            "type": "number",
+            "example": 0.94,
+            "nullable": true,
+            "description": "Share of the lyrics' lines it fills, 0 to 1. Layers under 0.5 are listed but never chosen by language."
+          },
+          "preferred": {
+            "type": "boolean",
+            "example": true,
+            "description": "True for the layer a request for this language gets (by authorship, source and coverage)"
+          },
+          "lines": {
+            "type": "array",
+            "description": "The layer's text for each line of the lyrics, by index (the same order as `format=json`): a string, or null where it has nothing for that line",
+            "items": {
+              "type": "string",
+              "nullable": true
+            },
+            "example": [
+              "Never going to give you up",
+              null
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "lang",
+          "source",
+          "authorship",
+          "coverage",
+          "preferred",
+          "lines"
+        ]
       },
       "TurnstileConfigResponseDto": {
         "type": "object",

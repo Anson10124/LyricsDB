@@ -47,6 +47,8 @@ Every route also answers without the `/api` prefix when you call the API contain
 | `GET /api/tracks/{id}/lyrics` | [Get lyrics by track ID](/docs/lyrics/getLyricsById) | Lyrics for a stored track. The cheapest lyrics call. |
 | `GET /api/lyrics/fuzzy` | [Fuzzy lookup](/docs/lyrics/getLyricsFuzzy) | Lyrics by `title`, `artist`, `album` and `duration`. |
 | `GET /api/lyrics/stream` | [Stream lyrics](/docs/lyrics/streamLyrics) | Live progress over SSE, ending with the lyrics. Also at `/api/tracks/stream`. |
+| `GET /api/tracks/{id}/layers` | [List translations](/docs/lyrics/listLayers) | Every translation and pronunciation stored for a track, with its language and source. |
+| `GET /api/tracks/{id}/layers/{layerId}` | [Get a translation](/docs/lyrics/getLayer) | One translation or pronunciation, line by line (or as LRC). |
 | `POST /api/match` | [Identify a song](/docs/lyrics/matchAudio) | Recognise a song from an audio fingerprint (the [Listen](/listen) page). |
 
 ### Resolver
@@ -139,7 +141,7 @@ The track routes (`/api/tracks`, `/api/tracks/{id}`, search, edit and the admin 
 | `title`, `artists`, `album`, `durationMs` | The song's details. `durationMs` is in milliseconds. |
 | `lyricsType` | `word`, `line`, `plain`, or `null` when there are no lyrics. |
 | `lyricsProvider` | Where the lyrics came from, such as `amll-db`, `apple-music`, `qqmusic` or `lrclib` (see [Lyrics sources](/docs/supported-platforms#lyrics-sources)). |
-| `hasLyrics`, `hasTranslation`, `hasRomaji` | Whether lyrics, a translation and a romanization are stored. |
+| `hasLyrics`, `hasTranslation`, `hasRomaji` | Whether lyrics, and the translation and romanization sent with them by default, are stored. A track can have more languages: see [Translations and pronunciations](#translations-and-pronunciations). |
 | `lyricsLanguage` | The language the lyrics are written in, as a BCP-47 tag such as `en`, `ja`, `ko` or `zh`. Detected from the lyrics; `null` until detected or when unclear. |
 | `isVerified` | `true` once an admin confirmed the track. Verified tracks can't be edited or refreshed. |
 | `createdAt`, `updatedAt` | When the track was first saved and last changed. |
@@ -180,12 +182,44 @@ Lookups by link or platform ID (`GET` and `POST /api/tracks`) also return `sourc
 
 ---
 
+## Translations and pronunciations
+
+A song can have several translations and pronunciations (romanizations), each in one language from one source: Apple Music, NetEase, QQ Music and others. Each is called a **layer**.
+
+By default, lyrics come with the translation and romanization stored with them, as they always have. Every lyrics route (`/api/lyrics`, `/api/lyrics/fuzzy`, `/api/tracks/{id}/lyrics` and the streams) also takes these parameters:
+
+| Parameter | Example | Meaning |
+| :--- | :--- | :--- |
+| `translation` | `en,zh-Hans` | Languages to translate into, in order of preference (up to 5). The first one the song has is sent. `zh` matches `zh-Hans` and `zh-Hant`. |
+| `pronunciation` | `ja-Latn` | Pronunciation languages, named by the language read and its script: `ja-Latn` is Japanese in Latin letters, `ko-Kana` Korean in Katakana, `zh-Latn-pinyin` Chinese in pinyin. `ja` matches `ja-Latn`. |
+| `layer` | `0b8f…0b9c` | Exact layers by ID, from `GET /api/tracks/{id}/layers`: one translation and/or one pronunciation, comma-separated. |
+
+`none` leaves that kind out. A kind you don't ask for keeps its default text.
+
+The chosen text goes in the same place as before (the strings after each line's words in JSON, and the translation lines in the other [formats](/docs/formats)), so the response shape doesn't change.
+
+When a song has none of the languages you asked for, that kind is left out. It is never sent in another language.
+
+When there are several layers in one language, a person's edit wins first. Next comes text a person wrote (Apple Music, then NetEase, then the others), then machine-made or unknown text. Within each group, the layer that covers more lines wins. A layer that fills less than half the song's lines is listed, but never chosen by language.
+
+Each response says what it sent in the `X-Lyrics-Translation` and `X-Lyrics-Pronunciation` headers ([below](#response-headers)). Streams put the same details in their `done` event's `layers`.
+
+```bash
+# English if there is one, else Simplified Chinese, with no romanization
+curl "https://lyricsdb.kollod.dev/api/tracks/791f8b9b-9593-46ce-9852-b1801d88a5d1/lyrics?translation=en,zh-Hans&pronunciation=none"
+```
+
+<Callout title="Languages arrive over time">
+  Translations are saved as songs are looked up, so an older song may only have the translation it was stored with until it's looked up again. A request for a language that isn't there yet is only cached for a minute.
+</Callout>
+
 ## Response headers
 
 | Header | Sent by | Meaning |
 | :--- | :--- | :--- |
 | `Content-Type` | Lyrics routes | Depends on the format: `application/json`, `application/xml` (TTML) or `text/plain`. |
 | `X-Lyrics-Timing-Reliable: false` | Lyrics routes | The ID was a music video, so its audio may not line up with the lyrics. |
+| `X-Lyrics-Translation`, `X-Lyrics-Pronunciation` | Lyrics routes, when the request chose a language | What was sent: `en; source=apple-music; authorship=human; layer=<id>`. `authorship` is `human`, `machine` or `unknown`. A layer without an ID is the text stored before sources were recorded (`source=legacy`). `unavailable` means none of the languages asked for was there, and `none` means the request asked for none. |
 | `X-Match-Score`, `X-Match-Track-Id`, `X-Cached-In-DB` | `/api/lyrics/fuzzy` | How close the match was (0 to 1), which track was picked, and whether it was already stored. |
 | `X-Preview-Start-Ms`, `X-Preview-End-Ms` | `/api/tracks/{id}/preview` | Which part of the song the clip covers. |
 | `Retry-After` | `429` responses | Seconds to wait before trying again. |
@@ -201,7 +235,7 @@ The API caches in three places, so repeat requests are cheap:
 
 | Route | `Cache-Control` |
 | :--- | :--- |
-| `GET /api/tracks/{id}`, `GET /api/tracks/{id}/lyrics`, `GET /api/tracks?platform=…&id=…` (or `url=`), `GET /api/lyrics?platform=…&id=…` (or `url=`) | `public, max-age=0, s-maxage=3600, stale-while-revalidate=60` when the server purges a track from the CDN as soon as it's edited, reverted, verified or refreshed ([how to set that up](/docs/self-hosting#cache-rules)). Without purging, `s-maxage=60`. |
+| `GET /api/tracks/{id}`, `GET /api/tracks/{id}/lyrics`, `GET /api/tracks/{id}/layers`, `GET /api/tracks?platform=…&id=…` (or `url=`), `GET /api/lyrics?platform=…&id=…` (or `url=`) | `public, max-age=0, s-maxage=3600, stale-while-revalidate=60` when the server purges a track from the CDN as soon as it's edited, reverted, verified or refreshed ([how to set that up](/docs/self-hosting#cache-rules)). Without purging, `s-maxage=60`. Lyrics where a requested language [wasn't available](#translations-and-pronunciations), and a layer list that is empty, always get `s-maxage=60`. |
 | `GET /api/tracks/search`, `GET /api/lyrics?q=…`, `GET /api/lyrics/fuzzy` | `public, max-age=0, s-maxage=60, stale-while-revalidate=60` (a fuzzy lookup that just saved a new track isn't cached) |
 | `GET /api/tracks/{id}/neighbors` | `public, max-age=0, s-maxage=300, stale-while-revalidate=300` |
 | `GET /api/tracks/{id}/preview` | `public, max-age=3600, s-maxage=86400` (`max-age=600, s-maxage=600` for a `204` with no preview) |

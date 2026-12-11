@@ -13,7 +13,8 @@ import type { NeteaseLyricsResponse } from "../fetchers/netease.js";
 import type { QQMusicLyricsResponse } from "../fetchers/qq-music.js";
 import { parseTtmlLayers } from "../parsers/ttml-layers.js";
 import { convertCompactToAmllLines } from "./amll-lines.js";
-import { chineseScript, detectTextLanguage } from "./language.js";
+import { chineseScript, detectLyricsLanguage, detectTextLanguage } from "./language.js";
+import type { SelectableLayer } from "./layer-select.js";
 import {
   alignTranslationsAndRomaji,
   parseRomajiSource,
@@ -254,6 +255,49 @@ export function inlineLayerCandidates(
     });
   }
   return candidates;
+}
+
+// The inline translation and romaji of a track that has no layers of that
+// kind yet (saved before layers existed), as layers to choose from. They sit
+// on their lines already; the language is read from the text, and the source
+// is unknown ("legacy").
+export function inlineLegacyLayers(
+  lyrics: SyncedLyricsPayload,
+  lyricsLanguage: string | null | undefined,
+): SelectableLayer[] {
+  const slots = { translation: [] as LyricLayerLine[], pronunciation: [] as LyricLayerLine[] };
+  const texts = { translation: [] as LyricLayerSourceLine[], pronunciation: [] as LyricLayerSourceLine[] };
+  let wordLines = 0;
+  for (const line of lyrics) {
+    const words = lineWords(line);
+    const strings = line.filter((item): item is string => typeof item === "string");
+    if (words.length > 0) wordLines++;
+    const translation = words.length > 0 ? strings[0]?.trim() || null : null;
+    const romaji = words.length > 0 ? strings[1]?.trim() || null : null;
+    slots.translation.push(translation);
+    slots.pronunciation.push(romaji);
+    if (translation) texts.translation.push({ startMs: words[0]![1], text: translation });
+    if (romaji) texts.pronunciation.push({ startMs: words[0]![1], text: romaji });
+  }
+
+  const layers: SelectableLayer[] = [];
+  for (const kind of ["translation", "pronunciation"] as const) {
+    if (texts[kind].length === 0 || wordLines === 0) continue;
+    layers.push({
+      id: null,
+      kind,
+      lang:
+        kind === "translation"
+          ? translationLanguage(texts[kind])
+          : pronunciationLanguage(lyricsLanguage ?? detectLyricsLanguage(lyrics).language),
+      source: "legacy",
+      authorship: "unknown",
+      status: "ok",
+      coverage: texts[kind].length / wordLines,
+      lines: slots[kind],
+    });
+  }
+  return layers;
 }
 
 // Projects a layer onto lyrics with the matcher that fills the inline

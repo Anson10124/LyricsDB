@@ -4,6 +4,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from "@nestjs/common";
 import {
   DatabaseClient,
@@ -24,10 +25,13 @@ import {
   runWithAbortSignal,
   type ResolveResult,
 } from "@repo/music-resolver";
-import { LyricsEngine } from "@repo/lyrics";
+import { inlineLegacyLayers, LyricsEngine } from "@repo/lyrics";
 import type {
   FormattedLyricsResult,
   GetLyricsOptions,
+  LyricLayerChoice,
+  LyricLayerRequest,
+  SyncedLyricsPayload,
   ProgressLogEvent,
   ResolverTrackMetadata,
   StreamEventStage,
@@ -44,11 +48,25 @@ import { TrackLyricsService } from "./track-lyrics.service";
 import { SYNC_TIMEOUT_MESSAGE, TrackSyncService } from "./track-sync.service";
 import { TrackLookupService } from "./track-lookup.service";
 import { publicErrorMessage } from "../common/filters/public-error";
+import {
+  applyLayerRequest,
+  LyricLayersService,
+  wantsLayers,
+  type TrackLayer,
+} from "./lyric-layers.service";
 
 // Looks up lyrics by track, loose metadata or search, as one response or a live stream
 // Formatted lyrics plus the track they came from (for the CDN cache tag; only
-// the content is sent)
-export type TrackLyricsResult = FormattedLyricsResult & { trackId: string };
+// the content is sent), and the layers chosen when the request asked for any
+export type TrackLyricsResult = FormattedLyricsResult & {
+  trackId: string;
+  layers?: LyricLayerChoice[];
+};
+
+// Formatted lyrics and, when the request asked for any, the layers it got
+export type FormattedWithLayers = FormattedLyricsResult & {
+  layers?: LyricLayerChoice[];
+};
 
 @Injectable()
 export class LyricsQueryService {
@@ -63,6 +81,7 @@ export class LyricsQueryService {
     private readonly trackLyrics: TrackLyricsService,
     private readonly trackSync: TrackSyncService,
     private readonly trackLookup: TrackLookupService,
+    @Optional() private readonly lyricLayers?: LyricLayersService,
   ) {
     this.lyricsEngine = createLyricsEngine(db);
   }
@@ -75,6 +94,7 @@ export class LyricsQueryService {
       url?: string;
       q?: string;
       format?: string;
+      layers?: LyricLayerRequest;
     },
     clientIp = "127.0.0.1",
   ): Promise<TrackLyricsResult> {
@@ -83,6 +103,7 @@ export class LyricsQueryService {
         query.q,
         query.format || "json",
         clientIp,
+        query.layers,
       );
     }
     return this.getLyrics(
@@ -91,6 +112,7 @@ export class LyricsQueryService {
         id: query.id,
         url: query.url,
         format: query.format || "json",
+        layers: query.layers,
       },
       clientIp,
     );
@@ -112,7 +134,11 @@ export class LyricsQueryService {
       track = await this.trackSync.getOrSyncTrack(options, clientIp);
     }
 
-    const result = await this.formatTrackLyrics(track, options.format || "json");
+    const result = await this.formatTrackLyrics(
+      track,
+      options.format || "json",
+      options.layers,
+    );
     const source = options.trackId
       ? null
       : await this.platformIds.describeSource(options, track);
@@ -124,7 +150,8 @@ export class LyricsQueryService {
   private async formatTrackLyrics(
     track: Track,
     format: string,
-  ): Promise<FormattedLyricsResult> {
+    layers?: LyricLayerRequest,
+  ): Promise<FormattedWithLayers> {
     const rawLyrics = await this.trackLyrics.resolveTrackLyrics(track);
 
     if (
@@ -135,7 +162,44 @@ export class LyricsQueryService {
       throw new NotFoundException("Lyrics not available for this track.");
     }
 
-    return this.lyricsEngine.formatLyrics(rawLyrics, format);
+    return this.formatWithLayers(track, rawLyrics, format, layers);
+  }
+
+  // Formats lyrics with the translation and pronunciation a request chose. A
+  // request that chooses none gets the lyrics exactly as stored, with no
+  // layers read.
+  async formatWithLayers(
+    track: Track,
+    rawLyrics: SyncedLyricsPayload | string | Record<string, unknown>,
+    format: string,
+    request: LyricLayerRequest | undefined,
+  ): Promise<FormattedWithLayers> {
+    if (!wantsLayers(request)) {
+      return this.lyricsEngine.formatLyrics(rawLyrics, format);
+    }
+    if (!Array.isArray(rawLyrics) || rawLyrics.length === 0) {
+      // Plain or unsynced lyrics have no lines to put layers on
+      const result = this.lyricsEngine.formatLyrics(rawLyrics, format);
+      const kinds = (["translation", "pronunciation"] as const).filter(
+        (kind) => request[kind]?.length,
+      );
+      return {
+        ...result,
+        layers: kinds.map((kind) => ({
+          kind,
+          status: request[kind]![0]!.toLowerCase() === "none" ? "off" : "unavailable",
+        })),
+      };
+    }
+    const lyrics = rawLyrics as SyncedLyricsPayload;
+    const layers: TrackLayer[] = this.lyricLayers
+      ? await this.lyricLayers.forLyrics(track, lyrics)
+      : inlineLegacyLayers(lyrics, track.lyricsLanguage);
+    const applied = applyLayerRequest(lyrics, layers, request);
+    return {
+      ...this.lyricsEngine.formatLyrics(applied.lyrics, format, {}, applied.languages),
+      layers: applied.choices,
+    };
   }
 
   // Fuzzy lyrics lookup from loose metadata:
@@ -149,10 +213,11 @@ export class LyricsQueryService {
       // seconds, or milliseconds when 10000 or more
       duration?: number;
       format?: string;
+      layers?: LyricLayerRequest;
     },
     clientIp = "127.0.0.1",
   ): Promise<{
-    result: FormattedLyricsResult;
+    result: FormattedWithLayers;
     score: number;
     trackId: string;
     // false when the track had to be fetched and saved by this request
@@ -202,7 +267,7 @@ export class LyricsQueryService {
     const dbTrack = dbMatch?.id ? byId.get(dbMatch.id) : undefined;
     if (dbTrack && dbMatch?.isVerified && !dbMatch.notAvailable) {
       return {
-        result: await this.formatTrackLyrics(dbTrack, format),
+        result: await this.formatTrackLyrics(dbTrack, format, query.layers),
         score: dbMatch.score ?? 0,
         trackId: dbTrack.id,
         cachedInDb: true,
@@ -233,7 +298,7 @@ export class LyricsQueryService {
       );
     }
     return {
-      result: await this.formatTrackLyrics(track, format),
+      result: await this.formatTrackLyrics(track, format, query.layers),
       score: link.score ?? 0,
       trackId: track.id,
       cachedInDb,
@@ -245,13 +310,14 @@ export class LyricsQueryService {
     query: string,
     format = "json",
     clientIp = "127.0.0.1",
+    layers?: LyricLayerRequest,
   ): Promise<TrackLyricsResult> {
     const matches = await this.trackLookup.search(query, 20, clientIp);
     const match = matches.find((t) => t.hasLyrics);
     if (!match) {
       throw new NotFoundException(`No lyrics found for search "${query}".`);
     }
-    return this.getLyrics({ trackId: match.id, format }, clientIp);
+    return this.getLyrics({ trackId: match.id, format, layers }, clientIp);
   }
 
   // Real-time EventStream (SSE) live track and lyrics resolution
@@ -352,10 +418,15 @@ export class LyricsQueryService {
 
       const sanitized = this.trackLyrics.sanitizeTrack(cachedTrack);
       const source = await this.platformIds.describeSource(options, cachedTrack);
-      let formattedLyrics: FormattedLyricsResult | undefined;
+      let formattedLyrics: FormattedWithLayers | undefined;
       const rawLyrics = await this.trackLyrics.resolveTrackLyrics(cachedTrack);
       if (rawLyrics) {
-        formattedLyrics = this.lyricsEngine.formatLyrics(rawLyrics, format);
+        formattedLyrics = await this.formatWithLayers(
+          cachedTrack,
+          rawLyrics,
+          format,
+          options.layers,
+        );
       }
 
       emitEvent({
@@ -386,6 +457,7 @@ export class LyricsQueryService {
           lyrics: formattedLyrics?.content,
           format,
           contentType: formattedLyrics?.contentType,
+          ...(formattedLyrics?.layers ? { layers: formattedLyrics.layers } : {}),
         },
         timestamp: Date.now(),
       });
@@ -546,14 +618,16 @@ export class LyricsQueryService {
       await this.trackSync.saveLayers(finalTrack, lyricsData);
       const sanitized = this.trackLyrics.sanitizeTrack(finalTrack);
       const source = await this.platformIds.describeSource(options, finalTrack);
-      let formattedLyrics: FormattedLyricsResult | undefined;
+      let formattedLyrics: FormattedWithLayers | undefined;
       const lyricsToFormat =
         lyricsData.resolvedRawLyrics ||
         (await this.trackLyrics.resolveTrackLyrics(finalTrack));
       if (lyricsToFormat) {
-        formattedLyrics = this.lyricsEngine.formatLyrics(
+        formattedLyrics = await this.formatWithLayers(
+          finalTrack,
           lyricsToFormat,
           format,
+          options.layers,
         );
       }
 
@@ -565,6 +639,7 @@ export class LyricsQueryService {
           lyrics: formattedLyrics?.content,
           format,
           contentType: formattedLyrics?.contentType,
+          ...(formattedLyrics?.layers ? { layers: formattedLyrics.layers } : {}),
         },
         timestamp: Date.now(),
       });

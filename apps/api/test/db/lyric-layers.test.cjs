@@ -92,3 +92,27 @@ test("layers go with their track", async () => {
   await db.delete(tracks).where(eq(tracks.id, track.id));
   assert.equal((await layersOf(track.id)).length, 0);
 });
+
+test("layers matched to older lyrics are matched to the served ones before they're used", async () => {
+  const track = await storedTrack();
+  await layers.saveResolved(track.id, lyrics, [
+    translation("netease", [[1000, "一"], [5000, "二"], [9000, "三"]]),
+  ]);
+
+  // The lyrics changed without a re-projection (as an older deploy could leave them)
+  const edited = [line(200, "Fen dor"), ...lyrics];
+  const served = await layers.forLyrics(track, edited);
+  const netease = served.find((l) => l.source === "netease");
+  assert.deepEqual(netease.lines, [null, "一", "二", "三"]);
+  // No inline fallback when the track has stored layers of that kind
+  assert.equal(served.some((l) => l.source === "legacy"), false);
+});
+
+test("a track without layers offers its inline translation", async () => {
+  const track = await storedTrack();
+  const inline = [[...line(1000, "Zorb ul ka"), "一", ""], ...lyrics.slice(1)];
+  const served = await layers.forLyrics(track, inline);
+  assert.equal(served.length, 1);
+  assert.equal(served[0].source, "legacy");
+  assert.equal(served[0].lang, "zh-Hans");
+});
