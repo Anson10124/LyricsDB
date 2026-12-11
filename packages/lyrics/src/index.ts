@@ -1,6 +1,7 @@
 export * from "./parsers/yrc.js";
 export * from "./parsers/lrc.js";
 export * from "./parsers/ttml.js";
+export * from "./parsers/ttml-layers.js";
 export * from "./parsers/qrc.js";
 export * from "./parsers/deezer.js";
 export * from "./parsers/musixmatch.js";
