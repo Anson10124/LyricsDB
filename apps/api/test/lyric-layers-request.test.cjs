@@ -44,6 +44,18 @@ test("a chosen language fills its slot and leaves the other as stored", () => {
   );
 });
 
+test("further languages asked for travel along for TTML, in order", () => {
+  const out = applyLayerRequest(lyrics, layers, { translation: ["fr", "zh", "en"] });
+  assert.equal(out.choices[0].lang, "zh-Hans");
+  assert.deepEqual(out.languages, {
+    translation: "zh-Hans",
+    extraTranslations: [{ lang: "en", lines: ["one", "two"] }],
+  });
+  // A pinned layer is the only one
+  const pinned = applyLayerRequest(lyrics, layers, { translation: ["zh"], layerIds: [EN] });
+  assert.equal(pinned.languages.extraTranslations, undefined);
+});
+
 test("a missing language empties the slot instead of sending another one", () => {
   const out = applyLayerRequest(lyrics, layers, { translation: ["fr"] });
   assert.deepEqual(out.lyrics[0].slice(-2), ["", "zoru"]);

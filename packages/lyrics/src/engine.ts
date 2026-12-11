@@ -13,7 +13,7 @@ import type {
 } from "./engine/types.js";
 import { startWordSources } from "./engine/word-sources.js";
 import type { LyricsTokenProviders } from "./tokens.js";
-import { formatLyricsPayload } from "./utils/converter.js";
+import { formatLyricsPayload, type ExportLanguages } from "./utils/converter.js";
 
 export {
   compareLyricsCandidates,
@@ -93,7 +93,7 @@ export class LyricsEngine {
       | undefined,
     format: string = "json",
     metadata: { title?: string; artist?: string; album?: string } = {},
-    languages: { translation?: string; pronunciation?: string } = {},
+    languages: ExportLanguages = {},
   ): FormattedLyricsResult {
     return formatLyricsPayload(lyrics, format, metadata, languages);
   }

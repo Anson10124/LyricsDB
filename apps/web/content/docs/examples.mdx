@@ -108,7 +108,7 @@ console.log(currentLine(lines, 45_000)?.words.map((w) => w.text).join(""));
 
 ## Show two translations at once (JavaScript)
 
-Lyrics carry one translation at a time. To show more, list a track's layers and fetch each one: its `lines` follow the lyrics line by line.
+JSON and LRC lyrics carry one translation at a time (TTML can carry several: `format=ttml&translation=en,zh-Hans`). To show more in JSON, list a track's layers and fetch each one: its `lines` follow the lyrics line by line.
 
 ```js
 const base = "https://lyricsdb.kollod.dev/api/tracks/791f8b9b-9593-46ce-9852-b1801d88a5d1";

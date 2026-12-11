@@ -5,6 +5,7 @@ import {
   applyLayersToLyrics,
   bestLayerPerLanguage,
   chooseLayer,
+  chooseLayers,
   layerToLrc,
   type SelectableLayer,
 } from "../src/utils/layer-select.js";
@@ -84,6 +85,23 @@ describe("chooseLayer", () => {
     assert.equal(chooseLayer(layers, "translation", ["ja"]), null);
     assert.equal(chooseLayer(layers, "pronunciation", ["ja"])?.lang, "ja-Latn");
     assert.deepEqual([...bestLayerPerLanguage(layers, "pronunciation").keys()], ["ja-Latn"]);
+  });
+});
+
+describe("chooseLayers", () => {
+  it("gives every language asked for that the track has, in the request's order", () => {
+    const layers = [
+      layer({ lang: "en" }),
+      layer({ lang: "zh-Hans" }),
+      layer({ lang: "zh-Hant" }),
+      layer({ lang: "ja" }),
+    ];
+    const langs = (prefs: string[]) => chooseLayers(layers, "translation", prefs).map((l) => l.lang);
+    assert.deepEqual(langs(["fr", "zh", "en"]), ["zh-Hans", "en"]);
+    // Each preference picks one language; the same one never comes twice
+    assert.deepEqual(langs(["zh", "zh", "zh-Hans"]), ["zh-Hans", "zh-Hant"]);
+    assert.deepEqual(langs(["ja", "none", "en"]), ["ja"]);
+    assert.equal(chooseLayer(layers, "translation", ["fr", "en"])?.lang, "en");
   });
 });
 

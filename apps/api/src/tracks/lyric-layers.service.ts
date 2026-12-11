@@ -9,11 +9,12 @@ import {
 } from "@repo/database";
 import {
   applyLayersToLyrics,
-  chooseLayer,
+  chooseLayers,
   detectLyricsLanguage,
   detectTextLanguage,
   inlineLegacyLayers,
   projectLayer,
+  type ExportLanguages,
   type LyricLayerCandidate,
   type SelectableLayer,
 } from "@repo/lyrics";
@@ -75,11 +76,13 @@ export function wantsLayers(request: LyricLayerRequest | undefined): request is 
 }
 
 // Lyrics with the layers a request chose in their inline slots, and what each
-// kind got. `languages` labels the slots in formats that name them (TTML).
+// kind got. `languages` labels the slots in formats that name them (TTML, LQE,
+// ASS) and carries the further languages the request asked for that the
+// track has, which TTML writes beside the first.
 export interface AppliedLayers {
   lyrics: SyncedLyricsPayload;
   choices: LyricLayerChoice[];
-  languages: { translation?: string; pronunciation?: string };
+  languages: ExportLanguages;
 }
 
 // Chooses each kind the request asks for among `layers` and writes it into the
@@ -108,8 +111,12 @@ export function applyLayerRequest(
     const preferences = request[kind];
     if (!pinned.has(kind) && !preferences?.length) continue;
     const off = !pinned.has(kind) && preferences![0]!.toLowerCase() === "none";
-    const layer =
-      pinned.get(kind) ?? (off ? null : chooseLayer(layers, kind, preferences!));
+    const ranked = pinned.has(kind)
+      ? [pinned.get(kind)!]
+      : off
+        ? []
+        : chooseLayers(layers, kind, preferences!);
+    const layer = ranked[0];
     if (!layer || !layer.lines.some(Boolean)) {
       slots[kind] = null;
       choices.push({ kind, status: off ? "off" : "unavailable" });
@@ -117,6 +124,13 @@ export function applyLayerRequest(
     }
     slots[kind] = layer.lines;
     languages[kind] = layer.lang;
+    const extras = ranked
+      .slice(1)
+      .filter((extra) => extra.lines.some(Boolean))
+      .map((extra) => ({ lang: extra.lang, lines: extra.lines }));
+    if (extras.length > 0) {
+      languages[kind === "translation" ? "extraTranslations" : "extraPronunciations"] = extras;
+    }
     choices.push({
       kind,
       status: "ok",

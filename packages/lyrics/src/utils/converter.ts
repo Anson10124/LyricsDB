@@ -13,6 +13,7 @@ import {
 } from "@applemusic-like-lyrics/lyric";
 import { TTMLGenerator, toTTMLResult } from "@applemusic-like-lyrics/ttml";
 import type {
+  LyricLayerLine,
   CompactLyricLine,
   CompactLyricWord,
   FormattedLyricsResult,
@@ -277,6 +278,85 @@ export function formatXml(xml: string, indent = "  "): string {
 
 export type { SupportedLyricFormat, FormattedLyricsResult } from "@repo/types";
 
+// A translation or pronunciation beyond the one in the inline slots: one entry
+// per stored line, as a layer's projection
+export interface ExtraLayer {
+  lang: string;
+  lines: readonly LyricLayerLine[];
+}
+
+// Languages of the inline translation and romaji, when a request chose them,
+// and further languages it asked for. TTML labels the inline ones (it assumes
+// Simplified Chinese and Japanese romaji otherwise) and writes the extras
+// beside them; LQE and ASS name the inline ones; other formats ignore this.
+export interface ExportLanguages {
+  translation?: string;
+  pronunciation?: string;
+  extraTranslations?: readonly ExtraLayer[];
+  extraPronunciations?: readonly ExtraLayer[];
+}
+
+const extraText = (line: LyricLayerLine | undefined): string =>
+  !line ? "" : typeof line === "string" ? line : line.text;
+
+// Adds the extra translations and pronunciations to TTML lines (and their
+// background vocals). `ttmlLines[i]` is paragraph i of groupTtmlParagraphs.
+function addExtraLayers(
+  lyrics: SyncedLyricsPayload,
+  amllLines: LyricLine[],
+  ttmlLines: Array<{
+    translations?: Array<{ language?: string; text: string }>;
+    romanizations?: Array<{ language?: string; text: string }>;
+    backgroundVocal?: {
+      translations?: Array<{ language?: string; text: string }>;
+      romanizations?: Array<{ language?: string; text: string }>;
+    };
+  }>,
+  languages: ExportLanguages,
+): void {
+  const translations = languages.extraTranslations ?? [];
+  const pronunciations = languages.extraPronunciations ?? [];
+  if (translations.length === 0 && pronunciations.length === 0) return;
+  // convertCompactToAmllLines leaves out lines without words
+  const kept = lyrics.flatMap((line, i) =>
+    Array.isArray(line) && line.some((item) => Array.isArray(item)) ? [i] : [],
+  );
+  if (kept.length !== amllLines.length) return;
+  const indexOf = new Map(amllLines.map((line, k) => [line, kept[k]!]));
+
+  const add = (
+    target: NonNullable<(typeof ttmlLines)[number]["backgroundVocal"]>,
+    line: LyricLine,
+  ) => {
+    const index = indexOf.get(line);
+    if (index === undefined) return;
+    for (const extra of translations) {
+      const text = extraText(extra.lines[index]);
+      if (text) (target.translations ??= []).push({ language: extra.lang, text });
+    }
+    for (const extra of pronunciations) {
+      const text = extraText(extra.lines[index]);
+      if (text) (target.romanizations ??= []).push({ language: extra.lang, text });
+    }
+  };
+  groupTtmlParagraphs(amllLines).forEach((paragraph, i) => {
+    const ttmlLine = ttmlLines[i];
+    if (!ttmlLine) return;
+    add(ttmlLine, paragraph.line);
+    if (paragraph.bg && ttmlLine.backgroundVocal) add(ttmlLine.backgroundVocal, paragraph.bg);
+  });
+}
+
+// "; Translation: en (the -trans lines)" in [Script Info], where ASS allows comments
+function labelAssLanguages(ass: string, languages: ExportLanguages): string {
+  const notes = [
+    languages.translation && `; Translation: ${languages.translation} (the -trans lines)`,
+    languages.pronunciation && `; Pronunciation: ${languages.pronunciation} (the -roman lines)`,
+  ].filter(Boolean);
+  if (notes.length === 0) return ass;
+  return ass.replace("[Script Info]\n", `[Script Info]\n${notes.join("\n")}\n`);
+}
+
 export function formatLyricsPayload(
   lyrics:
     | SyncedLyricsPayload
@@ -286,9 +366,7 @@ export function formatLyricsPayload(
     | undefined,
   format: string = "json",
   metadata: { title?: string; artist?: string; album?: string } = {},
-  // Languages of the inline translation and romaji, when a request chose them
-  // (TTML labels them; it assumes Simplified Chinese and Japanese romaji)
-  languages: { translation?: string; pronunciation?: string } = {},
+  languages: ExportLanguages = {},
 ): FormattedLyricsResult {
   const normFormat = format
     .toLowerCase()
@@ -364,6 +442,13 @@ export function formatLyricsPayload(
         },
       );
 
+      addExtraLayers(
+        lyrics as SyncedLyricsPayload,
+        amllLines,
+        ttmlResult.lines as Parameters<typeof addExtraLayers>[2],
+        languages,
+      );
+
       generator.generate(ttmlResult);
       const doc = (generator as unknown as { doc?: Document }).doc;
 
@@ -429,7 +514,7 @@ export function formatLyricsPayload(
       formatted = stringifyEslrc(amllLines);
       break;
     case "ass":
-      formatted = stringifyAss(amllLines);
+      formatted = labelAssLanguages(stringifyAss(amllLines), languages);
       break;
     case "lyl":
       formatted = stringifyLyl(amllLines);
@@ -439,6 +524,13 @@ export function formatLyricsPayload(
       break;
     case "lqe":
       formatted = stringifyLqe(amllLines);
+      // The pronunciation's language when a request chose one, not "romaji"
+      if (languages.pronunciation) {
+        formatted = formatted.replace(
+          "language@romaji]",
+          `language@${languages.pronunciation}]`,
+        );
+      }
       break;
     default:
       formatted = stringifyLrc(amllLines);
