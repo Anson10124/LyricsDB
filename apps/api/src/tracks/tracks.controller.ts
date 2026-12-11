@@ -711,7 +711,7 @@ export class TracksController {
     );
     const track = await this.trackEditService.editTrack(
       id,
-      { baseUpdatedAt: dto.baseUpdatedAt, lyrics: dto.lyrics, ids: dto.ids },
+      { baseUpdatedAt: dto.baseUpdatedAt, lyrics: dto.lyrics, ids: dto.ids, layers: dto.layers },
       clientIp,
     );
     this.cdnCache?.purgeTracks(track.id);

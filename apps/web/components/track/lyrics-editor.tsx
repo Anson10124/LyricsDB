@@ -61,6 +61,11 @@ import { columns, rowStripes } from "@/components/track/lyrics-editor/row-layout
 import { SongReference } from "@/components/track/lyrics-editor/song-reference";
 import { useEditorHistory } from "@/components/track/lyrics-editor/use-editor-history";
 import {
+  kindOf,
+  LayerColumnSelect,
+} from "@/components/track/lyrics-editor/layer-column-select";
+import { fetchLayerLines, fetchTrackLayers, type LayerSummary } from "@/lib/lyric-layers";
+import {
   loadVersionHistory,
   VersionHistory,
   type HistoryEntry,
@@ -104,6 +109,18 @@ function isTextField(target: EventTarget | null): boolean {
 
 // ---------- Editor ----------
 
+// Lines that follow the editor's rows (lines with words), spread back over
+// the stored lyrics, with null for the lines without words
+function toStoredLines(
+  stored: SyncedLyricsPayload,
+  lines: ReadonlyArray<string | null>,
+): Array<string | null> {
+  let next = 0;
+  return stored.map((line) =>
+    Array.isArray(line) && line.some((item) => Array.isArray(item)) ? (lines[next++] ?? null) : null,
+  );
+}
+
 export function LyricsEditor({
   open,
   track,
@@ -125,7 +142,22 @@ export function LyricsEditor({
     breakMerge,
     replaceLyrics,
     resetHistory,
+    seedColumn,
   } = useEditorHistory(lyrics);
+  // Which language each annotation column shows and edits (null: the text
+  // stored with the lyrics), the track's stored languages, and the ones added
+  const [columnLang, setColumnLang] = useState<Record<AnnotationField, string | null>>({
+    translation: null,
+    romaji: null,
+  });
+  const [trackLayers, setTrackLayers] = useState<LayerSummary[] | null>(null);
+  const [addedLangs, setAddedLangs] = useState<Record<AnnotationField, string[]>>({
+    translation: [],
+    romaji: [],
+  });
+  // What each language column held when it was loaded, by row key, to tell
+  // which ones were edited
+  const loadedColumns = useRef(new Map<string, Map<number, string>>());
   const [offsetDraft, setOffsetDraft] = useState("0");
   const [ids, setIds] = useState(() => initialIds(track));
   // Platform searches for empty IDs, kept while the editor is open so reopening
@@ -161,6 +193,10 @@ export function LyricsEditor({
     setIds(initialIds(track));
     setError(null);
     setMobileColumn("translation");
+    setColumnLang({ translation: null, romaji: null });
+    setAddedLangs({ translation: [], romaji: [] });
+    loadedColumns.current = new Map();
+    setTrackLayers(null);
     // A saved edit can change which IDs are rejected or taken, so search afresh
     for (const request of searchRequests.current.values()) request.abort();
     searchRequests.current.clear();
@@ -173,6 +209,18 @@ export function LyricsEditor({
     setVersions(null);
     setHistoryOpen(false);
   }, [open, lyrics, track, resetHistory]);
+
+  // The track's stored translations and pronunciations, for the column pickers
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    void fetchTrackLayers(track.id, { fresh: true }).then((layers) => {
+      if (!cancelled) setTrackLayers(layers);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, track.id]);
 
   // Nothing needs to keep loading once the editor is closed
   useEffect(() => {
@@ -338,11 +386,106 @@ export function LyricsEditor({
     return changes;
   }, [ids, track]);
   const idsChanged = Object.keys(idChanges).length > 0;
-  const dirty = lyricsChanged || idsChanged;
 
-  const translations = useMemo(() => rows.map((r) => r.line.translation), [rows]);
-  const romaji = useMemo(() => rows.map((r) => r.line.romaji), [rows]);
-  const showRomaji = romaji.some(Boolean);
+  const columnKey = (field: AnnotationField) =>
+    columnLang[field] ? `${field}:${columnLang[field]}` : null;
+  const translationKey = columnKey("translation");
+  const romajiKey = columnKey("romaji");
+  const translations = useMemo(
+    () => rows.map((r) => (translationKey ? (r.layers?.[translationKey] ?? "") : r.line.translation)),
+    [rows, translationKey],
+  );
+  const romaji = useMemo(
+    () => rows.map((r) => (romajiKey ? (r.layers?.[romajiKey] ?? "") : r.line.romaji)),
+    [rows, romajiKey],
+  );
+
+  // The track's other languages per column: stored ones, then ones added here
+  const columnLanguages = useMemo(() => {
+    const of = (field: AnnotationField) => {
+      const stored = (trackLayers ?? [])
+        .filter((l) => l.kind === kindOf(field) && l.preferred && l.id)
+        .map((l) => l.lang);
+      return [...new Set([...stored, ...addedLangs[field]])];
+    };
+    return { translation: of("translation"), romaji: of("romaji") };
+  }, [trackLayers, addedLangs]);
+  // The song's language, for new pronunciations: from a stored one, else its script
+  const songLanguage = useMemo(() => {
+    const stored = columnLanguages.romaji.find((lang) => lang.includes("-"));
+    if (stored) return stored.slice(0, stored.indexOf("-"));
+    const text = rows.slice(0, 40).map((r) => r.line.words.map((w) => w.text).join("")).join("");
+    if (/[\uac00-\ud7af]/.test(text)) return "ko";
+    if (/[\u3040-\u30ff]/.test(text)) return "ja";
+    if (/[\u4e00-\u9fff]/.test(text)) return "zh";
+    return null;
+  }, [columnLanguages.romaji, rows]);
+  const showRomaji =
+    romaji.some(Boolean) || romajiKey !== null || columnLanguages.romaji.length > 0;
+
+  // Shows another language in a column, loading the stored one the first time
+  const chooseColumnLang = useCallback(
+    (field: AnnotationField, lang: string | null) => {
+      setColumnLang((prev) => ({ ...prev, [field]: lang }));
+      if (!lang) return;
+      const key = `${field}:${lang}`;
+      if (loadedColumns.current.has(key)) return;
+      loadedColumns.current.set(key, new Map());
+      const layer = (trackLayers ?? []).find(
+        (l) => l.kind === kindOf(field) && l.lang === lang && l.preferred && l.id,
+      );
+      if (!layer) {
+        setAddedLangs((prev) =>
+          prev[field].includes(lang) ? prev : { ...prev, [field]: [...prev[field], lang] },
+        );
+        loadedColumns.current.set(key, seedColumn(key, []));
+        return;
+      }
+      void fetchLayerLines(track.id, layer.id!).then((lines) => {
+        // Its lines follow the stored lyrics; if these lyrics are another
+        // version, they can't be matched up
+        if (!lines || lines.length !== (lyrics ?? []).length) {
+          loadedColumns.current.delete(key);
+          setColumnLang((prev) => (prev[field] === lang ? { ...prev, [field]: null } : prev));
+          toast.error("Couldn't load that language. Reload the page and try again.");
+          return;
+        }
+        // One text per line with words, as the editor's rows were opened
+        const kept = (lyrics ?? []).flatMap((line, i) =>
+          Array.isArray(line) && line.some((item) => Array.isArray(item)) ? [lines[i] ?? null] : [],
+        );
+        loadedColumns.current.set(key, seedColumn(key, kept));
+      });
+    },
+    [trackLayers, seedColumn, track.id, lyrics],
+  );
+
+  // The language columns edited, as the edit sends them: one entry per line of
+  // the edited lyrics. A column whose rows were all replaced (other lyrics
+  // picked) wasn't edited.
+  const layerEdits = useMemo(() => {
+    const edits: NonNullable<TrackEdit["layers"]> = [];
+    for (const [key, loaded] of loadedColumns.current) {
+      const keys = new Set(rows.map((r) => r.key));
+      const kept = [...loaded.keys()].some((k) => keys.has(k));
+      if (loaded.size > 0 && !kept) continue;
+      const now = (r: (typeof rows)[number]) => (r.layers?.[key] ?? "").trim();
+      const changed =
+        rows.some((r) => now(r) !== (loaded.get(r.key) ?? "").trim()) ||
+        [...loaded].some(([k, text]) => text.trim() && !keys.has(k));
+      if (!changed) continue;
+      const [field, lang] = [key.slice(0, key.indexOf(":")), key.slice(key.indexOf(":") + 1)];
+      edits.push({
+        kind: kindOf(field as AnnotationField),
+        lang,
+        lines: rows.map((r) => now(r) || null),
+      });
+    }
+    return edits;
+    // loadedColumns changes with the rows it's compared to
+  }, [rows]);
+  const layersChanged = layerEdits.length > 0;
+  const dirty = lyricsChanged || idsChanged || layersChanged;
 
   const requestClose = useCallback(() => {
     if (saving) return;
@@ -444,9 +587,21 @@ export function LyricsEditor({
     [updateLine, lineSynced],
   );
   const onAnnotation = useCallback(
-    (index: number, field: AnnotationField, value: string) =>
-      updateLine(index, (l) => ({ ...l, [field]: value }), `${field}:${index}`),
-    [updateLine],
+    (index: number, field: AnnotationField, value: string) => {
+      const key = field === "translation" ? translationKey : romajiKey;
+      if (!key) {
+        updateLine(index, (l) => ({ ...l, [field]: value }), `${field}:${index}`);
+        return;
+      }
+      setRows(
+        (prev) =>
+          prev.map((row, i) =>
+            i === index ? { ...row, layers: { ...row.layers, [key]: value } } : row,
+          ),
+        `${key}:${index}`,
+      );
+    },
+    [updateLine, setRows, translationKey, romajiKey],
   );
   const onDuet = useCallback(
     (index: number) => updateLine(index, (l) => ({ ...l, duet: !l.duet })),
@@ -467,7 +622,21 @@ export function LyricsEditor({
     if (!destination || destination.droppableId !== source.droppableId) return;
     if (destination.index === source.index) return;
     const field = source.droppableId as AnnotationField;
+    const key = field === "translation" ? translationKey : romajiKey;
     setRows((prev) => {
+      if (key) {
+        // Another language moves the same way, on its own texts
+        const moved = moveAnnotation(
+          prev.map((r) => ({ ...r.line, [field]: r.layers?.[key] ?? "" })),
+          field,
+          source.index,
+          destination.index,
+        );
+        return prev.map((row, i) => ({
+          ...row,
+          layers: { ...row.layers, [key]: moved[i]![field] },
+        }));
+      }
       const moved = moveAnnotation(
         prev.map((r) => r.line),
         field,
@@ -503,6 +672,15 @@ export function LyricsEditor({
         baseUpdatedAt: new Date(track.updatedAt).toISOString(),
         ...(lyricsChanged ? { lyrics: editedPayload } : {}),
         ...(idsChanged ? { ids: idChanges } : {}),
+        ...(layersChanged
+          ? {
+              layers: lyricsChanged
+                ? layerEdits
+                : // The stored lyrics stay, so the lines follow them, lines
+                  // without words (which the editor leaves out) included
+                  layerEdits.map((edit) => ({ ...edit, lines: toStoredLines(lyrics ?? [], edit.lines) })),
+            }
+          : {}),
       };
       const token = await getTurnstileToken("edit-track");
       const updated = await editTrack(track.id, edit, token);
@@ -729,24 +907,26 @@ export function LyricsEditor({
                   columnVisibility(field),
                 )}
               >
-                {showRomaji ? (
-                  <>
-                    <span className="truncate max-sm:hidden">{ANNOTATION_LABELS[field]}</span>
-                    {/* Phones show one of the two columns; the label swaps them */}
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setMobileColumn(field === "translation" ? "romaji" : "translation")
-                      }
-                      aria-label={`Showing ${ANNOTATION_LABELS[field].toLowerCase()}. Show ${(field === "translation" ? ANNOTATION_LABELS.romaji : ANNOTATION_LABELS.translation).toLowerCase()} instead`}
-                      className="-my-1 -ml-1.5 inline-flex h-6 min-w-0 cursor-pointer items-center gap-1 rounded-full px-1.5 text-white/70 transition-colors hover:bg-white/10 hover:text-white sm:hidden"
-                    >
-                      <span className="truncate">{ANNOTATION_LABELS[field]}</span>
-                      <ArrowLeftRight className="size-3 shrink-0" />
-                    </button>
-                  </>
-                ) : (
-                  <span className="truncate">{ANNOTATION_LABELS[field]}</span>
+                <LayerColumnSelect
+                  field={field}
+                  value={columnLang[field]}
+                  languages={columnLanguages[field]}
+                  songLanguage={songLanguage}
+                  onChange={(lang) => chooseColumnLang(field, lang)}
+                  className="-ml-1.5"
+                />
+                {showRomaji && (
+                  // Phones show one of the two columns; this swaps them
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setMobileColumn(field === "translation" ? "romaji" : "translation")
+                    }
+                    aria-label={`Showing ${ANNOTATION_LABELS[field].toLowerCase()}. Show ${(field === "translation" ? ANNOTATION_LABELS.romaji : ANNOTATION_LABELS.translation).toLowerCase()} instead`}
+                    className="-my-1 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-white/70 transition-colors hover:bg-white/10 hover:text-white sm:hidden"
+                  >
+                    <ArrowLeftRight className="size-3" />
+                  </button>
                 )}
                 {(field === "translation" || showRomaji) && (
                   <button

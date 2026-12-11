@@ -47,7 +47,8 @@ export type VersionHistoryState =
       status: "done";
       // Newest first, the live version on top
       entries: HistoryEntry[];
-      // Versions not listed because an edit only changed platform IDs
+      // Versions not listed because an edit only changed platform IDs or
+      // translations in other languages
       sameLyricsCount: number;
       // Older versions exist than the ones listed
       truncated: boolean;
@@ -286,7 +287,7 @@ function VersionList({
           {(sameLyricsCount > 0 || truncated) && (
             <li className="px-2 pb-2 text-xs text-white/45">
               {sameLyricsCount > 0 &&
-                `${sameLyricsCount} ${sameLyricsCount === 1 ? "edit" : "edits"} only changed platform IDs, so ${sameLyricsCount === 1 ? "it isn't" : "they aren't"} listed. `}
+                `${sameLyricsCount} ${sameLyricsCount === 1 ? "edit" : "edits"} only changed platform IDs or other languages, so ${sameLyricsCount === 1 ? "it isn't" : "they aren't"} listed. `}
               {truncated && "Older versions aren't shown."}
             </li>
           )}
@@ -365,7 +366,7 @@ export function VersionHistory({
               <History className="size-6 text-white/30" />
               <p className="text-sm text-white/60">
                 {state.sameLyricsCount > 0
-                  ? "This track's lyrics haven't changed yet: its edits so far only fixed platform IDs."
+                  ? "This track's lyrics haven't changed yet: its edits so far only changed platform IDs or other languages."
                   : "This track's lyrics haven't been edited yet."}{" "}
                 Every time an edit is saved, the version it replaces is kept here
                 and can be restored.

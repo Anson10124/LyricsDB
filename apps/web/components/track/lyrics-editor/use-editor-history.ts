@@ -7,6 +7,9 @@ import { toEditableLines, type EditableLine } from "@repo/lyrics/editor";
 export interface Row {
   key: number;
   line: EditableLine;
+  // Translations and pronunciations in other languages than the inline ones,
+  // by column ("translation:en", "romaji:ja-Latn")
+  layers?: Readonly<Record<string, string>>;
 }
 
 interface Snapshot {
@@ -61,6 +64,9 @@ function redoStep(h: History): History {
 // stable, so rows that didn't change don't re-render.
 export function useEditorHistory(lyrics: SyncedLyricsPayload | null) {
   const keyRef = useRef(0);
+  // The keys of the rows the lyrics were opened with, in order: a stored
+  // layer's lines (one per line with words) land on these
+  const openedKeysRef = useRef<number[] | null>(null);
   const toRows = useCallback(
     (payload: SyncedLyricsPayload | null): Row[] =>
       payload
@@ -72,7 +78,11 @@ export function useEditorHistory(lyrics: SyncedLyricsPayload | null) {
     [],
   );
 
-  const [history, setHistory] = useState<History>(() => freshHistory(toRows(lyrics)));
+  const [history, setHistory] = useState<History>(() => {
+    const rows = toRows(lyrics);
+    openedKeysRef.current = rows.map((r) => r.key);
+    return freshHistory(rows);
+  });
   const { rows, offset } = history.present;
   const canUndo = history.past.length > 0;
   const canRedo = history.future.length > 0;
@@ -109,10 +119,35 @@ export function useEditorHistory(lyrics: SyncedLyricsPayload | null) {
   );
   // Starts over from these lyrics, with nothing to undo
   const resetHistory = useCallback(
-    (payload: SyncedLyricsPayload | null) =>
-      setHistory(freshHistory(toRows(payload))),
+    (payload: SyncedLyricsPayload | null) => {
+      const rows = toRows(payload);
+      openedKeysRef.current = rows.map((r) => r.key);
+      setHistory(freshHistory(rows));
+    },
     [toRows],
   );
+  // Puts a stored translation or pronunciation into a column, one text per
+  // line the lyrics were opened with. Loading isn't an edit: every step of the
+  // history gets it, so undo and redo keep it.
+  const seedColumn = useCallback((column: string, texts: ReadonlyArray<string | null>) => {
+    const byKey = new Map<number, string>();
+    openedKeysRef.current?.forEach((key, i) => {
+      const text = texts[i];
+      if (text) byKey.set(key, text);
+    });
+    const seed = (rows: Row[]) =>
+      rows.map((row) => {
+        if (row.layers && column in row.layers) return row;
+        return { ...row, layers: { ...row.layers, [column]: byKey.get(row.key) ?? "" } };
+      });
+    setHistory((h) => ({
+      ...h,
+      past: h.past.map((s) => ({ ...s, rows: seed(s.rows) })),
+      present: { ...h.present, rows: seed(h.present.rows) },
+      future: h.future.map((s) => ({ ...s, rows: seed(s.rows) })),
+    }));
+    return byKey;
+  }, []);
 
   return {
     rows,
@@ -126,5 +161,6 @@ export function useEditorHistory(lyrics: SyncedLyricsPayload | null) {
     breakMerge,
     replaceLyrics,
     resetHistory,
+    seedColumn,
   };
 }

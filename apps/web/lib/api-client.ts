@@ -204,6 +204,13 @@ export interface TrackEdit {
   baseUpdatedAt?: string;
   lyrics?: SyncedLyricsPayload;
   ids?: Partial<Record<TrackIdField, string | null>>;
+  // Translations and pronunciations in other languages, one entry per line of
+  // the lyrics the edit ends with
+  layers?: Array<{
+    kind: "translation" | "pronunciation";
+    lang: string;
+    lines: Array<string | null>;
+  }>;
 }
 
 // A refused edit. `trackId` names the track that already owns an ID (409).
