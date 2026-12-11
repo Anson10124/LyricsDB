@@ -10,7 +10,9 @@ import {
 } from "@repo/database";
 import {
   applyLayersToLyrics,
+  bestLayerPerLanguage,
   chooseLayers,
+  compareLayers,
   detectLyricsLanguage,
   detectTextLanguage,
   inlineLegacyLayers,
@@ -31,9 +33,51 @@ import type {
 } from "@repo/types";
 
 import { DATABASE_CONNECTION } from "../database/database.constants";
+import { toTraditional } from "./opencc";
 
 // The source of a person's own translation or pronunciation (an edit)
 export const COMMUNITY_SOURCE = "community";
+export const OPENCC_SOURCE = "opencc";
+
+// Where a Traditional Chinese layer converted from Simplified ranks: below
+// text a person wrote, above machine-made text. Its authorship is "unknown",
+// as "human" or "machine" would rank it elsewhere.
+const CONVERTED: SelectableLayer = {
+  id: null,
+  kind: "translation",
+  lang: "zh-Hant",
+  source: OPENCC_SOURCE,
+  authorship: "unknown",
+  coverage: 1,
+  lines: [],
+};
+
+// One text per line of `lyrics` as a layer's source lines (timed by each
+// line's first word) and its lines. Lines without words or text get none.
+function layerFromLineTexts(
+  lyrics: SyncedLyricsPayload,
+  texts: ReadonlyArray<string | null | undefined>,
+): { sourceLines: LyricLayerSourceLine[]; lines: LyricLayerLine[] } {
+  const sourceLines: LyricLayerSourceLine[] = [];
+  const lines: LyricLayerLine[] = lyrics.map((line, i) => {
+    const words = Array.isArray(line)
+      ? line.filter((item): item is CompactLyricWord => Array.isArray(item))
+      : [];
+    const text = texts[i]?.trim() || null;
+    if (!text || words.length === 0) return null;
+    sourceLines.push({
+      startMs: words[0]![1],
+      text,
+      originalText: words.map((w) => w[3]).join("").trim(),
+      ...(words[0]![0] === 2 || words[0]![0] === 4 ? { background: true } : {}),
+    });
+    return text;
+  });
+  return { sourceLines, lines };
+}
+
+const lineText = (line: LyricLayerLine): string | null =>
+  line === null ? null : typeof line === "string" ? line : line.text;
 
 type Metadata = { title?: string; artist?: string };
 
@@ -250,6 +294,7 @@ export class LyricLayersService {
         lines: trackLyricLayers.lines,
         baseHash: trackLyricLayers.baseHash,
         sourceLines: trackLyricLayers.sourceLines,
+        meta: trackLyricLayers.meta,
       })
       .from(trackLyricLayers)
       .where(eq(trackLyricLayers.trackId, track.id));
@@ -281,15 +326,115 @@ export class LyricLayersService {
     }
     if (stale) void this.reproject(track.id, lyrics, metadata);
 
-    // "absent" rows only record that a source has none: they don't replace
-    // the inline text
+    // "absent" rows only record that a source has none, and a converted layer
+    // is made from the others: neither replaces the inline text
     const storedKinds = new Set(
-      rows.filter((row) => row.status === "ok").map((row) => row.kind),
+      rows
+        .filter((row) => row.status === "ok" && row.source !== OPENCC_SOURCE)
+        .map((row) => row.kind),
     );
     for (const legacy of inlineLegacyLayers(lyrics, track.lyricsLanguage)) {
       if (!storedKinds.has(legacy.kind)) layers.push(legacy);
     }
-    return layers;
+    const converted = rows.find((row) => row.source === OPENCC_SOURCE && row.kind === "translation");
+    return this.withConverted(track.id, lyrics, layers, converted ?? null);
+  }
+
+  // Traditional Chinese converted from the track's Simplified, made the first
+  // time the layers are read. Only from text a person wrote (a community edit
+  // or a human source), and only while no such Traditional Chinese exists. It
+  // is converted again when its source changes, keeping its id, and removed
+  // when it's no longer wanted.
+  private async withConverted(
+    trackId: string,
+    lyrics: SyncedLyricsPayload,
+    layers: TrackLayer[],
+    stored: { id: string; meta: unknown } | null,
+  ): Promise<TrackLayer[]> {
+    const others = layers.filter((layer) => layer.source !== OPENCC_SOURCE);
+    const best = bestLayerPerLanguage(others, "translation");
+    const source = best.get("zh-Hans");
+    const traditional = best.get("zh-Hant");
+    const wanted =
+      source?.id &&
+      compareLayers(source, CONVERTED) < 0 &&
+      !(traditional && compareLayers(traditional, CONVERTED) < 0)
+        ? source
+        : null;
+    try {
+      if (!wanted) {
+        if (stored) {
+          await this.db.delete(trackLyricLayers).where(eq(trackLyricLayers.id, stored.id));
+        }
+        return others;
+      }
+      const hash = createHash("sha256")
+        .update(JSON.stringify([wanted.id, wanted.lines]))
+        .digest("hex");
+      if (stored && (stored.meta as { convertedFrom?: string } | null)?.convertedFrom === hash) {
+        return layers;
+      }
+      const simplified = wanted.lines.map(lineText);
+      const texts = simplified.map((text) => (text ? toTraditional(text) : null));
+      // Text that reads the same in both scripts needs no second copy
+      if (texts.every((text, i) => text === simplified[i])) {
+        if (stored) {
+          await this.db.delete(trackLyricLayers).where(eq(trackLyricLayers.id, stored.id));
+        }
+        return others;
+      }
+      const { sourceLines, lines } = layerFromLineTexts(lyrics, texts);
+      if (sourceLines.length === 0) return others;
+      const wordLines = lyrics.filter(
+        (line) => Array.isArray(line) && line.some((item) => Array.isArray(item)),
+      ).length;
+      const now = new Date();
+      const row = {
+        authorship: "unknown" as const,
+        sourceLang: null,
+        derivedFrom: wanted.id,
+        status: "ok" as const,
+        sourceLines: withoutNul(sourceLines),
+        lines: withoutNul(lines),
+        baseHash: lyricsBaseHash(lyrics),
+        coverage: wordLines > 0 ? lines.filter(Boolean).length / wordLines : 0,
+        meta: { convertedFrom: hash },
+        checkedAt: now,
+        updatedAt: now,
+      };
+      // Two first reads at once both get the row's id
+      const [saved] = await this.db
+        .insert(trackLyricLayers)
+        .values({ trackId, kind: "translation", lang: "zh-Hant", source: OPENCC_SOURCE, ...row })
+        .onConflictDoUpdate({
+          target: [
+            trackLyricLayers.trackId,
+            trackLyricLayers.kind,
+            trackLyricLayers.lang,
+            trackLyricLayers.source,
+          ],
+          set: row,
+        })
+        .returning({ id: trackLyricLayers.id });
+      return [
+        ...others,
+        {
+          id: saved!.id,
+          kind: "translation",
+          lang: "zh-Hant",
+          source: OPENCC_SOURCE,
+          authorship: "unknown",
+          status: "ok",
+          coverage: row.coverage,
+          lines: row.lines,
+        },
+      ];
+    } catch (err) {
+      this.logger.warn(
+        `Converting Traditional Chinese for track ${trackId} failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
+      return others;
+    }
   }
 
   // Applies a request's translation and pronunciation choices to a track's lyrics
@@ -377,21 +522,7 @@ export class LyricLayersService {
     lyrics: SyncedLyricsPayload,
     layer: { kind: LyricLayerKind; lang: string; lines: ReadonlyArray<string | null> },
   ): Promise<void> {
-    const sourceLines: LyricLayerSourceLine[] = [];
-    const lines: LyricLayerLine[] = lyrics.map((line, i) => {
-      const words = Array.isArray(line)
-        ? line.filter((item): item is CompactLyricWord => Array.isArray(item))
-        : [];
-      const text = layer.lines[i]?.trim() || null;
-      if (!text || words.length === 0) return null;
-      sourceLines.push({
-        startMs: words[0]![1],
-        text,
-        originalText: words.map((w) => w[3]).join("").trim(),
-        ...(words[0]![0] === 2 || words[0]![0] === 4 ? { background: true } : {}),
-      });
-      return text;
-    });
+    const { sourceLines, lines } = layerFromLineTexts(lyrics, layer.lines);
     await this.writeCommunity(trackId, lyrics, layer.kind, layer.lang, sourceLines, lines);
   }
 

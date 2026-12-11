@@ -232,7 +232,7 @@ export function layerEnglishName(layer: Pick<LayerSummary, "lang">): string | nu
 const SOURCE_LABELS: Record<string, string> = {
   legacy: "Stored with the lyrics",
   community: "Community edit",
-  opencc: "Converted from Simplified",
+  opencc: "Converted",
   "amll-db": "AMLL TTML DB",
 };
 

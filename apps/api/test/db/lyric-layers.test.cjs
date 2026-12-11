@@ -127,6 +127,92 @@ test("a source that has none doesn't hide the inline translation", async () => {
   assert.deepEqual(served.map((l) => l.source), ["legacy"]);
 });
 
+const convertedOf = async (trackId) =>
+  (await layersOf(trackId)).filter((row) => row.source === "opencc");
+
+test("Traditional Chinese is converted from a person's Simplified on first read, once", async () => {
+  const track = await storedTrack();
+  await layers.saveResolved(track.id, lyrics, [
+    translation("netease", [[1000, "爱过"], [5000, "头发"], [9000, "里面"]]),
+  ]);
+  const [netease] = await layersOf(track.id);
+
+  const served = await layers.forLyrics(track, lyrics);
+  const traditional = served.find((l) => l.lang === "zh-Hant");
+  assert.equal(traditional.source, "opencc");
+  assert.equal(traditional.authorship, "unknown");
+  assert.deepEqual(traditional.lines, ["愛過", "頭髮", "裏面"]);
+  let rows = await convertedOf(track.id);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].id, traditional.id);
+  assert.equal(rows[0].derivedFrom, netease.id);
+
+  // Read again: the same row, not written again
+  const firstWrite = rows[0].updatedAt.getTime();
+  const again = await layers.forLyrics(track, lyrics);
+  assert.equal(again.find((l) => l.lang === "zh-Hant").id, traditional.id);
+  rows = await convertedOf(track.id);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].updatedAt.getTime(), firstWrite);
+
+  // The Simplified changes: converted again, same id
+  await layers.saveResolved(track.id, lyrics, [
+    translation("netease", [[1000, "爱过"], [5000, "头发"], [9000, "后来"]]),
+  ]);
+  const changed = (await layers.forLyrics(track, lyrics)).find((l) => l.lang === "zh-Hant");
+  assert.equal(changed.id, traditional.id);
+  assert.deepEqual(changed.lines, ["愛過", "頭髮", "後來"]);
+});
+
+test("no conversion from machine-made Simplified, beside a person's Traditional, or when nothing changes", async () => {
+  const track = await storedTrack();
+  // QQ's Simplified: unknown authorship
+  await layers.saveResolved(track.id, lyrics, [
+    { ...translation("qqmusic", [[1000, "爱过"]]), authorship: "unknown" },
+  ]);
+  await layers.forLyrics(track, lyrics);
+  assert.equal((await convertedOf(track.id)).length, 0);
+
+  // A person's Simplified makes one; a person's Traditional then removes it
+  await layers.saveResolved(track.id, lyrics, [translation("netease", [[1000, "爱过"], [5000, "头发"]])]);
+  await layers.forLyrics(track, lyrics);
+  assert.equal((await convertedOf(track.id)).length, 1);
+  await layers.saveResolved(track.id, lyrics, [
+    { ...translation("netease", [[1000, "愛過"], [5000, "頭髮"]]), lang: "zh-Hant" },
+  ]);
+  const served = await layers.forLyrics(track, lyrics);
+  assert.deepEqual(served.filter((l) => l.lang === "zh-Hant").map((l) => l.source), ["netease"]);
+  assert.equal((await convertedOf(track.id)).length, 0);
+
+  // Text written the same in both scripts
+  const plain = await storedTrack();
+  await layers.saveResolved(plain.id, lyrics, [translation("netease", [[1000, "一"], [5000, "二"]])]);
+  await layers.forLyrics(plain, lyrics);
+  assert.equal((await convertedOf(plain.id)).length, 0);
+});
+
+test("a converted layer doesn't hide the inline text", async () => {
+  const track = await storedTrack();
+  await layers.saveResolved(track.id, lyrics, [translation("netease", [[1000, "爱过"]])]);
+  await layers.forLyrics(track, lyrics);
+  // The source goes (as the homelab job's legacy cleanup can): its conversion goes with it
+  await db.delete(trackLyricLayers).where(eq(trackLyricLayers.source, "netease"));
+  assert.equal((await convertedOf(track.id)).length, 0);
+  const inline = [[...line(1000, "Zorb ul ka"), "爱过", ""], ...lyrics.slice(1)];
+  let served = await layers.forLyrics(track, inline);
+  assert.deepEqual(served.map((l) => `${l.source} ${l.lang}`), ["legacy zh-Hans"]);
+
+  // A leftover converted row without its source: removed, the inline text still offered
+  await db.insert(trackLyricLayers).values({
+    trackId: track.id, kind: "translation", lang: "zh-Hant", source: "opencc",
+    sourceLines: [{ startMs: 1000, text: "愛過", originalText: "Zorb ul ka" }],
+    lines: ["愛過", null, null], coverage: 1 / 3,
+  });
+  served = await layers.forLyrics(track, inline);
+  assert.deepEqual(served.map((l) => `${l.source} ${l.lang}`), ["legacy zh-Hans"]);
+  assert.equal((await convertedOf(track.id)).length, 0);
+});
+
 const communityOf = async (trackId) =>
   (await layersOf(trackId))
     .filter((row) => row.source === "community")
