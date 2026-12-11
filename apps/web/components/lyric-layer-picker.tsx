@@ -3,7 +3,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
-import { Check } from "lucide-react";
 import { spring } from "@/lib/motion";
 import {
   layerEnglishName,
@@ -28,7 +27,7 @@ const row =
   "flex w-full items-center gap-3 rounded-(--site-row-r) px-3 py-2 text-left text-sm font-medium transition-colors focus-visible:outline-none cursor-pointer";
 
 // The player bar's one language button. It opens a menu with the translation
-// and the pronunciation, each an Off/On switch, then its languages. On phones
+// and the pronunciation, each a switch, then its languages while on. On phones
 // the menu spans the bar.
 export function LyricLayerMenu({
   translation,
@@ -137,10 +136,6 @@ export function LyricLayerMenu({
                   <LayerSection kind="translation" title="Translation" state={translation} onChoose={onChoose} />
                 )}
 
-                {translation.options.length > 0 && pronunciation.options.length > 0 && (
-                  <div className="mx-3 my-2 h-px bg-white/10" />
-                )}
-
                 {pronunciation.options.length > 0 && (
                   <LayerSection kind="pronunciation" title="Pronunciation" state={pronunciation} onChoose={onChoose} />
                 )}
@@ -153,7 +148,7 @@ export function LyricLayerMenu({
   );
 }
 
-// One kind: an Off/On switch, then its languages, dimmed while it's off
+// One kind: its name and an on/off switch, then, while it's on, its languages
 function LayerSection({
   kind,
   title,
@@ -165,66 +160,77 @@ function LayerSection({
   state: LayerKindState;
   onChoose: (kind: LayerKind, choice: LayerSummary | null) => void;
 }) {
+  const on = state.choice !== null;
   const isChosen = (option: LayerSummary) =>
     state.choice !== null && option.lang === state.choice.lang && option.id === state.choice.id;
   return (
     <section aria-label={title}>
-      <h3 className="px-3 pt-2 pb-2 text-xs font-medium text-white/60">{title}</h3>
-      <div role="radiogroup" aria-label={title} className="mb-1 grid grid-cols-2 gap-1 rounded-(--site-row-r) bg-black/15 p-1">
-        {[false, true].map((on) => {
-          const selected = Boolean(state.choice) === on;
-          return (
-            <button
-              key={String(on)}
-              type="button"
-              role="radio"
-              aria-checked={selected}
-              onClick={() => onChoose(kind, on ? (state.choice ?? state.onChoice) : null)}
-              className={`rounded-[calc(var(--site-row-r)-4px)] py-1.5 text-sm font-medium transition-colors cursor-pointer ${
-                selected ? "bg-white/20 text-white" : "text-white/70 hover:text-white"
-              }`}
-            >
-              {on ? "On" : "Off"}
-            </button>
-          );
-        })}
-      </div>
-      <div role="radiogroup" aria-label={`${title} language`} className={state.choice ? "" : "opacity-50"}>
-        {state.options.map((option) => {
-          const chosen = isChosen(option);
-          const native = layerLanguageLabel(option);
-          // Translations also give the English name; pronunciations are named by script
-          const english = kind === "translation" ? layerEnglishName(option) : null;
-          const detail =
-            kind !== "translation"
-              ? null
-              : english && english !== native
-                ? english
-                : option.source === "legacy"
-                  ? "Original source"
-                  : null;
-          return (
-            <button
-              key={`${option.lang}:${option.id ?? "inline"}`}
-              type="button"
-              role="radio"
-              aria-checked={chosen}
-              onClick={() => onChoose(kind, option)}
-              className={`${row} ${chosen ? "bg-white/10" : "hover:bg-white/5"}`}
-            >
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span lang={option.lang || undefined} className="truncate">
-                  {native}
-                </span>
-                {detail && <span className="truncate text-xs font-normal text-white/50">{detail}</span>}
-              </span>
-              {option.source !== "legacy" && <SourceChip option={option} />}
-              {/* Always there, so the chip doesn't move when a row is picked */}
-              <Check className={`size-4 shrink-0 text-white/80 ${chosen ? "" : "invisible"}`} aria-hidden />
-            </button>
-          );
-        })}
-      </div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={on}
+        onClick={() => onChoose(kind, on ? null : state.onChoice)}
+        className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-(--site-row-r) px-3 py-2 text-left text-sm font-medium focus-visible:outline-none"
+      >
+        {title}
+        <span
+          aria-hidden
+          className={`relative h-5.5 w-9 shrink-0 rounded-full transition-colors ${on ? "bg-primary" : "bg-white/20"}`}
+        >
+          <span
+            className={`absolute top-0.5 left-0.5 size-4.5 rounded-full bg-white shadow-sm transition-transform ${on ? "translate-x-4" : ""}`}
+          />
+        </span>
+      </button>
+      <AnimatePresence initial={false}>
+        {on && (
+          <motion.div
+            key="languages"
+            role="radiogroup"
+            aria-label={`${title} language`}
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={spring.snappy}
+            className="overflow-hidden"
+          >
+            <div className="flex flex-col gap-1 pb-1">
+              {state.options.map((option) => {
+                const chosen = isChosen(option);
+                const native = layerLanguageLabel(option);
+                // Translations also give the English name; pronunciations are named by script
+                const english = kind === "translation" ? layerEnglishName(option) : null;
+                const detail =
+                  kind !== "translation"
+                    ? null
+                    : english && english !== native
+                      ? english
+                      : option.source === "legacy"
+                        ? "Original source"
+                        : null;
+                return (
+                  <button
+                    key={`${option.lang}:${option.id ?? "inline"}`}
+                    type="button"
+                    role="radio"
+                    aria-checked={chosen}
+                    onClick={() => onChoose(kind, option)}
+                    className={`${row} ${chosen ? "bg-white/15" : "text-white/70 hover:bg-white/5 hover:text-white"}`}
+                  >
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span lang={option.lang || undefined} className="truncate">
+                        {native}
+                      </span>
+                      {detail && <span className="truncate text-xs font-normal text-white/50">{detail}</span>}
+                    </span>
+                    {option.source !== "legacy" && <SourceChip option={option} />}
+                  </button>
+                );
+              })}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </section>
   );
 }
