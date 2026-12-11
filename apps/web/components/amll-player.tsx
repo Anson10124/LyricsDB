@@ -41,11 +41,24 @@ import {
   type TrackPreview,
 } from "@/lib/api-client";
 import { prefetchTrackData } from "@/lib/track-data";
-import { press, spring } from "@/lib/motion";
+import { spring } from "@/lib/motion";
 import {
   YouTubePlayer,
   type YouTubePlayerHandle,
 } from "@/components/youtube-player";
+import { PillButton } from "@/components/pill-button";
+import { LyricLayerPicker } from "@/components/lyric-layer-picker";
+import {
+  fetchLyricsWithLayers,
+  fetchTrackLayers,
+  initialChoice,
+  layerOptions,
+  readLayerPreference,
+  saveLayerPreference,
+  type LayerKind,
+  type LayerPreference,
+  type LayerSummary,
+} from "@/lib/lyric-layers";
 import "@applemusic-like-lyrics/core/style.css";
 
 const LyricPlayer = dynamic(
@@ -260,42 +273,6 @@ export function PlayerBar({
   );
 }
 
-function PillButton({
-  label,
-  onClick,
-  active = false,
-  prominent = false,
-  children,
-}: {
-  label: string;
-  onClick: () => void;
-  active?: boolean;
-  prominent?: boolean;
-  children: React.ReactNode;
-}) {
-  return (
-    <motion.button
-      type="button"
-      onClick={onClick}
-      whileHover={{ scale: 1.06 }}
-      whileTap={press}
-      transition={spring.snappy}
-      aria-label={label}
-      aria-pressed={active || undefined}
-      title={label}
-      className={`flex items-center justify-center rounded-full transition-colors cursor-pointer ${
-        prominent
-          ? "size-10 bg-white text-black hover:bg-white/90"
-          : active
-            ? "size-9 bg-white/25 text-white"
-            : "size-9 text-white/70 hover:bg-white/10 hover:text-white"
-      }`}
-    >
-      {children}
-    </motion.button>
-  );
-}
-
 export function AmllPlayer({
   track,
   rawLyrics,
@@ -337,23 +314,132 @@ export function AmllPlayer({
   const fullscreenRef = useRef<HTMLDivElement | null>(null);
   const [isClient, setIsClient] = useState(false);
 
-  const [translationToggle, setShowTranslation] = useState(false);
-  const [romajiToggle, setShowRomaji] = useState(false);
-  const showTranslation = showTranslationProp ?? translationToggle;
-  const showRomaji = showRomajiProp ?? romajiToggle;
-
   const durationMs = track.durationMs || 180000;
-  const sourceLines = useMemo(
+  const storedLines = useMemo(
     () => convertCompactToAmllLines(rawLyrics),
     [rawLyrics],
   );
   const hasTranslation = useMemo(
-    () => sourceLines.some((line) => line.translatedLyric),
-    [sourceLines],
+    () => storedLines.some((line) => line.translatedLyric),
+    [storedLines],
   );
   const hasRomaji = useMemo(
-    () => sourceLines.some((line) => line.romanLyric),
-    [sourceLines],
+    () => storedLines.some((line) => line.romanLyric),
+    [storedLines],
+  );
+
+  // Translations and pronunciations to choose from. A kind set from outside
+  // (the embed's host page, the editor's unsaved lyrics) keeps its stored text
+  // and gets no picker.
+  const pickable: Record<LayerKind, boolean> = {
+    translation: showTranslationProp === undefined,
+    pronunciation: showRomajiProp === undefined,
+  };
+  const anyPickable = pickable.translation || pickable.pronunciation;
+  const [layerList, setLayerList] = useState<{
+    trackId: string;
+    layers: LayerSummary[] | null;
+  } | null>(null);
+  useEffect(() => {
+    if (!anyPickable) return;
+    let cancelled = false;
+    void fetchTrackLayers(track.id).then((layers) => {
+      if (!cancelled) setLayerList({ trackId: track.id, layers });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [track.id, anyPickable]);
+  const trackLayers = layerList?.trackId === track.id ? layerList.layers : null;
+  const options = useMemo(() => {
+    // Until the list comes (or when it can't), the stored text is the one option
+    const stored = (kind: LayerKind, has: boolean): LayerSummary[] =>
+      has
+        ? [{ id: null, kind, lang: "", source: "legacy", authorship: "unknown", coverage: null, preferred: true }]
+        : [];
+    const of = (kind: LayerKind, has: boolean) => {
+      const listed = layerOptions(trackLayers, kind);
+      return listed.length > 0 ? listed : stored(kind, has);
+    };
+    return {
+      translation: pickable.translation ? of("translation", hasTranslation) : [],
+      pronunciation: pickable.pronunciation ? of("pronunciation", hasRomaji) : [],
+    };
+  }, [trackLayers, pickable.translation, pickable.pronunciation, hasTranslation, hasRomaji]);
+
+  // The choice remembered from earlier songs, read once mounted (there's no
+  // storage during server rendering)
+  const [preferences, setPreferences] = useState<Record<LayerKind, LayerPreference | null>>({
+    translation: null,
+    pronunciation: null,
+  });
+  const [browserLanguages, setBrowserLanguages] = useState<readonly string[]>([]);
+  useEffect(() => {
+    setPreferences({
+      translation: readLayerPreference("translation"),
+      pronunciation: readLayerPreference("pronunciation"),
+    });
+    setBrowserLanguages(navigator.languages ?? []);
+  }, []);
+  // What the visitor picked on this song; other songs start from preferences
+  const [picked, setPicked] = useState<{
+    trackId: string;
+    choices: Partial<Record<LayerKind, LayerSummary | null>>;
+  }>({ trackId: track.id, choices: {} });
+  const choiceOf = (kind: LayerKind): LayerSummary | null => {
+    const own = picked.trackId === track.id ? picked.choices : {};
+    if (kind in own) return own[kind] ?? null;
+    return initialChoice(options[kind], preferences[kind], browserLanguages);
+  };
+  const translationChoice = choiceOf("translation");
+  const pronunciationChoice = choiceOf("pronunciation");
+  const choose = useCallback(
+    (kind: LayerKind, choice: LayerSummary | null) => {
+      setPicked((prev) => ({
+        trackId: track.id,
+        choices: { ...(prev.trackId === track.id ? prev.choices : {}), [kind]: choice },
+      }));
+      // The stored-text stand-in has no language to remember
+      if (choice === null || choice.lang) {
+        saveLayerPreference(kind, choice);
+        setPreferences((prev) => ({ ...prev, [kind]: readLayerPreference(kind) }));
+      }
+    },
+    [track.id],
+  );
+
+  const showTranslation = showTranslationProp ?? translationChoice !== null;
+  const showRomaji = showRomajiProp ?? pronunciationChoice !== null;
+
+  // Chosen layers come in the lyrics' own slots, filled in by the API so they
+  // match the stored lines. Until they arrive, the stored lyrics show.
+  const layerIds = [
+    showTranslation ? translationChoice?.id : null,
+    showRomaji ? pronunciationChoice?.id : null,
+  ].filter((id): id is string => Boolean(id));
+  const layerKey = layerIds.length > 0 ? `${track.id}:${layerIds.join(",")}` : null;
+  const [layeredLyrics, setLayeredLyrics] = useState<{
+    key: string;
+    lyrics: SyncedLyricsPayload | null;
+  } | null>(null);
+  useEffect(() => {
+    if (!layerKey) return;
+    let cancelled = false;
+    const [trackId, ids] = [layerKey.slice(0, layerKey.indexOf(":")), layerKey.slice(layerKey.indexOf(":") + 1)];
+    void fetchLyricsWithLayers(trackId, ids.split(",")).then((lyrics) => {
+      if (!cancelled) setLayeredLyrics({ key: layerKey, lyrics });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [layerKey]);
+  const shownLyrics =
+    layerKey && layeredLyrics?.key === layerKey && layeredLyrics.lyrics
+      ? layeredLyrics.lyrics
+      : null;
+  const sourceLines = useMemo(
+    () => (shownLyrics ? convertCompactToAmllLines(shownLyrics) : storedLines),
+    [shownLyrics, storedLines],
   );
   // The core LyricPlayer has no switch for these, so blank them out instead
   const lyricLines = useMemo(
@@ -858,8 +944,8 @@ export function AmllPlayer({
   }, [isPlaying, durationMs, handleSeek]);
 
   // A follow-only player with nothing to toggle shows no bar at all
-  const translationButton = hasTranslation && showTranslationProp === undefined;
-  const romajiButton = hasRomaji && showRomajiProp === undefined;
+  const translationButton = options.translation.length > 0;
+  const romajiButton = options.pronunciation.length > 0;
   const showBar =
     !followOnly ||
     Boolean(controls) ||
@@ -940,22 +1026,24 @@ export function AmllPlayer({
             </>
           )}
           {translationButton && (
-            <PillButton
-              label={showTranslation ? "Hide translation" : "Show translation"}
-              onClick={() => setShowTranslation((prev) => !prev)}
-              active={showTranslation}
+            <LyricLayerPicker
+              kind="translation"
+              options={options.translation}
+              choice={translationChoice}
+              onChoose={(choice) => choose("translation", choice)}
             >
               <Languages className="size-4" />
-            </PillButton>
+            </LyricLayerPicker>
           )}
           {romajiButton && (
-            <PillButton
-              label={showRomaji ? "Hide romanization" : "Show romanization"}
-              onClick={() => setShowRomaji((prev) => !prev)}
-              active={showRomaji}
+            <LyricLayerPicker
+              kind="pronunciation"
+              options={options.pronunciation}
+              choice={pronunciationChoice}
+              onChoose={(choice) => choose("pronunciation", choice)}
             >
               <CaseSensitive className="size-4" />
-            </PillButton>
+            </LyricLayerPicker>
           )}
           {canPreview && (
             <PillButton
