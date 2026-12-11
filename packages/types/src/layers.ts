@@ -64,6 +64,9 @@ export interface LyricLayerMeta {
   storefront?: string;
   // How Apple's line keys were matched (see parseTtmlLayers)
   keyMapping?: "key" | "order";
+  // A converted layer (OpenCC): a hash of the layer it was converted from, to
+  // tell when that changes
+  convertedFrom?: string;
   [key: string]: unknown;
 }
 

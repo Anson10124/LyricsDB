@@ -196,6 +196,8 @@ By default, lyrics come with the translation and romanization stored with them, 
 
 `none` leaves that kind out. A kind you don't ask for keeps its default text.
 
+Traditional Chinese (`zh-Hant`) can also be converted from Simplified, the first time a song's translations are read: see [Supported Platforms](/docs/supported-platforms#translations-and-pronunciations).
+
 The chosen text goes in the same place as before (the strings after each line's words in JSON, and the translation lines in the other [formats](/docs/formats)), so the response shape doesn't change.
 
 **TTML** can carry more than one language, so `format=ttml` also adds every other language you listed that the song has, each tagged with its own `xml:lang`. The first one found still comes first, and is the one the headers describe. In LQE and ASS, the chosen languages are named in the file.

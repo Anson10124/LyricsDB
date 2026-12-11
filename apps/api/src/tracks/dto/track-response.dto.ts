@@ -486,7 +486,7 @@ export class LyricLayerSummaryDto {
   @ApiProperty({
     example: "apple-music",
     description:
-      "Where it came from: apple-music, netease, qqmusic, deezer, Lyricify, amll-db, community (a person's edit), or legacy (saved before sources were recorded)",
+      "Where it came from: apple-music, netease, qqmusic, deezer, Lyricify, amll-db, community (a person's edit), opencc (Traditional Chinese converted from a person's Simplified), or legacy (saved before sources were recorded)",
   })
   source!: string;
 
