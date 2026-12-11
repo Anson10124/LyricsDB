@@ -42,7 +42,7 @@ async function emptyTables(db) {
     );
   }
   await db.execute(
-    sql`truncate table track_revisions, track_rejected_platform_ids, track_platform_ids, tracks`,
+    sql`truncate table track_lyric_layers, track_revisions, track_rejected_platform_ids, track_platform_ids, tracks`,
   );
 }
 

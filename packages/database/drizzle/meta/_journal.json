@@ -8,6 +8,13 @@
       "when": 1796496802350,
       "tag": "0000_baseline",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796947202794,
+      "tag": "0001_lyric_layers",
+      "breakpoints": true
     }
   ]
 }
