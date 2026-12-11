@@ -20,11 +20,17 @@ import type { Response } from "express";
 import { Observable } from "rxjs";
 import { SUPPORTED_LYRIC_FORMATS } from "@repo/types";
 import { LyricsQueryService } from "./lyrics-query.service";
-import { lyricsEventStream, sendLyricsResponse } from "./lyrics-response";
+import {
+  lyricsCachePolicy,
+  lyricsEventStream,
+  sendLyricsResponse,
+} from "./lyrics-response";
+import { ApiLyricLayerQueries, LYRIC_LAYER_HEADERS_DOC } from "./lyric-layers.docs";
 import { ErrorResponseDto } from "../common/dto/error-response.dto";
 import {
   FuzzyLyricsQueryDto,
   GetLyricsQueryDto,
+  layerRequestOf,
   TrackStreamQueryDto,
 } from "./dto/track-query.dto";
 import { ClientIp } from "../common/decorators/client-ip.decorator";
@@ -77,6 +83,7 @@ export class LyricsController {
     description: "Output lyric format (default: json)",
     example: "json",
   })
+  @ApiLyricLayerQueries()
   @ApiQuery({
     name: "forceRefresh",
     required: false,
@@ -154,11 +161,13 @@ export class LyricsController {
     description: "Output lyric format (default: json)",
     example: "json",
   })
+  @ApiLyricLayerQueries()
   @ApiResponse({
     status: 200,
     description:
       "Formatted synchronized lyrics payload. The X-Lyrics-Timing-Reliable header is \"false\" when the request named an official music video: the lyrics are timed to the song, which the video may not line up with.",
     headers: {
+      ...LYRIC_LAYER_HEADERS_DOC,
       "X-Lyrics-Timing-Reliable": {
         description:
           "Only sent, as false, when the times may not fit the requested music video",
@@ -221,15 +230,21 @@ export class LyricsController {
     @ClientIp() clientIp: string,
     @Res() res?: Response,
   ) {
-    const result = await this.lyricsQuery.findLyrics(query, clientIp);
+    const result = await this.lyricsQuery.findLyrics(
+      { ...query, layers: layerRequestOf(query) },
+      clientIp,
+    );
     // A keyword search (q) may pick another track as tracks are added, so it
     // is kept briefly; a platform ID or URL always means the same track
     const byKeyword = Boolean(query.q && !query.url && !(query.platform && query.id));
     setCdnCache(
       res,
-      byKeyword
-        ? CDN_POLICIES.search
-        : (this.cdnCache?.trackPolicy() ?? CDN_POLICIES.trackUnpurged),
+      lyricsCachePolicy(
+        result,
+        byKeyword
+          ? CDN_POLICIES.search
+          : (this.cdnCache?.trackPolicy() ?? CDN_POLICIES.trackUnpurged),
+      ),
       [result.trackId],
     );
     return sendLyricsResponse(result, res);
@@ -257,6 +272,7 @@ export class LyricsController {
     description: "Output lyric format (default: json)",
     example: "json",
   })
+  @ApiLyricLayerQueries()
   @ApiResponse({
     status: 200,
     description:
@@ -265,6 +281,7 @@ export class LyricsController {
       "X-Match-Score": { description: "Match score from 0 to 1", schema: { type: "number", example: 0.97 } },
       "X-Match-Track-Id": { description: "Internal track UUID", schema: { type: "string" } },
       "X-Cached-In-DB": { description: "Whether the track was already in the database", schema: { type: "string", enum: ["true", "false"] } },
+      ...LYRIC_LAYER_HEADERS_DOC,
     },
   })
   @ApiBadRequestResponse({ type: ErrorResponseDto, description: "Missing title or invalid parameters" })
@@ -279,14 +296,19 @@ export class LyricsController {
     @Res() res?: Response,
   ) {
     const { result, score, trackId, cachedInDb } =
-      await this.lyricsQuery.getLyricsByFuzzy(query, clientIp);
+      await this.lyricsQuery.getLyricsByFuzzy(
+        { ...query, layers: layerRequestOf(query) },
+        clientIp,
+      );
     res?.setHeader("X-Match-Score", score.toFixed(3));
     res?.setHeader("X-Match-Track-Id", trackId);
     res?.setHeader("X-Cached-In-DB", String(cachedInDb));
     // Loose metadata may match better once more tracks are stored. A response
     // that saved a new track isn't shared, since its X-Cached-In-DB: false
     // would be wrong for everyone after.
-    if (cachedInDb) setCdnCache(res, CDN_POLICIES.search, [trackId]);
+    if (cachedInDb) {
+      setCdnCache(res, lyricsCachePolicy(result, CDN_POLICIES.search), [trackId]);
+    }
     return sendLyricsResponse(result, res);
   }
 }

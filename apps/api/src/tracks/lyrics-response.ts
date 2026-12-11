@@ -1,8 +1,14 @@
 import { HttpException, Logger, type MessageEvent } from "@nestjs/common";
 import type { Response } from "express";
 import { Observable } from "rxjs";
-import type { FormattedLyricsResult, ProgressLogEvent } from "@repo/types";
-import type { TrackStreamQueryDto } from "./dto/track-query.dto";
+import type {
+  FormattedLyricsResult,
+  LyricLayerChoice,
+  ProgressLogEvent,
+} from "@repo/types";
+import { layerRequestOf, type TrackStreamQueryDto } from "./dto/track-query.dto";
+import { layerChoiceHeader } from "./lyric-layers.service";
+import { CDN_POLICIES, type CdnCachePolicy } from "../common/cdn-cache/cdn-cache.service";
 import type { LyricsQueryService } from "./lyrics-query.service";
 import { publicErrorMessage } from "../common/filters/public-error";
 
@@ -29,6 +35,7 @@ export function lyricsEventStream(
           url: query.url,
           format: query.format || "json",
           forceRefresh: shouldForceRefresh,
+          layers: layerRequestOf(query),
         },
         (event: ProgressLogEvent) => {
           subscriber.next({
@@ -63,12 +70,37 @@ export function lyricsEventStream(
   });
 }
 
-// Sends formatted lyrics with the content type of their format
-export function sendLyricsResponse(result: FormattedLyricsResult, res?: Response) {
+const LAYER_HEADERS = {
+  translation: "X-Lyrics-Translation",
+  pronunciation: "X-Lyrics-Pronunciation",
+} as const;
+
+// How long a CDN may keep lyrics. When a requested language wasn't there, the
+// answer is only kept briefly: the layer may be saved moments later (a resolve
+// stores layers just after the track), and adding one doesn't purge the cache.
+export function lyricsCachePolicy(
+  result: { layers?: LyricLayerChoice[] },
+  policy: CdnCachePolicy,
+): CdnCachePolicy {
+  return result.layers?.some((choice) => choice.status === "unavailable") &&
+    policy.sMaxAge > CDN_POLICIES.trackUnpurged.sMaxAge
+    ? CDN_POLICIES.trackUnpurged
+    : policy;
+}
+
+// Sends formatted lyrics with the content type of their format, and which
+// translation and pronunciation they carry when the request chose any
+export function sendLyricsResponse(
+  result: FormattedLyricsResult & { layers?: LyricLayerChoice[] },
+  res?: Response,
+) {
   if (res) {
     res.setHeader("Content-Type", result.contentType);
     if (result.timingReliable === false) {
       res.setHeader("X-Lyrics-Timing-Reliable", "false");
+    }
+    for (const choice of result.layers ?? []) {
+      res.setHeader(LAYER_HEADERS[choice.kind], layerChoiceHeader(choice));
     }
     return res.send(result.content);
   }

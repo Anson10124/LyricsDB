@@ -106,6 +106,30 @@ console.log(currentLine(lines, 45_000)?.words.map((w) => w.text).join(""));
   If you look a song up by a YouTube music video, the lyrics are still timed to the song, and the video's intro can shift them. The API tells you with the `X-Lyrics-Timing-Reliable: false` header. See [Music videos](/docs/supported-platforms#music-videos).
 </Callout>
 
+## Show two translations at once (JavaScript)
+
+Lyrics carry one translation at a time. To show more, list a track's layers and fetch each one: its `lines` follow the lyrics line by line.
+
+```js
+const base = "https://lyricsdb.kollod.dev/api/tracks/791f8b9b-9593-46ce-9852-b1801d88a5d1";
+const lyrics = await (await fetch(`${base}/lyrics?format=json`)).json();
+const { layers } = await (await fetch(`${base}/layers`)).json();
+
+// The preferred English and Simplified Chinese translations, when there are any
+const wanted = layers.filter(
+  (l) => l.kind === "translation" && l.preferred && l.id && ["en", "zh-Hans"].includes(l.lang),
+);
+const translations = await Promise.all(
+  wanted.map(async (l) => (await fetch(`${base}/layers/${l.id}`)).json()),
+);
+
+lyrics.forEach((line, i) => {
+  const text = line.filter(Array.isArray).map((word) => word[3]).join("").trim();
+  console.log(text);
+  for (const t of translations) if (t.lines[i]) console.log(`  ${t.lang}: ${t.lines[i]}`);
+});
+```
+
 ## Look up a song by name (Python)
 
 For players that only know the title and artist. `requests` encodes the query for you.

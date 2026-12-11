@@ -108,7 +108,8 @@ export function layerLanguageTag(tag: string): string | null {
 // The first of `available` that a preference list asks for. Each preference,
 // in order, matches exactly, then any tag it is a prefix of ("zh" matches
 // "zh-Hans"), then the same after dropping its last subtag ("zh-Hant-TW" falls
-// back to "zh-Hant", then "zh").
+// back to "zh-Hant"). A script is never dropped: "zh-Hant" doesn't fall back
+// to Simplified, nor "ko-Latn" to Katakana.
 export function matchLanguageTag(
   preferences: readonly string[],
   available: readonly string[],
@@ -121,8 +122,37 @@ export function matchLanguageTag(
       if (exact) return exact.tag;
       const prefixed = tags.find((t) => t.key.startsWith(`${wanted}-`));
       if (prefixed) return prefixed.tag;
-      wanted = wanted.includes("-") ? wanted.slice(0, wanted.lastIndexOf("-")) : "";
+      const last = wanted.slice(wanted.lastIndexOf("-") + 1);
+      if (!wanted.includes("-") || /^[a-z]{4}$/.test(last)) break;
+      wanted = wanted.slice(0, wanted.lastIndexOf("-"));
     }
   }
   return null;
+}
+
+// Shortest share of a track's lines a layer must fill to be chosen when a
+// request asks for its language; thinner layers are still listed
+export const LYRIC_LAYER_MIN_COVERAGE = 0.5;
+
+// What a lyrics request asks for (query parameters translation, pronunciation
+// and layer). A kind left out keeps the lyrics' own inline text, as stored.
+export interface LyricLayerRequest {
+  // Language preferences, first available wins; ["none"] leaves it empty
+  translation?: string[];
+  pronunciation?: string[];
+  // Exact layers by ID (at most one per kind); they win over the preferences
+  layerIds?: string[];
+}
+
+// The layer a request got for one kind, for the X-Lyrics-Translation /
+// X-Lyrics-Pronunciation headers and the SSE "done" event
+export interface LyricLayerChoice {
+  kind: LyricLayerKind;
+  // "unavailable" when nothing matched the request, "off" when it asked for "none"
+  status: "ok" | "unavailable" | "off";
+  lang?: string;
+  source?: string;
+  authorship?: LyricLayerAuthorship;
+  // Null for the inline text of tracks saved before layers existed
+  layerId?: string | null;
 }

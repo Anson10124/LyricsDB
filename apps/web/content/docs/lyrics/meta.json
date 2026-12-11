@@ -4,6 +4,8 @@
     "getLyrics",
     "getLyricsById",
     "getLyricsFuzzy",
+    "listLayers",
+    "getLayer",
     "matchAudio",
     "streamLyrics"
   ]

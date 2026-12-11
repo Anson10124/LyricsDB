@@ -1,3 +1,4 @@
+import type { LyricLayerRequest } from "./layers.js";
 import type { LyricsType, SyncedLyricsPayload } from "./lyrics.js";
 
 export interface ArtworkMetadata {
@@ -76,6 +77,8 @@ export interface GetOrSyncTrackOptions {
 export interface GetLyricsOptions extends GetOrSyncTrackOptions {
   trackId?: string;
   format?: string;
+  // Translation and pronunciation languages; left out, the stored text is sent
+  layers?: LyricLayerRequest;
 }
 
 // A track's Spotify Canvas: the short looping video (or still image) Spotify

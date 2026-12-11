@@ -462,3 +462,70 @@ export class TrackVersionDto {
   })
   lyrics!: unknown[] | null;
 }
+
+export class LyricLayerSummaryDto {
+  @ApiProperty({
+    example: "0b8f6c3e-2a4d-4f1e-9c7b-5d3e2f1a0b9c",
+    nullable: true,
+    type: String,
+    description:
+      "Pass it as `layer` to get exactly this layer. Null for the translation or romaji of a track saved before layers existed, which can still be chosen by language.",
+  })
+  id!: string | null;
+
+  @ApiProperty({ enum: ["translation", "pronunciation"], example: "translation" })
+  kind!: string;
+
+  @ApiProperty({
+    example: "en",
+    description:
+      'BCP 47 tag. Translations: the language ("en", "zh-Hans"). Pronunciations: the language read and the script it is written in ("ja-Latn", "ko-Kana", "zh-Latn-pinyin"). "und" when it could not be told.',
+  })
+  lang!: string;
+
+  @ApiProperty({
+    example: "apple-music",
+    description:
+      "Where it came from: apple-music, netease, qqmusic, deezer, Lyricify, amll-db, community (a person's edit), or legacy (saved before sources were recorded)",
+  })
+  source!: string;
+
+  @ApiProperty({
+    enum: ["human", "machine", "unknown"],
+    example: "human",
+    description: "machine when the source marks it as machine-made",
+  })
+  authorship!: string;
+
+  @ApiProperty({
+    example: 0.94,
+    nullable: true,
+    type: Number,
+    description:
+      "Share of the lyrics' lines it fills, 0 to 1. Layers under 0.5 are listed but never chosen by language.",
+  })
+  coverage!: number | null;
+
+  @ApiProperty({
+    example: true,
+    description:
+      "True for the layer a request for this language gets (by authorship, source and coverage)",
+  })
+  preferred!: boolean;
+}
+
+export class TrackLayersResponseDto {
+  @ApiProperty({ type: [LyricLayerSummaryDto], description: "Translations first, then pronunciations, each by language" })
+  layers!: LyricLayerSummaryDto[];
+}
+
+export class LyricLayerDto extends LyricLayerSummaryDto {
+  @ApiProperty({
+    description:
+      "The layer's text for each line of the lyrics, by index (the same order as `format=json`): a string, or null where it has nothing for that line",
+    type: "array",
+    items: { type: "string", nullable: true },
+    example: ["Never going to give you up", null],
+  })
+  lines!: Array<string | null>;
+}

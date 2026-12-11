@@ -21,6 +21,7 @@ export * from "./utils/editor.js";
 export * from "./utils/info-lines.js";
 export * from "./utils/language.js";
 export * from "./utils/layers.js";
+export * from "./utils/layer-select.js";
 export * from "./utils/plain-lyrics.js";
 export * from "./utils/explicit.js";
 export * from "./utils/syllable-sanitizer.js";

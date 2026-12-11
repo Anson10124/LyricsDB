@@ -72,7 +72,7 @@ export type SyncedLyricsPayload = CompactLyricLine[];
 - **`vocalType`**: who sings the word. `2` and `4` are background vocals (ad-libs, echoes), `3` and `4` belong to the second singer in a duet.
 - **`startMs`** and **`lengthMs`**: when the word starts, counted from the start of the song, and how long it lasts, both in milliseconds.
 - **`text`**: the word or syllable. Spaces are part of the text, so joining a line's words gives the line back.
-- **Translation and romanization**: the strings after the words. The first is the translation, the second the romanization (romaji, pinyin, and so on). Either one can be an empty string, and lines without either have no strings at all.
+- **Translation and romanization**: the strings after the words. The first is the translation, the second the romanization (romaji, pinyin, and so on). Either one can be an empty string, and lines without either have no strings at all. Choose their languages with `translation=` and `pronunciation=` (see [Translations and pronunciations](/docs/api-overview#translations-and-pronunciations)).
 - **Line-synced songs** use the same shape, with one entry covering the whole line.
 
 [Code Examples](/docs/examples#follow-playback-with-the-compact-json-typescript) has a short TypeScript parser.

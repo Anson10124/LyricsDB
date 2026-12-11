@@ -27,6 +27,8 @@ const PAGES = {
   'lyrics/getLyricsById': { op: 'TracksController_getLyricsById' },
   'lyrics/getLyricsFuzzy': { op: 'TracksController_getLyricsFuzzy' },
   'lyrics/streamLyrics': { op: 'TracksController_streamLyrics' },
+  'lyrics/listLayers': { op: 'TracksController_listLayers' },
+  'lyrics/getLayer': { op: 'TracksController_getLayer' },
   'lyrics/matchAudio': { op: 'MatchController_match' },
   'resolver/resolveByQuery': { op: 'ResolverController_resolveByQuery' },
   'resolver/resolveByBody': { op: 'ResolverController_resolveByBody' },

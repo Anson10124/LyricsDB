@@ -93,8 +93,9 @@ export class LyricsEngine {
       | undefined,
     format: string = "json",
     metadata: { title?: string; artist?: string; album?: string } = {},
+    languages: { translation?: string; pronunciation?: string } = {},
   ): FormattedLyricsResult {
-    return formatLyricsPayload(lyrics, format, metadata);
+    return formatLyricsPayload(lyrics, format, metadata, languages);
   }
 
 }

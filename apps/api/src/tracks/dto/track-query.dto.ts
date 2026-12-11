@@ -1,4 +1,4 @@
-import { ApiProperty } from "@nestjs/swagger";
+import { ApiProperty, IntersectionType } from "@nestjs/swagger";
 import { Transform, Type } from "class-transformer";
 import {
   IsArray,
@@ -10,6 +10,7 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  Matches,
   Max,
   MaxLength,
   Min,
@@ -18,6 +19,7 @@ import {
 import {
   SEARCHABLE_PLATFORMS,
   type GetOrSyncTrackOptions,
+  type LyricLayerRequest,
   type SearchablePlatform,
 } from "@repo/types";
 import {
@@ -71,7 +73,79 @@ export class TrackQueryDto implements GetOrSyncTrackOptions {
   url?: string;
 }
 
-export class TrackStreamQueryDto extends TrackQueryDto {
+// A language tag ("en", "zh-Hans", "ja-Latn", "zh-Latn-pinyin") or "none"
+const LANGUAGE_TAG = "(?:none|[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8}){0,3})";
+// Up to 5 of them, comma-separated, first available wins
+const LANGUAGE_LIST = new RegExp(`^${LANGUAGE_TAG}(?:,${LANGUAGE_TAG}){0,4}$`);
+const UUID = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
+const LAYER_LIST = new RegExp(`^${UUID}(?:,${UUID})?$`);
+
+const withoutSpaces = ({ value }: { value: unknown }) =>
+  typeof value === "string" ? value.replace(/\s+/g, "") : value;
+
+// Choosing the translation and pronunciation sent with lyrics. Without any of
+// these, lyrics come with the translation and romaji stored with them.
+export class LyricLayerQueryDto {
+  @ApiProperty({
+    required: false,
+    description:
+      'Translation languages to fill the translation with, as BCP 47 tags in order of preference (up to 5): the first the track has is sent. "zh" matches "zh-Hans" and "zh-Hant". "none" leaves the translation out. Leave it out to get the translation stored with the lyrics.',
+    example: "en,zh-Hans",
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  @Transform(withoutSpaces)
+  @Matches(LANGUAGE_LIST, {
+    message: "translation must be up to 5 comma-separated language tags, or none.",
+  })
+  translation?: string;
+
+  @ApiProperty({
+    required: false,
+    description:
+      'Pronunciation (romanization) languages, as BCP 47 tags naming the language read and its script, in order of preference (up to 5): "ja-Latn" is Japanese in Latin letters, "ko-Kana" Korean in Katakana. "ja" matches "ja-Latn". "none" leaves the pronunciation out. Leave it out to get the romaji stored with the lyrics.',
+    example: "ja-Latn",
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  @Transform(withoutSpaces)
+  @Matches(LANGUAGE_LIST, {
+    message: "pronunciation must be up to 5 comma-separated language tags, or none.",
+  })
+  pronunciation?: string;
+
+  @ApiProperty({
+    required: false,
+    description:
+      "Exact layers to send, by the IDs GET /api/tracks/{id}/layers lists: one translation and/or one pronunciation, comma-separated. Wins over translation and pronunciation.",
+    example: "0b8f6c3e-2a4d-4f1e-9c7b-5d3e2f1a0b9c",
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  @Transform(withoutSpaces)
+  @Matches(LAYER_LIST, { message: "layer must be one or two layer IDs." })
+  layer?: string;
+}
+
+const splitList = (value: string | undefined) =>
+  value ? [...new Set(value.split(",").filter(Boolean))] : undefined;
+
+// The layer choices of a validated query; undefined when it makes none
+export function layerRequestOf(query: Partial<LyricLayerQueryDto>): LyricLayerRequest | undefined {
+  const request: LyricLayerRequest = {
+    translation: splitList(query.translation),
+    pronunciation: splitList(query.pronunciation),
+    layerIds: splitList(query.layer?.toLowerCase()),
+  };
+  return request.translation || request.pronunciation || request.layerIds
+    ? request
+    : undefined;
+}
+
+export class TrackStreamQueryDto extends IntersectionType(TrackQueryDto, LyricLayerQueryDto) {
   @ApiProperty({
     required: false,
     description: "Output lyric format (default: json)",
@@ -129,7 +203,7 @@ export class TrackSearchQueryDto {
   limit?: number = 20;
 }
 
-export class GetLyricsQueryDto extends TrackQueryDto {
+export class GetLyricsQueryDto extends IntersectionType(TrackQueryDto, LyricLayerQueryDto) {
   @ApiProperty({
     required: false,
     description:
@@ -160,7 +234,7 @@ export class GetLyricsQueryDto extends TrackQueryDto {
   format?: string = "json";
 }
 
-export class FuzzyLyricsQueryDto {
+export class FuzzyLyricsQueryDto extends LyricLayerQueryDto {
   @ApiProperty({ required: true, description: "Song title", example: "Never Gonna Give You Up" })
   @IsNotEmpty({ message: 'Query "title" cannot be empty.' })
   @IsString()
@@ -215,7 +289,7 @@ export class FuzzyLyricsQueryDto {
   format?: string = "json";
 }
 
-export class LyricsByIdQueryDto {
+export class LyricsByIdQueryDto extends LyricLayerQueryDto {
   @ApiProperty({
     required: false,
     description: "Output lyric format (default: json)",
@@ -229,6 +303,16 @@ export class LyricsByIdQueryDto {
     typeof value === "string" ? value.trim().toLowerCase() : value,
   )
   format?: string = "json";
+}
+
+export class LayerFormatQueryDto {
+  @ApiProperty({ required: false, enum: ["json", "lrc"], description: "json (default) or lrc" })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === "string" ? value.trim().toLowerCase() : value,
+  )
+  @IsIn(["json", "lrc"])
+  format?: "json" | "lrc";
 }
 
 export class PlatformSearchQueryDto {

@@ -59,6 +59,11 @@ describe("matchLanguageTag", () => {
   it("falls back by dropping subtags from the end", () => {
     assert.equal(matchLanguageTag(["zh-Hant-TW"], available), "zh-Hant");
     assert.equal(matchLanguageTag(["en-GB"], available), "en");
+    // A script is never dropped
+    assert.equal(matchLanguageTag(["zh-Hant"], ["zh-Hans", "en"]), null);
+    assert.equal(matchLanguageTag(["zh-Hant", "en"], ["zh-Hans", "en"]), "en");
+    assert.equal(matchLanguageTag(["ko-Latn"], ["ko-Kana"]), null);
+    assert.equal(matchLanguageTag(["zh-Hant-TW"], ["zh-Hans"]), null);
   });
 
   it("ignores case and returns the tag as available wrote it", () => {
