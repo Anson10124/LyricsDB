@@ -37,8 +37,8 @@ const FEATURES = [
     body: "Replaces the player's own lyrics view with LyricsDB's, highlighted word by word as the song plays.",
   },
   {
-    title: "Translation and romanization",
-    body: "Show translated or romanized lines alongside the original, where a song has them.",
+    title: "Translation and pronunciation",
+    body: "Show a translation and a pronunciation (romanized, kana or hangul) alongside the original, in the language you pick, where a song has them.",
   },
   {
     title: "Timing offset",
@@ -46,7 +46,7 @@ const FEATURES = [
   },
   {
     title: "Your own server",
-    body: "Point the extension at a self-hosted copy of LyricsDB instead of the public site.",
+    body: "Point the extension at a self-hosted copy of LyricsDB, served over HTTPS, instead of the public site.",
   },
 ];
 
