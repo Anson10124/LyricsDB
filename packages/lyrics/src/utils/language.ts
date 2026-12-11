@@ -70,10 +70,32 @@ function detectLatin(text: string): { language: string | null; margin: number } 
 }
 
 export function detectLyricsLanguage(lyrics: SyncedLyricsPayload | null | undefined): DetectedLanguage {
-  const unclear: DetectedLanguage = { language: null, script: null, confidence: 0 };
-  if (!Array.isArray(lyrics)) return unclear;
-  const text = lyrics.map((line) => (Array.isArray(line) ? lyricText(line) : "")).join("\n");
+  if (!Array.isArray(lyrics)) return { language: null, script: null, confidence: 0 };
+  return detectTextLanguage(
+    lyrics.map((line) => (Array.isArray(line) ? lyricText(line) : "")).join("\n"),
+  );
+}
 
+// Characters written one way in Simplified Chinese and another in Traditional,
+// among the most frequent in lyrics
+const SIMPLIFIED_ONLY = new Set("们个这来说时会为爱后里无点开还与过对没让听梦见动给吗么头样谁觉远边两应该从现发经变实问种乐声风东车门书长话难愿怀亲丽");
+const TRADITIONAL_ONLY = new Set("們個這來說時會為愛後裡無點開還與過對沒讓聽夢見動給嗎麼頭樣誰覺遠邊兩應該從現發經變實問種樂聲風東車門書長話難願懷親麗");
+
+// "Hans" or "Hant" when the text's Chinese characters say which, else null
+export function chineseScript(text: string): "Hans" | "Hant" | null {
+  let simplified = 0;
+  let traditional = 0;
+  for (const char of text) {
+    if (SIMPLIFIED_ONLY.has(char)) simplified++;
+    else if (TRADITIONAL_ONLY.has(char)) traditional++;
+  }
+  if (simplified === traditional) return null;
+  return simplified > traditional ? "Hans" : "Hant";
+}
+
+// detectLyricsLanguage for any text, such as a translation
+export function detectTextLanguage(text: string): DetectedLanguage {
+  const unclear: DetectedLanguage = { language: null, script: null, confidence: 0 };
   let letters = 0;
   let latin = 0;
   let kana = 0;

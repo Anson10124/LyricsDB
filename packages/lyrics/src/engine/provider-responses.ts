@@ -176,9 +176,25 @@ export function createProviderResponses(
     return amllDbLyricsPromise || Promise.resolve(null);
   };
 
+  // The TTML files this search already fetched, without asking for them again
+  const peekFetchedTtml = async (): Promise<{
+    appleMusic: string | null;
+    amllDb: string | null;
+  }> => {
+    const [appleMusic, amllDb] = await Promise.allSettled([
+      appleMusicTtmlPromise ?? Promise.resolve(null),
+      amllDbLyricsPromise ?? Promise.resolve(null),
+    ]);
+    return {
+      appleMusic: appleMusic.status === "fulfilled" ? appleMusic.value : null,
+      amllDb: amllDb.status === "fulfilled" ? (amllDb.value?.ttml ?? null) : null,
+    };
+  };
+
   return {
     canAskAppleMusic,
     getAppleMusicTtml,
+    peekFetchedTtml,
     getQQLyrics,
     getQQFullLrc,
     getDeezerLyrics,

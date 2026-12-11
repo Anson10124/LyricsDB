@@ -746,6 +746,28 @@ test("QQ Music fills what NetEase has no translation or romaji for", async (t) =
   assert.equal(result?.hasRomaji, true);
 });
 
+test("every translation either provider sent is kept as a layer", async (t) => {
+  const { result } = await runEngine(t, {
+    answers: {
+      amlldb: [{ ttml: ttml() }],
+      netease: [
+        { code: 200, lrc: { lyric: lrc() }, tlyric: { lyric: lrc(TRANSLATED) } },
+      ],
+      qqmusic: [{ lrc: lrc(), tlyric: lrc(["们一", "们二", "们三", "们四"]) }],
+    },
+  });
+  const translations = (result?.layers ?? []).filter((l) => l.kind === "translation");
+  assert.deepEqual(
+    translations.map((l) => `${l.source}|${l.lang}`),
+    ["netease|zh-Hans", "qqmusic|zh-Hans"],
+  );
+  // The inline strings still hold just the picked one
+  assert.deepEqual(
+    annotations(result?.lyrics).map((a) => a[0]),
+    TRANSLATED,
+  );
+});
+
 test("QQ Music alone supplies a translation", async (t) => {
   const { result } = await runEngine(t, {
     answers: {

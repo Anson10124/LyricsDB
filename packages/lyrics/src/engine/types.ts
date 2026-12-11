@@ -1,4 +1,5 @@
 import type { LyricsType, SyncedLyricsPayload, VocalType } from "@repo/types";
+import type { LyricLayerCandidate } from "../utils/layers.js";
 
 export interface ResolveLyricsContext {
   title: string;
@@ -33,6 +34,11 @@ export interface ResolvedLyricsResult {
   provider: string;
   hasTranslation?: boolean;
   hasRomaji?: boolean;
+  // Every translation and pronunciation the search saw, one per language and
+  // source, to store as layers (the inline strings hold just one of each)
+  layers?: LyricLayerCandidate[];
+  // The lyrics' own language (detectLyricsLanguage), null when unclear
+  lyricsLanguage?: string | null;
 }
 
 // One source's synced lyrics, listed for a person to choose from

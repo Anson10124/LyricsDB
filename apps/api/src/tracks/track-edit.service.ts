@@ -5,6 +5,7 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
   ServiceUnavailableException,
 } from "@nestjs/common";
 import {
@@ -24,6 +25,7 @@ import {
   tracks,
 } from "@repo/database";
 import {
+  detectLyricsLanguage,
   editedLyricFlags,
   editedLyricsType,
   lyricsOverrunToleranceMs,
@@ -44,6 +46,7 @@ import { ResolverService } from "../resolver/resolver.service";
 import { StorageService } from "../storage/storage.service";
 import { PLATFORM_TRACK_FIELDS, type TrackIdField } from "./platform-ids";
 import { COMMUNITY_LYRICS_PROVIDER } from "./refresh-lock";
+import { LyricLayersService, lyricsLanguageOf } from "./lyric-layers.service";
 
 export interface TrackEditInput {
   // The track's updatedAt when the editor opened; a newer row means someone else saved first
@@ -134,6 +137,7 @@ export class TrackEditService {
     private readonly storageService: StorageService,
     private readonly ipRateLimiter: IpRateLimiterService,
     private readonly resolverService: ResolverService,
+    @Optional() private readonly lyricLayers?: LyricLayersService,
   ) {}
 
   /**
@@ -208,7 +212,7 @@ export class TrackEditService {
         sql`nullif(coalesce(${tracks.artwork}, '{}'::jsonb) - 'canvas', '{}'::jsonb)`;
     }
 
-    return this.saveWithRevision(
+    const saved = await this.saveWithRevision(
       track,
       {
         id: revisionId,
@@ -225,6 +229,16 @@ export class TrackEditService {
       uploadedPath,
       EDIT_CONFLICT_MESSAGE,
     );
+    if (newLyrics) await this.reprojectLayers(saved, newLyrics);
+    return saved;
+  }
+
+  // Matches the track's translation and pronunciation layers to its new lyrics
+  private async reprojectLayers(track: Track, lyrics: unknown): Promise<void> {
+    await this.lyricLayers?.reproject(track.id, lyrics, {
+      title: track.title,
+      artist: track.artists?.[0],
+    });
   }
 
   // A track's saved revisions, newest first (admin only)
@@ -398,6 +412,7 @@ export class TrackEditService {
       hasTranslation: previous.hasTranslation,
       hasRomaji: previous.hasRomaji,
       isVerified: previous.isVerified,
+      lyricsLanguage: lyricsLanguageOf(previous.lyrics),
     };
     let uploadedPath: string | null = null;
     if (previous.lyrics === null || previous.lyrics === undefined) {
@@ -419,7 +434,7 @@ export class TrackEditService {
         sql`nullif(coalesce(${tracks.artwork}, '{}'::jsonb) - 'canvas', '{}'::jsonb)`;
     }
 
-    return this.saveWithRevision(
+    const saved = await this.saveWithRevision(
       track,
       {
         id: newRevisionId,
@@ -433,6 +448,8 @@ export class TrackEditService {
       uploadedPath,
       REVERT_CONFLICT_MESSAGE,
     );
+    await this.reprojectLayers(saved, previous.lyrics);
+    return saved;
   }
 
   /**
@@ -680,7 +697,11 @@ export class TrackEditService {
     revisionId: string,
   ): Promise<Partial<Track>> {
     const flags = editedLyricFlags(payload);
-    const fields = { ...flags, lyricsProvider: COMMUNITY_LYRICS_PROVIDER };
+    const fields = {
+      ...flags,
+      lyricsProvider: COMMUNITY_LYRICS_PROVIDER,
+      lyricsLanguage: detectLyricsLanguage(payload).language,
+    };
     if (!this.storageService.isConfigured()) {
       return { ...fields, lyrics: payload, lyricsStoragePath: null };
     }

@@ -6,6 +6,8 @@ import {
   convertAmllLinesToCompact,
   convertCompactToAmllLines,
 } from "../utils/converter.js";
+import { detectLyricsLanguage } from "../utils/language.js";
+import { annotationLayerCandidates, type LyricLayerCandidate } from "../utils/layers.js";
 import { alignTranslationsAndRomaji } from "../utils/translation-matcher.js";
 import type { ResolvedLyricsResult } from "./types.js";
 
@@ -149,17 +151,28 @@ export async function enrichCandidateWithTranslationsAndRomaji(
     romajiProvider: null,
     referenceLrc: null,
   };
+  // Every file either provider sent, as layers, including the ones not picked
+  // for the inline strings below
+  let layers: LyricLayerCandidate[] = [];
 
   try {
     const [neRes, qqRes] = await Promise.allSettled([
       getters.getNeteaseLyrics(),
       getters.getQQLyrics(),
     ]);
+    const netease = neRes.status === "fulfilled" ? neRes.value : null;
+    const qq = qqRes.status === "fulfilled" ? qqRes.value : null;
     sources = chooseAnnotationSources(
       amllLines,
-      neRes.status === "fulfilled" ? neRes.value : null,
-      qqRes.status === "fulfilled" ? qqRes.value : null,
+      netease,
+      qq,
       keepsTranslation,
+      metadata,
+    );
+    layers = annotationLayerCandidates(
+      netease,
+      qq,
+      detectLyricsLanguage(candidate.lyrics).language,
       metadata,
     );
   } catch {
@@ -176,6 +189,7 @@ export async function enrichCandidateWithTranslationsAndRomaji(
     return {
       ...candidate,
       ...lyricFeatureFlags(candidate.lyrics),
+      layers,
     };
   }
 
@@ -206,5 +220,6 @@ export async function enrichCandidateWithTranslationsAndRomaji(
     lyrics: compactPayload,
     hasTranslation,
     hasRomaji,
+    layers,
   };
 }
