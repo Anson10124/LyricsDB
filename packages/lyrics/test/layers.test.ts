@@ -7,6 +7,7 @@ import {
   inlineLayerCandidates,
   projectLayer,
   ttmlLayerCandidates,
+  withoutNul,
 } from "../src/utils/layers.js";
 
 // Invented words. A line: word tokens from `startMs`, 400 ms apart, then the
@@ -151,5 +152,20 @@ describe("chineseScript", () => {
     assert.equal(chineseScript("我们这里"), "Hans");
     assert.equal(chineseScript("我們這裡"), "Hant");
     assert.equal(chineseScript("我在"), null);
+  });
+});
+
+describe("withoutNul", () => {
+  it("drops U+0000 from every string, which Postgres can't store", () => {
+    const sourceLines = [
+      { startMs: 0, text: "la la", originalText: "ラ ラ" },
+      { startMs: 900, text: "lu lu \u0000", originalText: "ル ル" },
+    ];
+    assert.deepEqual(withoutNul(sourceLines), [
+      { startMs: 0, text: "la la", originalText: "ラ ラ" },
+      { startMs: 900, text: "lu lu", originalText: "ル ル" },
+    ]);
+    assert.deepEqual(withoutNul(["a\u0000b", null]), ["ab", null]);
+    assert.ok(!JSON.stringify(withoutNul(sourceLines)).includes("\\u0000"));
   });
 });
