@@ -198,6 +198,8 @@ By default, lyrics come with the translation and romanization stored with them, 
 
 The chosen text goes in the same place as before (the strings after each line's words in JSON, and the translation lines in the other [formats](/docs/formats)), so the response shape doesn't change.
 
+**TTML** can carry more than one language, so `format=ttml` also adds every other language you listed that the song has, each tagged with its own `xml:lang`. The first one found still comes first, and is the one the headers describe. In LQE and ASS, the chosen languages are named in the file.
+
 When a song has none of the languages you asked for, that kind is left out. It is never sent in another language.
 
 When there are several layers in one language, a person's edit wins first. Next comes text a person wrote (Apple Music, then NetEase, then the others), then machine-made or unknown text. Within each group, the layer that covers more lines wins. A layer that fills less than half the song's lines is listed, but never chosen by language.

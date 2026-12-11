@@ -10,7 +10,7 @@ export function ApiLyricLayerQueries(): MethodDecorator {
       name: "translation",
       required: false,
       description:
-        'Translation languages in order of preference, as BCP 47 tags (up to 5, comma-separated): the first the track has fills the translation. "zh" matches "zh-Hans" and "zh-Hant". "none" leaves it out. When none of them is available the translation is left out, never sent in another language. Leave it out to get the translation stored with the lyrics.',
+        'Translation languages in order of preference, as BCP 47 tags (up to 5, comma-separated): the first the track has fills the translation, and TTML also carries the others it has. "zh" matches "zh-Hans" and "zh-Hant". "none" leaves it out. When none of them is available the translation is left out, never sent in another language. Leave it out to get the translation stored with the lyrics.',
       example: "en,zh-Hans",
     }),
     ApiQuery({

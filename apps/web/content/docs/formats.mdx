@@ -121,6 +121,8 @@ The track's `lyricsType` field (`word`, `line` or `plain`) tells you which one t
 </tt>
 ```
 
+Each translation and romanization carries its language in `xml:lang`. Ask for several (`translation=zh-Hans,en`) and each line gets one `x-translation` span per language the song has, in your order. See [Translations and pronunciations](/docs/api-overview#translations-and-pronunciations).
+
 ---
 
 ## 3. LRC (`format=lrc`)
@@ -194,7 +196,7 @@ QQ Music's word-timing format. Same line header as YRC, but each word is *follow
 
 ## 8. ASS (`format=ass`)
 
-Karaoke subtitles. Each word gets a `{\kNN}` tag (its length in hundredths of a second), and translations are separate `Dialogue` lines with a `-trans` name, so subtitle editors such as Aegisub can style them apart.
+Karaoke subtitles. Each word gets a `{\kNN}` tag (its length in hundredths of a second), and translations are separate `Dialogue` lines with a `-trans` name (romanizations `-roman`), so subtitle editors such as Aegisub can style them apart. When a request chooses a language, a comment under `[Script Info]` names it, for example `; Translation: en (the -trans lines)`.
 
 - **Content-Type**: `text/plain; charset=utf-8`
 
@@ -245,6 +247,8 @@ The three formats used by the [Lyricify](https://github.com/WXRIW/Lyricify-App) 
 [00:18.809]我们对爱情并不陌生
 ...
 ```
+
+A romanization comes last, as `[pronunciation: format@LRC, language@romaji]`. When a request chooses a pronunciation language (`pronunciation=ko-Latn`), its tag replaces `romaji`.
 
 ---
 

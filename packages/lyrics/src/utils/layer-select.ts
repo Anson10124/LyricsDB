@@ -78,20 +78,36 @@ export function bestLayerPerLanguage<T extends SelectableLayer>(
 // The layer a preference list gets: the first language it asks for that the
 // track has ("zh" matches "zh-Hans"), then that language's best layer. Null
 // when none matches, or the list asks for "none".
+// Every language a request's preference list matches, best first: one layer a
+// language, each preference matched once ("en,zh" gives English, then Chinese)
+export function chooseLayers<T extends SelectableLayer>(
+  layers: readonly T[],
+  kind: LyricLayerKind,
+  preferences: readonly string[],
+): T[] {
+  const best = bestLayerPerLanguage(layers, kind);
+  // "none" ends the list: "en,none" is English or nothing
+  const end = preferences.findIndex((p) => p.toLowerCase() === "none");
+  const wanted = end === -1 ? preferences : preferences.slice(0, end);
+  const chosen: T[] = [];
+  for (const preference of wanted) {
+    // Sorted, so "zh" picks "zh-Hans" before "zh-Hant" every time
+    const available = [...best.keys()].sort();
+    const lang = matchLanguageTag([preference], available);
+    if (!lang) continue;
+    chosen.push(best.get(lang)!);
+    best.delete(lang);
+  }
+  return chosen;
+}
+
+// The best layer for a request's preference list, or null
 export function chooseLayer<T extends SelectableLayer>(
   layers: readonly T[],
   kind: LyricLayerKind,
   preferences: readonly string[],
 ): T | null {
-  const best = bestLayerPerLanguage(layers, kind);
-  // Sorted, so "zh" picks "zh-Hans" before "zh-Hant" every time
-  const available = [...best.keys()].sort();
-  // "none" ends the list: "en,none" is English or nothing
-  const end = preferences.findIndex((p) => p.toLowerCase() === "none");
-  const wanted = end === -1 ? preferences : preferences.slice(0, end);
-  if (wanted.length === 0) return null;
-  const lang = matchLanguageTag(wanted, available);
-  return lang ? (best.get(lang) ?? null) : null;
+  return chooseLayers(layers, kind, preferences)[0] ?? null;
 }
 
 const lineWords = (line: CompactLyricLine): CompactLyricWord[] =>
