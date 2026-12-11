@@ -13,7 +13,37 @@ export interface Settings {
   // Show translated and romanized lines where a song's lyrics have them
   translation: boolean;
   romanization: boolean;
+  // Which translation: a language tag, or "" for the browser's language
+  translationLang: string;
+  // Which pronunciation, by script: "Latn" is any romanization
+  pronunciationLang: string;
 }
+
+// Offered in the popup; a song shows the first of these it has
+export const TRANSLATION_LANGUAGES: ReadonlyArray<{ tag: string; label: string }> = [
+  { tag: "", label: "Browser language" },
+  { tag: "en", label: "English" },
+  { tag: "zh-Hans", label: "简体中文" },
+  { tag: "zh-Hant", label: "繁體中文" },
+  { tag: "ja", label: "日本語" },
+  { tag: "ko", label: "한국어" },
+  { tag: "es", label: "Español" },
+  { tag: "fr", label: "Français" },
+  { tag: "de", label: "Deutsch" },
+  { tag: "pt", label: "Português" },
+  { tag: "ru", label: "Русский" },
+  { tag: "vi", label: "Tiếng Việt" },
+  { tag: "th", label: "ไทย" },
+  { tag: "id", label: "Bahasa Indonesia" },
+];
+
+export const PRONUNCIATION_SCRIPTS: ReadonlyArray<{ tag: string; label: string }> = [
+  { tag: "Latn", label: "Romanized" },
+  { tag: "Hira", label: "Hiragana" },
+  { tag: "Kana", label: "Katakana" },
+  { tag: "Hang", label: "Hangul" },
+  { tag: "Cyrl", label: "Cyrillic" },
+];
 
 export const DEFAULT_SETTINGS: Settings = {
   serverUrl: DEFAULT_SERVER_URL,
@@ -21,6 +51,8 @@ export const DEFAULT_SETTINGS: Settings = {
   offsetMs: 0,
   translation: false,
   romanization: false,
+  translationLang: "",
+  pronunciationLang: "Latn",
 };
 
 export const settingsItem = storage.defineItem<Settings>("sync:settings", {
@@ -49,6 +81,8 @@ export function embedConfig(settings: Settings): HostMessageBody {
     background: "transparent",
     translation: settings.translation,
     romanization: settings.romanization,
+    translationLang: settings.translationLang,
+    pronunciationLang: settings.pronunciationLang,
   };
 }
 

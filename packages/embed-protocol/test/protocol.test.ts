@@ -21,6 +21,7 @@ test("host messages built with hostMsg parse back", () => {
       translation: true,
       romanization: false,
     }),
+    hostMsg({ type: "config", translationLang: "zh-Hant,zh-Hans", pronunciationLang: "Latn" }),
   ];
   for (const message of messages) {
     assert.deepEqual(parseHostMessage(message), message);
@@ -82,4 +83,9 @@ test("isDrift: small corrections are drift, seeks and play changes are not", () 
   assert.equal(isDrift({ positionMs: 10_000, playing: true }, { positionMs: 10_400, playing: true }), false);
   assert.equal(isDrift({ positionMs: 10_000, playing: true }, { positionMs: 10_000, playing: false }), false);
   assert.equal(isDrift({ positionMs: 10_000, playing: true }, { positionMs: 10_400, playing: true }, 500), true);
+});
+
+test("config language lists longer than 100 characters are refused", () => {
+  const message = hostMsg({ type: "config", translationLang: "en,".repeat(40) });
+  assert.equal(parseHostMessage(message), null);
 });

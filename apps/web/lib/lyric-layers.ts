@@ -83,6 +83,57 @@ export function layerOptions(layers: readonly LayerSummary[] | null, kind: Layer
   return (layers ?? []).filter((layer) => layer.kind === kind && layer.preferred);
 }
 
+// A comma-separated list of language tags, as the embed's host page sends it
+export function parseLanguageList(value: string | null | undefined): string[] {
+  return (value ?? "")
+    .split(",")
+    .map((tag) => tag.trim())
+    .filter((tag) => /^[A-Za-z0-9-]{1,35}$/.test(tag))
+    .slice(0, 5);
+}
+
+const scriptOf = (lang: string) =>
+  lang.split("-").find((part, i) => i > 0 && part.length === 4)?.toLowerCase() ?? null;
+
+// The layer a host page asked for: the first of its languages there is (a
+// pronunciation also by script alone, "Latn"), else the browser's language,
+// else the stored text, else the first
+export function hostChoice(
+  options: readonly LayerSummary[],
+  kind: LayerKind,
+  wanted: readonly string[],
+  browserLanguages: readonly string[],
+): LayerSummary | null {
+  for (const tag of wanted) {
+    if (kind === "pronunciation" && /^[A-Za-z]{4}$/.test(tag)) {
+      const hit = options.find((o) => scriptOf(o.lang) === tag.toLowerCase());
+      if (hit) return hit;
+      continue;
+    }
+    const lang = matchLanguageTag([tag], options.map((o) => o.lang).filter(Boolean));
+    if (lang) return options.find((o) => o.lang === lang) ?? null;
+  }
+  return initialChoice(options, { on: true, langs: [] }, browserLanguages) ?? options[0] ?? null;
+}
+
+// How the embed's host page set one kind: on or off, and in which languages.
+// Left empty, the player keeps its own choice.
+export interface HostLayerSetting {
+  on?: boolean;
+  langs: string[];
+}
+
+// The embed's `translation=` / `pronunciation=` URL parameter: "on", "off" or
+// a comma-separated list of languages (which turns it on)
+export function parseLayerParam(value: string | undefined): HostLayerSetting {
+  const text = value?.trim().toLowerCase() ?? "";
+  if (!text) return { langs: [] };
+  if (["off", "0", "false", "none"].includes(text)) return { on: false, langs: [] };
+  if (["on", "1", "true"].includes(text)) return { on: true, langs: [] };
+  const langs = parseLanguageList(value);
+  return langs.length > 0 ? { on: true, langs } : { langs: [] };
+}
+
 // ---------- the remembered choice ----------
 
 // Per kind: whether it was on, and the languages chosen, latest first

@@ -4,6 +4,8 @@ import {
   loadSettings,
   settingsItem,
   isAllowedServerUrl,
+  PRONUNCIATION_SCRIPTS,
+  TRANSLATION_LANGUAGES,
   watchSettings,
   type Settings,
 } from "@/lib/settings";
@@ -27,6 +29,39 @@ function Toggle({
         onChange={(event) => onChange(event.target.checked)}
         className="size-4 cursor-pointer accent-white"
       />
+    </label>
+  );
+}
+
+// Which language a kind shows; dimmed while the kind is off
+function LanguageSelect({
+  value,
+  options,
+  onChange,
+  label,
+  disabled,
+}: {
+  value: string;
+  options: ReadonlyArray<{ tag: string; label: string }>;
+  onChange: (value: string) => void;
+  label: string;
+  disabled: boolean;
+}) {
+  return (
+    <label className={`flex items-center justify-between gap-3 pb-1.5 pl-3 ${disabled ? "opacity-50" : ""}`}>
+      <span className="text-white/70">{label}</span>
+      <select
+        value={value}
+        disabled={disabled}
+        onChange={(event) => onChange(event.target.value)}
+        className="max-w-36 cursor-pointer rounded bg-white/10 px-2 py-1 ring-1 ring-white/15 disabled:cursor-default"
+      >
+        {options.map((option) => (
+          <option key={option.tag} value={option.tag} className="bg-neutral-900">
+            {option.label}
+          </option>
+        ))}
+      </select>
     </label>
   );
 }
@@ -114,12 +149,29 @@ export function Popup() {
           checked={settings.translation}
           onChange={(checked) => save({ translation: checked })}
         />
+        <LanguageSelect
+          label="Language"
+          value={settings.translationLang}
+          options={TRANSLATION_LANGUAGES}
+          onChange={(translationLang) => save({ translationLang })}
+          disabled={!settings.translation}
+        />
         <Toggle
-          label="Show romanization"
+          label="Show pronunciation"
           checked={settings.romanization}
           onChange={(checked) => save({ romanization: checked })}
         />
-        <p className="text-xs text-white/45">Shown for songs whose lyrics include them.</p>
+        <LanguageSelect
+          label="Written in"
+          value={settings.pronunciationLang}
+          options={PRONUNCIATION_SCRIPTS}
+          onChange={(pronunciationLang) => save({ pronunciationLang })}
+          disabled={!settings.romanization}
+        />
+        <p className="text-xs text-white/45">
+          Shown for songs that have them. A song without the chosen language shows your browser&apos;s
+          language, or else the translation stored with its lyrics.
+        </p>
       </section>
 
       <section className="flex flex-col gap-1">

@@ -12,6 +12,7 @@ import { AmllPlayer, type PlayerSyncPoint } from "@/components/amll-player";
 import { optimizedCoverUrl } from "@/components/cover-image";
 import { TrackBackground } from "@/components/track/track-background";
 import { setApiClientTag } from "@/lib/api-client";
+import { parseLanguageList, type HostLayerSetting } from "@/lib/lyric-layers";
 import { resolveTrackArtwork } from "@/lib/artwork";
 import {
   resolveSong,
@@ -25,6 +26,9 @@ interface EmbedViewProps {
   initialRequest: SongRequest | null;
   initialBackground: EmbedBackground;
   initialOffsetMs: number;
+  // From the `translation=` / `pronunciation=` URL parameters
+  initialTranslation: HostLayerSetting;
+  initialPronunciation: HostLayerSetting;
   // Set when the browser extension frames the player, e.g. "extension/0.1.0"
   client?: string;
 }
@@ -64,6 +68,8 @@ export function EmbedView({
   initialRequest,
   initialBackground,
   initialOffsetMs,
+  initialTranslation,
+  initialPronunciation,
   client,
 }: EmbedViewProps) {
   // Before any effect below can call the API; setting the same value again is harmless
@@ -76,9 +82,9 @@ export function EmbedView({
   const [syncTo, setSyncTo] = useState<PlayerSyncPoint | undefined>();
   const [background, setBackground] = useState(initialBackground);
   const [playing, setPlaying] = useState(false);
-  // Left undefined until the host sets them, so the player keeps its own buttons
-  const [showTranslation, setShowTranslation] = useState<boolean | undefined>();
-  const [showRomaji, setShowRomaji] = useState<boolean | undefined>();
+  // Left empty until the URL or the host sets them, so the player keeps its own menu
+  const [translation, setTranslation] = useState(initialTranslation);
+  const [pronunciation, setPronunciation] = useState(initialPronunciation);
 
   const offsetRef = useRef(initialOffsetMs);
   const hostTimeRef = useRef<HostTime | null>(null);
@@ -134,11 +140,20 @@ export function EmbedView({
             setSyncTo(syncFromHost());
           }
           if (message.background) setBackground(message.background);
-          if (message.translation !== undefined) {
-            setShowTranslation(message.translation);
+          // A language named without on/off turns the kind on
+          const follow = (on: boolean | undefined, langs: string | undefined) =>
+            (prev: HostLayerSetting): HostLayerSetting => {
+              const named = langs === undefined ? prev.langs : parseLanguageList(langs);
+              return {
+                on: on ?? (langs !== undefined && named.length > 0 ? true : prev.on),
+                langs: named,
+              };
+            };
+          if (message.translation !== undefined || message.translationLang !== undefined) {
+            setTranslation(follow(message.translation, message.translationLang));
           }
-          if (message.romanization !== undefined) {
-            setShowRomaji(message.romanization);
+          if (message.romanization !== undefined || message.pronunciationLang !== undefined) {
+            setPronunciation(follow(message.romanization, message.pronunciationLang));
           }
           break;
         }
@@ -236,8 +251,10 @@ export function EmbedView({
               allowPreview={false}
               allowTrackNavigation={false}
               onPlayingChange={setPlaying}
-              showTranslation={showTranslation}
-              showRomaji={showRomaji}
+              showTranslation={translation.on}
+              showRomaji={pronunciation.on}
+              translationLangs={translation.langs}
+              pronunciationLangs={pronunciation.langs}
             />
           </div>
         ) : (

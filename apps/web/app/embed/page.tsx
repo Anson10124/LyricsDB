@@ -7,6 +7,7 @@ import {
 } from "@repo/embed-protocol";
 import { EmbedView } from "@/components/embed/embed-view";
 import type { SongRequest } from "@/lib/embed/resolve-song";
+import { parseLayerParam } from "@/lib/lyric-layers";
 
 export const metadata: Metadata = {
   title: "Lyrics - LyricsDB",
@@ -63,6 +64,8 @@ export default async function EmbedPage({ searchParams }: EmbedPageProps) {
       initialOffsetMs={
         Number.isFinite(offset) ? Math.max(-10_000, Math.min(10_000, offset)) : 0
       }
+      initialTranslation={parseLayerParam(first(params.translation))}
+      initialPronunciation={parseLayerParam(first(params.pronunciation))}
       client={client && CLIENT_TAG.test(client) ? client : undefined}
     />
   );

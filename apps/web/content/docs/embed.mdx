@@ -37,6 +37,8 @@ send({ type: "time", positionMs: audio.currentTime * 1000, playing: !audio.pause
 | `track` | The song by LyricsDB track UUID, instead of `platform` + `id`. |
 | `bg` | `cover` (default) draws a flowing gradient from the artwork; `transparent` shows your page through. |
 | `offset` | Milliseconds added to every position, from -10000 to 10000. Positive values show lyrics earlier. |
+| `translation` | `on`, `off`, or languages in order of preference, comma-separated (`zh-Hant,zh-Hans`), which also turns it on. Set, the player hides its own choice for it. |
+| `pronunciation` | The same for pronunciations (romanizations). Name them by language and script (`ja-Latn`) or by script alone: `Latn` is any romanization, `Kana` Katakana, `Hang` Hangul. |
 
 ## Messages
 
@@ -49,7 +51,7 @@ Every message is an object with `source: "lyricsdb"`, `v: 1` and a `type`. The e
 | `track` | `platform`, `id`, optional `title`, `artist`, `durationMs` | The song changed. Sending the same song again does nothing. |
 | `clear` | | Nothing is playing, or it isn't a song (an ad, a podcast). |
 | `time` | `positionMs`, `playing` | On play, pause and seek, and every ~500 ms while playing. Small differences are smoothed out; bigger ones jump. |
-| `config` | optional `offsetMs` (-10000 to 10000), `background`, `translation`, `romanization` | Change the offset or background without reloading. `translation` and `romanization` (booleans) turn those lines on or off; once you send one, the player hides its own button for it so your page can offer the switch instead. |
+| `config` | optional `offsetMs` (-10000 to 10000), `background`, `translation`, `romanization`, `translationLang`, `pronunciationLang` | Change the offset or background without reloading. `translation` and `romanization` (booleans) turn those lines on or off. `translationLang` and `pronunciationLang` pick the language, written like the URL parameters above, and turn it on unless the boolean is `false`. Once you send one, the player hides its own choice for it so your page can offer it instead. |
 
 ### From the embed to your page
 
@@ -60,6 +62,8 @@ Every message is an object with `source: "lyricsdb"`, `v: 1` and a `type`. The e
 | `seek` | `positionMs` | The listener clicked a lyric line. Move your player there. |
 
 `timingReliable: false` means the ID names a music video, whose intro can shift the timing; see [Supported Platforms](/docs/supported-platforms#music-videos).
+
+A song without the language you named shows the visitor's browser language, or else the translation stored with its lyrics. To see which languages a song has, call [`GET /api/tracks/{id}/layers`](/docs/lyrics/listLayers).
 
 ## Rate limits
 
