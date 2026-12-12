@@ -70,6 +70,44 @@ describe("chooseLayer", () => {
     assert.equal(chooseLayer(layers.slice(0, 2), "translation", ["en"])?.id, "qq");
   });
 
+  it("puts NetEase and QQ before Apple for Chinese, and the lyrics databases first", () => {
+    const zh = (over: Partial<SelectableLayer>) => layer({ lang: "zh-Hans", ...over });
+    const layers = [
+      zh({ id: "apple", source: "apple-music" }),
+      zh({ id: "qq", source: "qqmusic", authorship: "unknown" }),
+      zh({ id: "ne", source: "netease" }),
+    ];
+    const best = (list: SelectableLayer[]) => chooseLayer(list, "translation", ["zh"])?.id;
+    assert.equal(best(layers), "ne");
+    assert.equal(best(layers.slice(0, 2)), "qq");
+    assert.equal(best([...layers, zh({ id: "amll", source: "amll-db" })]), "amll");
+    assert.equal(best([...layers, zh({ id: "lyricify", source: "Lyricify" })]), "lyricify");
+    assert.equal(
+      best([...layers, zh({ id: "amll", source: "amll-db" }), zh({ id: "edit", source: "community" })]),
+      "edit",
+    );
+    // Apple is still the only Chinese a track may have
+    assert.equal(best(layers.slice(0, 1)), "apple");
+  });
+
+  it("keeps Apple before NetEase outside Chinese, after the lyrics databases", () => {
+    const layers = [
+      layer({ id: "ne", source: "netease", lang: "ja" }),
+      layer({ id: "apple", source: "apple-music", lang: "ja" }),
+    ];
+    assert.equal(chooseLayer(layers, "translation", ["ja"])?.id, "apple");
+    assert.equal(
+      chooseLayer([...layers, layer({ id: "amll", source: "amll-db", lang: "ja" })], "translation", ["ja"])?.id,
+      "amll",
+    );
+    // A Chinese pronunciation is not a Chinese translation
+    const pinyin = [
+      layer({ id: "ne", kind: "pronunciation", source: "netease", lang: "zh-Latn" }),
+      layer({ id: "apple", kind: "pronunciation", source: "apple-music", lang: "zh-Latn" }),
+    ];
+    assert.equal(chooseLayer(pinyin, "pronunciation", ["zh-Latn"])?.id, "apple");
+  });
+
   it("never chooses a thin or absent layer, but always the inline text", () => {
     const layers = [
       layer({ id: "thin", coverage: 0.2 }),

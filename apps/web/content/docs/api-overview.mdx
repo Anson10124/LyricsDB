@@ -204,7 +204,7 @@ The chosen text goes in the same place as before (the strings after each line's 
 
 When a song has none of the languages you asked for, that kind is left out. It is never sent in another language.
 
-When there are several layers in one language, a person's edit wins first. Next comes text a person wrote (Apple Music, then NetEase, then the others), then machine-made or unknown text. Within each group, the layer that covers more lines wins. A layer that fills less than half the song's lines is listed, but never chosen by language.
+When there are several layers in one language, a person's edit wins first. Next comes text a person wrote: the lyrics databases AMLL TTML DB and Lyricify first, then, for Chinese, NetEase, QQ Music and then Apple Music, and for other languages, Apple Music and then NetEase, then the others. Machine-made or unknown text comes last. Within each group, the layer that covers more lines wins. A layer that fills less than half the song's lines is listed, but never chosen by language.
 
 Each response says what it sent in the `X-Lyrics-Translation` and `X-Lyrics-Pronunciation` headers ([below](#response-headers)). Streams put the same details in their `done` event's `layers`.
 

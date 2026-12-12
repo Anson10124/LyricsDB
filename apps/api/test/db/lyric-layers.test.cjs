@@ -166,9 +166,9 @@ test("Traditional Chinese is converted from a person's Simplified on first read,
 
 test("no conversion from machine-made Simplified, beside a person's Traditional, or when nothing changes", async () => {
   const track = await storedTrack();
-  // QQ's Simplified: unknown authorship
+  // Apple's machine-made Simplified
   await layers.saveResolved(track.id, lyrics, [
-    { ...translation("qqmusic", [[1000, "爱过"]]), authorship: "unknown" },
+    { ...translation("apple-music", [[1000, "爱过"]]), authorship: "machine" },
   ]);
   await layers.forLyrics(track, lyrics);
   assert.equal((await convertedOf(track.id)).length, 0);
@@ -189,6 +189,25 @@ test("no conversion from machine-made Simplified, beside a person's Traditional,
   await layers.saveResolved(plain.id, lyrics, [translation("netease", [[1000, "一"], [5000, "二"]])]);
   await layers.forLyrics(plain, lyrics);
   assert.equal((await convertedOf(plain.id)).length, 0);
+});
+
+test("Traditional Chinese is converted from NetEase over Apple, and from QQ alone", async () => {
+  const track = await storedTrack();
+  await layers.saveResolved(track.id, lyrics, [
+    translation("apple-music", [[1000, "爱"], [5000, "发"]]),
+    translation("netease", [[1000, "爱过"], [5000, "头发"]]),
+  ]);
+  await layers.forLyrics(track, lyrics);
+  const rows = await layersOf(track.id);
+  const [converted] = await convertedOf(track.id);
+  assert.equal(converted.derivedFrom, rows.find((r) => r.source === "netease").id);
+
+  const qqOnly = await storedTrack();
+  await layers.saveResolved(qqOnly.id, lyrics, [
+    { ...translation("qqmusic", [[1000, "爱过"], [5000, "头发"]]), authorship: "unknown" },
+  ]);
+  await layers.forLyrics(qqOnly, lyrics);
+  assert.equal((await convertedOf(qqOnly.id)).length, 1);
 });
 
 test("a converted layer doesn't hide the inline text", async () => {
