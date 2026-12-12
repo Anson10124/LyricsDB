@@ -1,6 +1,8 @@
 import { ApiProperty } from "@nestjs/swagger";
 import type {
   LibraryDailyStats,
+  LibraryLanguageCount,
+  LibraryLanguageStats,
   LibraryPlatform,
   LibraryPlatformStats,
   LibraryProviderStats,
@@ -140,6 +142,44 @@ export class LibraryRequestStatsDto implements LibraryRequestStats {
   clients!: RequestClientStatsDto[];
 }
 
+export class LibraryLanguageCountDto implements LibraryLanguageCount {
+  @ApiProperty({
+    description:
+      "BCP 47 language tag ('und' when not detected), or for pronunciations the writing system: 'Latn' (romanization), 'Hang', 'Kana', 'Latn-pinyin', 'Latn-jyutping'",
+    example: "zh-Hans",
+  })
+  code!: string;
+
+  @ApiProperty({ description: "Tracks counted under this code", example: 7941 })
+  count!: number;
+}
+
+export class LibraryLanguageStatsDto implements LibraryLanguageStats {
+  @ApiProperty({
+    type: [LibraryLanguageCountDto],
+    description: "Tracks with lyrics, by the language the lyrics are in, most first",
+  })
+  lyrics!: LibraryLanguageCountDto[];
+
+  @ApiProperty({ description: "Tracks with at least one translation", example: 8232 })
+  translated!: number;
+
+  @ApiProperty({
+    type: [LibraryLanguageCountDto],
+    description: "Tracks with a translation into each language, most first",
+  })
+  translations!: LibraryLanguageCountDto[];
+
+  @ApiProperty({ description: "Tracks with at least one pronunciation", example: 2698 })
+  pronounced!: number;
+
+  @ApiProperty({
+    type: [LibraryLanguageCountDto],
+    description: "Tracks with a pronunciation in each writing system, most first",
+  })
+  pronunciations!: LibraryLanguageCountDto[];
+}
+
 export class LibraryStatsResponseDto implements LibraryStats {
   @ApiProperty({
     description: "UNIX millisecond timestamp when these stats were computed",
@@ -176,4 +216,11 @@ export class LibraryStatsResponseDto implements LibraryStats {
     description: "How many API requests have been served, by client",
   })
   requests!: LibraryRequestStatsDto;
+
+  @ApiProperty({
+    type: LibraryLanguageStatsDto,
+    description:
+      "Lyrics languages, and translation and pronunciation languages. Recounted at most every 10 minutes.",
+  })
+  languages!: LibraryLanguageStatsDto;
 }

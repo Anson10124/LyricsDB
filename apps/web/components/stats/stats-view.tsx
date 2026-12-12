@@ -13,6 +13,7 @@ import { SyncTypeChart } from "@/components/stats/sync-type-chart";
 import { ProviderBreakdown } from "@/components/stats/provider-breakdown";
 import { TracksOverTimeChart } from "@/components/stats/tracks-over-time-chart";
 import { CoverageCard } from "@/components/stats/coverage-card";
+import { LanguageCard } from "@/components/stats/language-card";
 import { RecentlyAdded } from "@/components/stats/recently-added";
 import { RequestsCard } from "@/components/stats/requests-card";
 import { SiteHeader } from "@/components/site-header";
@@ -123,6 +124,8 @@ function LoadingSkeleton() {
         <Card className="h-[318px] animate-pulse md:col-span-3 md:h-[502px]" />
         <Card className="h-[502px] animate-pulse md:col-span-2" />
       </div>
+      {/* Languages: three lists stack on small screens */}
+      <Card className="h-[1030px] animate-pulse md:h-[402px]" />
       <Card className="h-[366px] animate-pulse" />
       {/* Requests: total and breakdown stack on small screens */}
       <Card className="h-[236px] animate-pulse sm:h-[150px]" />
@@ -231,6 +234,13 @@ export function StatsView() {
                 <CoverageCard stats={stats} />
               </div>
             </div>
+            {/* Absent from an API older than this page */}
+            {stats.languages && (
+              <LanguageCard
+                languages={stats.languages}
+                withLyrics={stats.totals.withLyrics}
+              />
+            )}
             <RecentlyAdded
               tracks={(stats.recentlyAdded ?? []).slice(0, 5)}
               now={stats.generatedAt}

@@ -4691,7 +4691,7 @@
     },
     "/api/stats": {
       "get": {
-        "description": "Returns aggregate counts over the cached track library: lyrics sync types (word, line, plain, none), per-provider breakdown, translation and romaji coverage, platform ID coverage, and tracks added per day over the last 30 days, and the 12 most recently added tracks. Results are cached for up to 60 seconds.",
+        "description": "Returns aggregate counts over the cached track library: lyrics sync types (word, line, plain, none), per-provider breakdown, translation and romaji coverage, platform ID coverage, tracks added per day over the last 30 days, the 12 most recently added tracks, and lyrics, translation and pronunciation languages. Results are cached for up to 60 seconds (the language counts for up to 10 minutes).",
         "operationId": "StatsController_getStats[0]",
         "parameters": [],
         "responses": {
@@ -4714,7 +4714,7 @@
     },
     "/stats": {
       "get": {
-        "description": "Returns aggregate counts over the cached track library: lyrics sync types (word, line, plain, none), per-provider breakdown, translation and romaji coverage, platform ID coverage, and tracks added per day over the last 30 days, and the 12 most recently added tracks. Results are cached for up to 60 seconds.",
+        "description": "Returns aggregate counts over the cached track library: lyrics sync types (word, line, plain, none), per-provider breakdown, translation and romaji coverage, platform ID coverage, tracks added per day over the last 30 days, the 12 most recently added tracks, and lyrics, translation and pronunciation languages. Results are cached for up to 60 seconds (the language counts for up to 10 minutes).",
         "operationId": "StatsController_getStats[1]",
         "parameters": [],
         "responses": {
@@ -6749,6 +6749,68 @@
           "clients"
         ]
       },
+      "LibraryLanguageCountDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "BCP 47 language tag ('und' when not detected), or for pronunciations the writing system: 'Latn' (romanization), 'Hang', 'Kana', 'Latn-pinyin', 'Latn-jyutping'",
+            "example": "zh-Hans"
+          },
+          "count": {
+            "type": "number",
+            "description": "Tracks counted under this code",
+            "example": 7941
+          }
+        },
+        "required": [
+          "code",
+          "count"
+        ]
+      },
+      "LibraryLanguageStatsDto": {
+        "type": "object",
+        "properties": {
+          "lyrics": {
+            "description": "Tracks with lyrics, by the language the lyrics are in, most first",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryLanguageCountDto"
+            }
+          },
+          "translated": {
+            "type": "number",
+            "description": "Tracks with at least one translation",
+            "example": 8232
+          },
+          "translations": {
+            "description": "Tracks with a translation into each language, most first",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryLanguageCountDto"
+            }
+          },
+          "pronounced": {
+            "type": "number",
+            "description": "Tracks with at least one pronunciation",
+            "example": 2698
+          },
+          "pronunciations": {
+            "description": "Tracks with a pronunciation in each writing system, most first",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryLanguageCountDto"
+            }
+          }
+        },
+        "required": [
+          "lyrics",
+          "translated",
+          "translations",
+          "pronounced",
+          "pronunciations"
+        ]
+      },
       "LibraryStatsResponseDto": {
         "type": "object",
         "properties": {
@@ -6794,6 +6856,14 @@
                 "$ref": "#/components/schemas/LibraryRequestStatsDto"
               }
             ]
+          },
+          "languages": {
+            "description": "Lyrics languages, and translation and pronunciation languages. Recounted at most every 10 minutes.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LibraryLanguageStatsDto"
+              }
+            ]
           }
         },
         "required": [
@@ -6803,7 +6873,8 @@
           "platforms",
           "dailyAdded",
           "recentlyAdded",
-          "requests"
+          "requests",
+          "languages"
         ]
       },
       "MatchAudioDto": {

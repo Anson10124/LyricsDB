@@ -21,15 +21,19 @@ import {
   count,
   DatabaseClient,
   desc,
+  eq,
   gte,
   isNotNull,
   requestStats,
   sql,
+  trackLyricLayers,
   tracks,
 } from "@repo/database";
 import type {
   ActivityEvent,
   LibraryDailyStats,
+  LibraryLanguageCount,
+  LibraryLanguageStats,
   LibraryPlatform,
   LibraryProviderStats,
   LibraryRecentTrack,
@@ -49,6 +53,9 @@ const STATS_CACHE_TTL_MS = 60_000;
 const DAILY_WINDOW_DAYS = 30;
 const RECENT_TRACKS_LIMIT = 12;
 const DAY_MS = 24 * 60 * 60 * 1000;
+// The language counts read the whole layers table, and change slowly, so they
+// are kept longer than the rest and not recomputed on every live refresh
+const LANGUAGE_STATS_TTL_MS = 10 * 60_000;
 // While someone watches the live stats, added tracks trigger a fresh snapshot.
 // The first one after a quiet spell is sent straight away; a burst of
 // additions then shares one recompute per this window.
@@ -77,6 +84,18 @@ interface RequestRow {
   value: number;
 }
 
+interface LanguageRow {
+  code: string;
+  value: number;
+}
+
+// code is null on the per-kind total row of the grouping sets
+interface LayerLanguageRow {
+  kind: string;
+  code: string | null;
+  value: number;
+}
+
 const REQUEST_CLIENTS: RequestClient[] = ["web", "api", "extension"];
 
 const countWhere = (condition: ReturnType<typeof sql>) =>
@@ -88,6 +107,9 @@ export class StatsService implements OnModuleInit, OnModuleDestroy {
   private cached: { value: LibraryStats; expiresAt: number } | null = null;
   private inFlight: Promise<LibraryStats> | null = null;
   private readonly ttlMs = STATS_CACHE_TTL_MS;
+  private languages: { value: LibraryLanguageStats; expiresAt: number } | null =
+    null;
+  private languagesInFlight: Promise<LibraryLanguageStats> | null = null;
 
   // Live stats stream: what is sent to every open stream, how many are open,
   // and the refresh waiting to run after tracks were added
@@ -220,13 +242,14 @@ export class StatsService implements OnModuleInit, OnModuleDestroy {
 
   private async computeStats(): Promise<LibraryStats> {
     const now = Date.now();
-    const [totals, providerRows, dailyRows, recentRows, requestRows] =
+    const [totals, providerRows, dailyRows, recentRows, requestRows, languages] =
       await Promise.all([
         this.queryTotals(),
         this.queryProviderRows(),
         this.queryDailyRows(now),
         this.queryRecentRows(),
         this.queryRequestRows(),
+        this.getLanguageStats(),
       ]);
 
     const platforms: LibraryPlatform[] = [
@@ -267,7 +290,37 @@ export class StatsService implements OnModuleInit, OnModuleDestroy {
         requestRows,
         this.requestStatsService?.pendingByClient(),
       ),
+      languages,
     };
+  }
+
+  // Shared for LANGUAGE_STATS_TTL_MS. If they can't be read, the rest of the
+  // stats still go out, with the last language counts (or none).
+  private getLanguageStats(): Promise<LibraryLanguageStats> {
+    if (this.languages && this.languages.expiresAt > Date.now()) {
+      return Promise.resolve(this.languages.value);
+    }
+    if (this.languagesInFlight) return this.languagesInFlight;
+    const run: Promise<LibraryLanguageStats> = Promise.all([
+      this.queryLyricsLanguageRows(),
+      this.queryLayerLanguageRows(),
+    ])
+      .then(([lyricsRows, layerRows]) => {
+        const value = foldLanguageRows(lyricsRows, layerRows);
+        this.languages = { value, expiresAt: Date.now() + LANGUAGE_STATS_TTL_MS };
+        return value;
+      })
+      .catch((err: unknown) => {
+        this.logger.warn(
+          `Failed to count languages: ${err instanceof Error ? err.message : String(err)}`,
+        );
+        return this.languages?.value ?? foldLanguageRows([], []);
+      })
+      .finally(() => {
+        if (this.languagesInFlight === run) this.languagesInFlight = null;
+      });
+    this.languagesInFlight = run;
+    return run;
   }
 
   private async queryTotals(): Promise<TotalsRow> {
@@ -339,6 +392,32 @@ export class StatsService implements OnModuleInit, OnModuleDestroy {
       .from(requestStats)
       .groupBy(requestStats.client);
   }
+
+  // Tracks with lyrics by their language; empty or missing counts as "und"
+  private async queryLyricsLanguageRows(): Promise<LanguageRow[]> {
+    const code = sql<string>`coalesce(nullif(${tracks.lyricsLanguage}, ''), 'und')`;
+    return this.db
+      .select({ code, value: count() })
+      .from(tracks)
+      .where(isNotNull(tracks.lyricsType))
+      .groupBy(code);
+  }
+
+  // Distinct tracks per kind and language from layers that have text, plus
+  // one total per kind (code null). Pronunciations are counted by writing
+  // system: "en-Hang" and "ko-Hang" are both Hangul.
+  private async queryLayerLanguageRows(): Promise<LayerLanguageRow[]> {
+    const code = sql<string | null>`case when ${trackLyricLayers.kind} = 'pronunciation' then regexp_replace(${trackLyricLayers.lang}, '^[A-Za-z]{2,3}-', '') else ${trackLyricLayers.lang} end`;
+    return this.db
+      .select({
+        kind: trackLyricLayers.kind,
+        code,
+        value: sql<number>`count(distinct ${trackLyricLayers.trackId})`.mapWith(Number),
+      })
+      .from(trackLyricLayers)
+      .where(eq(trackLyricLayers.status, "ok"))
+      .groupBy(sql`grouping sets ((${trackLyricLayers.kind}, ${code}), (${trackLyricLayers.kind}))`);
+  }
 }
 
 function startOfWindow(now: number): number {
@@ -398,5 +477,35 @@ export function foldRequestRows(
   return {
     total: clients.reduce((sum, c) => sum + c.count, 0),
     clients,
+  };
+}
+
+function sortedCounts(rows: LanguageRow[]): LibraryLanguageCount[] {
+  const counts = new Map<string, number>();
+  for (const row of rows) {
+    const value = Number(row.value) || 0;
+    if (value > 0) counts.set(row.code, (counts.get(row.code) ?? 0) + value);
+  }
+  return [...counts.entries()]
+    .map(([code, count]) => ({ code, count }))
+    .sort((a, b) => b.count - a.count || a.code.localeCompare(b.code));
+}
+
+export function foldLanguageRows(
+  lyricsRows: LanguageRow[],
+  layerRows: LayerLanguageRow[],
+): LibraryLanguageStats {
+  const byKind = (kind: string) =>
+    layerRows.filter((row) => row.kind === kind && row.code !== null) as LanguageRow[];
+  const totalOf = (kind: string) =>
+    Number(
+      layerRows.find((row) => row.kind === kind && row.code === null)?.value,
+    ) || 0;
+  return {
+    lyrics: sortedCounts(lyricsRows),
+    translated: totalOf("translation"),
+    translations: sortedCounts(byKind("translation")),
+    pronounced: totalOf("pronunciation"),
+    pronunciations: sortedCounts(byKind("pronunciation")),
   };
 }
