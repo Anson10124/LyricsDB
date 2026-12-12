@@ -108,6 +108,26 @@ export function layerLanguageTag(tag: string): string | null {
   return [language, script, ...rest].filter(Boolean).join("-");
 }
 
+// A Chinese tag without a script is read in its region's script first:
+// "zh-HK" and "zh-TW" as Traditional, "zh-CN" and plain "zh" as Simplified,
+// then as it is (so "zh" still finds either). Cantonese ("yue") falls back to
+// Traditional Chinese.
+function withChineseScript(preference: string): string[] {
+  try {
+    const locale = new Intl.Locale(preference.trim().replace(/_/g, "-"));
+    if (locale.script || (locale.language !== "zh" && locale.language !== "yue")) {
+      return [preference];
+    }
+    const script = locale.maximize().script ?? "Hans";
+    const region = locale.region ? `-${locale.region}` : "";
+    return locale.language === "zh"
+      ? [`zh-${script}${region}`, preference]
+      : [preference, `zh-${script}`];
+  } catch {
+    return [preference];
+  }
+}
+
 // The first of `available` that a preference list asks for. Each preference,
 // in order, matches exactly, then any tag it is a prefix of ("zh" matches
 // "zh-Hans"), then the same after dropping its last subtag ("zh-Hant-TW" falls
@@ -118,7 +138,7 @@ export function matchLanguageTag(
   available: readonly string[],
 ): string | null {
   const tags = available.map((tag) => ({ tag, key: (canonicalLanguageTag(tag) ?? tag).toLowerCase() }));
-  for (const preference of preferences) {
+  for (const preference of preferences.flatMap(withChineseScript)) {
     let wanted = (canonicalLanguageTag(preference) ?? "").toLowerCase();
     while (wanted) {
       const exact = tags.find((t) => t.key === wanted);
