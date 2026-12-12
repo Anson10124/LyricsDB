@@ -2,6 +2,7 @@ import {
   convertCompactToAmllLines,
   formatLyricsPayload,
   formatXml,
+  type ExportLanguages,
 } from "@repo/lyrics/converter";
 import type { SyncedLyricsPayload } from "@repo/types";
 
@@ -22,6 +23,9 @@ export function formatLyricsOnClient(
   payload: SyncedLyricsPayload | null | undefined,
   format: LyricsViewFormat,
   metadata: { title?: string; artist?: string; album?: string } = {},
+  // The languages in the translation and pronunciation slots, for formats that
+  // name them (TTML, ASS)
+  languages: ExportLanguages = {},
 ): string {
   if (!payload || !Array.isArray(payload) || payload.length === 0) {
     return "";
@@ -32,7 +36,7 @@ export function formatLyricsOnClient(
   }
 
   try {
-    const result = formatLyricsPayload(payload, format, metadata);
+    const result = formatLyricsPayload(payload, format, metadata, languages);
     if (typeof result.content === "string") {
       return result.content;
     }

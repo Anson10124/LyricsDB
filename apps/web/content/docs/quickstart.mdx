@@ -149,7 +149,18 @@ LyricsDB converts the stored lyrics into whichever format you ask for:
 
 [Lyric Formats](/docs/formats) shows a real sample of each one.
 
-## 6. Watch a new song being fetched (SSE)
+## 6. Choose the translation and pronunciation
+
+By default, lyrics come with the translation and romanization stored with them (most often Simplified Chinese and romaji). Many songs have more languages. Ask for one with `translation=` and `pronunciation=`, listing languages in order of preference; `none` leaves one out:
+
+```bash
+# Traditional Chinese if the song has it, else Simplified Chinese, and no romanization
+curl "https://lyricsdb.kollod.dev/api/lyrics?url=https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT&format=lrc&translation=zh-Hant,zh-Hans&pronunciation=none"
+```
+
+A song without any of the languages you list leaves that line out, never sending another language. The `X-Lyrics-Translation` and `X-Lyrics-Pronunciation` headers say what was sent. To see what a song has, call [`/api/tracks/{id}/layers`](/docs/lyrics/listLayers). [Supported Platforms](/docs/supported-platforms#languages) lists every language by the language a song is sung in, and the [API Overview](/docs/api-overview#translations-and-pronunciations) explains how one is chosen.
+
+## 7. Watch a new song being fetched (SSE)
 
 A song LyricsDB has never seen can take a few seconds while it asks every source. The stream endpoint reports each step as it happens and ends with the lyrics:
 

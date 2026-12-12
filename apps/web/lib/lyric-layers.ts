@@ -60,6 +60,41 @@ export async function fetchLyricsWithLayers(
   }
 }
 
+// What the export sheet asks the API for, per kind: a layer by ID, "none"
+// (left out), or nothing (the text stored with the lyrics)
+export type LayerRequest = Record<LayerKind, { layerId: string } | "none" | null>;
+
+// The query that asks for these layers ("layer=…&pronunciation=none"), or ""
+// when every kind keeps its stored text
+export function layerRequestQuery(request: LayerRequest): string {
+  const ids = (Object.values(request) as LayerRequest[LayerKind][])
+    .flatMap((value) => (value && value !== "none" ? [value.layerId] : []));
+  const params = new URLSearchParams();
+  if (ids.length > 0) params.set("layer", ids.join(","));
+  for (const kind of ["translation", "pronunciation"] as const) {
+    if (request[kind] === "none") params.set(kind, "none");
+  }
+  return params.toString();
+}
+
+// The track's lyrics as JSON with the layers a request chose in their slots
+export async function fetchLyricsForRequest(
+  trackId: string,
+  request: LayerRequest,
+): Promise<SyncedLyricsPayload | null> {
+  const query = layerRequestQuery(request);
+  try {
+    const res = await apiFetch(
+      `${getApiBaseUrl()}/api/tracks/${encodeURIComponent(trackId)}/lyrics?format=json${query ? `&${query}` : ""}`,
+    );
+    if (!res.ok) return null;
+    const body = (await res.json()) as unknown;
+    return Array.isArray(body) ? (body as SyncedLyricsPayload) : null;
+  } catch {
+    return null;
+  }
+}
+
 // One stored layer's lines, one per line of the stored lyrics
 export async function fetchLayerLines(
   trackId: string,
@@ -142,11 +177,20 @@ export interface LayerPreference {
   langs: string[];
 }
 
-const storageKey = (kind: LayerKind) => `lyricsdb:layer:${kind}`;
+// The player and the export sheet remember their choices apart: the player
+// starts with both off, while exports keep the stored translation unless the
+// visitor changes it
+export type LayerPreferenceScope = "player" | "export";
 
-export function readLayerPreference(kind: LayerKind): LayerPreference | null {
+const storageKey = (kind: LayerKind, scope: LayerPreferenceScope = "player") =>
+  scope === "export" ? `lyricsdb:export-layer:${kind}` : `lyricsdb:layer:${kind}`;
+
+export function readLayerPreference(
+  kind: LayerKind,
+  scope: LayerPreferenceScope = "player",
+): LayerPreference | null {
   try {
-    const raw = window.localStorage.getItem(storageKey(kind));
+    const raw = window.localStorage.getItem(storageKey(kind, scope));
     if (!raw) return null;
     const value = JSON.parse(raw) as Partial<LayerPreference>;
     return {
@@ -158,13 +202,21 @@ export function readLayerPreference(kind: LayerKind): LayerPreference | null {
   }
 }
 
-export function saveLayerPreference(kind: LayerKind, choice: LayerSummary | null): void {
+export function saveLayerPreference(
+  kind: LayerKind,
+  choice: LayerSummary | null,
+  scope: LayerPreferenceScope = "player",
+): void {
   try {
-    const before = readLayerPreference(kind);
-    const langs = choice
-      ? [choice.lang, ...(before?.langs ?? []).filter((l) => l !== choice.lang)].slice(0, 5)
-      : (before?.langs ?? []);
-    window.localStorage.setItem(storageKey(kind), JSON.stringify({ on: Boolean(choice), langs }));
+    const before = readLayerPreference(kind, scope);
+    // Turned off: the languages are kept for turning it back on. The text
+    // stored with the lyrics (no language) clears them, so it stays chosen.
+    const langs = !choice
+      ? (before?.langs ?? [])
+      : choice.lang
+        ? [choice.lang, ...(before?.langs ?? []).filter((l) => l !== choice.lang)].slice(0, 5)
+        : [];
+    window.localStorage.setItem(storageKey(kind, scope), JSON.stringify({ on: Boolean(choice), langs }));
   } catch {
     // Private mode or storage full: the choice just isn't remembered
   }

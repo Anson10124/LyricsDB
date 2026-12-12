@@ -64,6 +64,28 @@ Every translation and pronunciation a lookup finds is kept, each labelled with i
 - **AMLL TTML DB, Lyricify, Deezer**: their own translations, where they have them.
 - **Converted** (`source=opencc`): Traditional Chinese (`zh-Hant`) made from a Simplified Chinese translation a person wrote, with [OpenCC](https://github.com/BYVoid/OpenCC), when the song has no Traditional Chinese written by a person. It is made the first time a song's translations are read, and made again when the Simplified text changes. It's marked `authorship=unknown` and ranks below text a person wrote, above machine-made text.
 
+#### Languages
+
+Which languages a song can have depends on the language it's sung in. Apple Music has extra languages for about one song in ten; NetEase and QQ Music add Chinese translations and Latin-letter romanizations to songs in any language.
+
+| Sung in | Translations | Pronunciations |
+| :--- | :--- | :--- |
+| English | Simplified Chinese `zh-Hans`, Japanese `ja`, Korean `ko`, French `fr`, German `de`, Italian `it`, Spanish `es` | Katakana `en-Kana`, Hangul `en-Hang` |
+| Korean | English `en`, Simplified Chinese `zh-Hans`, Japanese `ja` | Latin letters `ko-Latn`, Katakana `ko-Kana` |
+| Japanese | English `en` | Latin letters (romaji) `ja-Latn`, Katakana `ja-Kana`, Hangul `ja-Hang` |
+| Chinese (Mandarin, Cantonese) | — | Pinyin `zh-Latn-pinyin`, Jyutping `zh-Latn-jyutping`, Katakana `zh-Kana` |
+| Spanish, French | English `en` | — |
+| Hindi, Punjabi, Tamil, Marathi, Arabic | — | Latin letters `hi-Latn`, `pa-Latn`, `ta-Latn`, `mr-Latn`, `ar-Latn` |
+| Any language | Simplified Chinese `zh-Hans` (NetEase, QQ Music), Traditional Chinese `zh-Hant` (NetEase, or converted, see above) | Latin letters `{language}-Latn`, such as `ja-Latn`, `ko-Latn`, `zh-Latn`, `th-Latn` (NetEase, QQ Music) |
+
+A pronunciation is named by the language it reads and the script it's written in: `ko-Kana` is the Korean lyrics written in Katakana. Ask for one with `pronunciation=ko-Kana`, or `pronunciation=ko` for whichever Korean one there is. Apple Music's Chinese romanizations name their system (`zh-Latn-pinyin`, `zh-Latn-jyutping`); NetEase and QQ Music's are plain `zh-Latn`. Translations by community edits can be in any language.
+
+Not every song has every language in its row: these are the most a song can get. [List a track's layers](/docs/lyrics/listLayers) to see what one song has.
+
+<Callout title="On a self-hosted copy">
+  The extra Apple Music languages in this table are on the free public API. A self-hosted copy with Apple Music set up gets the Simplified Chinese translation Apple sends with the lyrics, plus everything from the other sources.
+</Callout>
+
 ## How the best lyrics are picked
 
 LyricsDB works in three tiers, so a song gets word timing whenever any source has it:
