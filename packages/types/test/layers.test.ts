@@ -56,6 +56,22 @@ describe("matchLanguageTag", () => {
     assert.equal(matchLanguageTag(["ja"], available), "ja-Latn");
   });
 
+  it("reads a Chinese region in its script", () => {
+    for (const tag of ["zh-HK", "zh-TW", "zh-MO", "zh_TW"]) {
+      assert.equal(matchLanguageTag([tag], available), "zh-Hant", tag);
+    }
+    for (const tag of ["zh-CN", "zh-SG", "zh"]) {
+      assert.equal(matchLanguageTag([tag], available), "zh-Hans", tag);
+    }
+    assert.equal(matchLanguageTag(["yue"], available), "zh-Hant");
+    assert.equal(matchLanguageTag(["yue-HK"], ["yue", "zh-Hant"]), "yue");
+    // Only the other script there: still found
+    assert.equal(matchLanguageTag(["zh-HK"], ["zh-Hans"]), "zh-Hans");
+    assert.equal(matchLanguageTag(["zh"], ["zh-Hant"]), "zh-Hant");
+    // A preference ahead of it still comes first
+    assert.equal(matchLanguageTag(["en", "zh-HK"], available), "en");
+  });
+
   it("falls back by dropping subtags from the end", () => {
     assert.equal(matchLanguageTag(["zh-Hant-TW"], available), "zh-Hant");
     assert.equal(matchLanguageTag(["en-GB"], available), "en");
