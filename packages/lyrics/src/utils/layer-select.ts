@@ -26,18 +26,35 @@ export interface SelectableLayer {
   lines: LyricLayerLine[];
 }
 
+// Lyrics databases whose translations people write and check line by line
+const VERIFIED_SOURCES = new Set(["amll-db", "Lyricify"]);
 // Sources whose text a person wrote, or that copy one who did
-const HUMAN_SOURCES = new Set(["netease", "Lyricify", "amll-db", "deezer"]);
+const HUMAN_SOURCES = new Set(["netease", "qqmusic", "deezer", ...VERIFIED_SOURCES]);
 
-// Lower is better: a person's edit, then text a person wrote (Apple first,
-// then NetEase, then the others), then a converted variant, then the rest
-// (machine-made, QQ Music, unknown, legacy)
-function layerRank(layer: Pick<SelectableLayer, "source" | "authorship">): [number, number] {
+const isChineseTranslation = (layer: Pick<SelectableLayer, "kind" | "lang">): boolean =>
+  layer.kind === "translation" && /^zh(-|$)/i.test(layer.lang);
+
+// Lower is better: a person's edit, then text a person wrote, then a converted
+// variant, then the rest (machine-made, unknown, legacy). Among text a person
+// wrote, the verified lyrics databases come first. Then, for Chinese, NetEase
+// and QQ Music before Apple, whose Chinese is looser and sometimes censored;
+// for other languages, Apple before NetEase.
+function layerRank(
+  layer: Pick<SelectableLayer, "kind" | "lang" | "source" | "authorship">,
+): [number, number] {
   if (layer.source === "community") return [0, 0];
   if (layer.authorship === "machine") return [3, 0];
-  if (layer.source === "apple-music" && layer.authorship === "human") return [1, 0];
-  if (layer.source === "netease") return [1, 1];
-  if (HUMAN_SOURCES.has(layer.source) || layer.authorship === "human") return [1, 2];
+  if (VERIFIED_SOURCES.has(layer.source)) return [1, 0];
+  const apple = layer.source === "apple-music" && layer.authorship === "human";
+  if (isChineseTranslation(layer)) {
+    if (layer.source === "netease") return [1, 1];
+    if (layer.source === "qqmusic") return [1, 2];
+    if (apple) return [1, 4];
+  } else {
+    if (apple) return [1, 1];
+    if (layer.source === "netease") return [1, 2];
+  }
+  if (HUMAN_SOURCES.has(layer.source) || layer.authorship === "human") return [1, 3];
   if (layer.source === "opencc") return [2, 0];
   return [3, 0];
 }
