@@ -1,3 +1,4 @@
+import { BadRequestException } from "@nestjs/common";
 import type { NewTrack, PlatformIdKey, Track } from "@repo/database";
 import type { RecordingInfo } from "@repo/music-resolver";
 import type { PlatformIdKind } from "@repo/types";
@@ -8,6 +9,19 @@ export {
   SAME_RECORDING_MAX_DURATION_DELTA_MS,
   type RecordingInfo,
 } from "@repo/music-resolver";
+
+// Only songs become tracks. People often paste an album link or an album's ID
+// (an Apple album URL keeps the song's ID in "?i="), which would otherwise be
+// stored as a track named after the album with no lyrics or duration.
+export function assertResolvedSong(metadata: { type?: string }): void {
+  const type = metadata.type ?? "song";
+  if (type === "song") return;
+  const what = /^[aeiou]/.test(type) ? `an ${type}` : `a ${type}`;
+  throw new BadRequestException(
+    `This link or ID is ${what}, not a song. Use the song's own link or ID` +
+      ` (in an Apple Music album link, the song's ID is the number after "?i=").`,
+  );
+}
 
 // A stored row as isSameRecording should see it. Imported rows still waiting for
 // enrichment carry a placeholder duration, so only their title and album count;

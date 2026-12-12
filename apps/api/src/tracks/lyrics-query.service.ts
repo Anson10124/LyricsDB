@@ -43,6 +43,7 @@ import { createLyricsEngine } from "../database/token-providers";
 import { ResolverService } from "../resolver/resolver.service";
 import { IpRateLimiterService } from "../common/rate-limiter/ip-rate-limiter.service";
 import { refreshLockError } from "./refresh-lock";
+import { assertResolvedSong } from "./platform-ids";
 import { PlatformIdService } from "./platform-id.service";
 import { TrackLyricsService } from "./track-lyrics.service";
 import { SYNC_TIMEOUT_MESSAGE, TrackSyncService } from "./track-sync.service";
@@ -526,6 +527,7 @@ export class LyricsQueryService {
           },
         },
       );
+      assertResolvedSong(resolved.metadata);
 
       const existingTrack = await this.platformIds.findExistingTrackByPlatformLinks(
         resolved.links,

@@ -43,6 +43,7 @@ import { StorageService } from "../storage/storage.service";
 import { IpRateLimiterService } from "../common/rate-limiter/ip-rate-limiter.service";
 import { CdnCacheService } from "../common/cdn-cache/cdn-cache.service";
 import {
+  assertResolvedSong,
   collectPlatformIds,
   keepStoredDetails,
   mergeIntoStoredTrack,
@@ -293,6 +294,7 @@ export class TrackSyncService {
   private async executeSyncAndStore(url: string): Promise<Track> {
 
     const resolved: ResolveResult = await this.resolverService.resolveUrl(url);
+    assertResolvedSong(resolved.metadata);
     const existingTrack = await this.platformIds.findExistingTrackByPlatformLinks(
       resolved.links,
       resolved.metadata,

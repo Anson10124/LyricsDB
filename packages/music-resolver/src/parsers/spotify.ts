@@ -245,6 +245,11 @@ export class SpotifyParser extends BaseMusicParser {
       )
       .trim();
 
+    // An empty page (e.g. an album ID asked for as a track) is not a song
+    if (!cleanedTitle) {
+      throw new Error(`Spotify has no ${itemType} with ID ${targetId}`);
+    }
+
     const normalized = normalizeSongTitle(cleanedTitle);
 
     return {

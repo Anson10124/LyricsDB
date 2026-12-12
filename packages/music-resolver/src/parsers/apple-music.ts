@@ -161,6 +161,15 @@ export class AppleMusicParser extends BaseMusicParser {
           const isAlbum =
             item.wrapperType === "collection" ||
             item.collectionType === "Album";
+          // A bare ID is always tried as a song URL, so the lookup decides
+          // what the ID really is: an album ID must not pass as a song
+          const lookupType: MetadataType = isTrack
+            ? "song"
+            : isAlbum
+              ? "album"
+              : item.wrapperType === "artist"
+                ? "artist"
+                : itemType;
 
           const rawTitle =
             (isTrack
@@ -195,9 +204,9 @@ export class AppleMusicParser extends BaseMusicParser {
             try {
               const fullArtwork = await fetchAppleArtworkMetadata(
                 id,
-                itemType === "album"
+                lookupType === "album"
                   ? "album"
-                  : itemType === "artist"
+                  : lookupType === "artist"
                     ? "artist"
                     : "song",
                 {
@@ -225,7 +234,7 @@ export class AppleMusicParser extends BaseMusicParser {
             artist,
             extraArtists: normalized.extraArtists,
             album,
-            type: itemType,
+            type: lookupType,
             image: artwork?.url || defaultImage,
             audio,
             durationMs,
