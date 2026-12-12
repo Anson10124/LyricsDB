@@ -67,6 +67,29 @@ export interface LibraryRequestStats {
   clients: RequestClientStats[];
 }
 
+// Tracks per language, most first
+export interface LibraryLanguageCount {
+  // BCP 47 tag ("en", "zh-Hans"; "und" when unknown) or, for pronunciations,
+  // the writing system ("Latn", "Hang", "Kana", "Latn-pinyin")
+  code: string;
+  count: number;
+}
+
+// Languages in the library: what the lyrics are sung in, and which
+// translations and pronunciations tracks have (from their lyric layers)
+export interface LibraryLanguageStats {
+  // Tracks with lyrics, by the lyrics' language ("und": not detected)
+  lyrics: LibraryLanguageCount[];
+  // Tracks with at least one translation
+  translated: number;
+  // Tracks with a translation into each language
+  translations: LibraryLanguageCount[];
+  // Tracks with at least one pronunciation
+  pronounced: number;
+  // Tracks with a pronunciation in each writing system
+  pronunciations: LibraryLanguageCount[];
+}
+
 export interface LibraryStats {
   generatedAt: number;
   totals: LibraryStatsTotals;
@@ -75,6 +98,7 @@ export interface LibraryStats {
   dailyAdded: LibraryDailyStats[];
   recentlyAdded: LibraryRecentTrack[];
   requests: LibraryRequestStats;
+  languages: LibraryLanguageStats;
 }
 
 // Messages on the live stats stream (/api/stats/stream). "stats" is a whole

@@ -5,6 +5,7 @@ const {
   StatsService,
   STATS_REFRESH_INTERVAL_MS,
   fillDailyRows,
+  foldLanguageRows,
   foldProviderRows,
   foldRequestRows,
 } = require("../dist/stats/stats.service.js");
@@ -46,6 +47,9 @@ function serviceWith(overrides = {}) {
   s.queryDailyRows = async () => overrides.dailyRows ?? [];
   s.queryRecentRows = async () => overrides.recentRows ?? [];
   s.queryRequestRows = async () => overrides.requestRows ?? [];
+  s.queryLyricsLanguageRows = async () => overrides.lyricsLanguageRows ?? [];
+  s.queryLayerLanguageRows =
+    overrides.queryLayerLanguageRows ?? (async () => overrides.layerLanguageRows ?? []);
   return { s, calls: () => calls };
 }
 
@@ -62,6 +66,64 @@ test("provider rows fold into per-provider sync breakdowns sorted by total", () 
     { provider: "lrclib", total: 3, word: 0, line: 2, plain: 1 },
     { provider: "unknown", total: 1, word: 1, line: 0, plain: 0 },
   ]);
+});
+
+test("language rows fold into sorted counts with a total per layer kind", () => {
+  const result = foldLanguageRows(
+    [
+      { code: "ja", value: 2 },
+      { code: "en", value: 5 },
+      { code: "und", value: 0 },
+    ],
+    [
+      { kind: "translation", code: "zh-Hans", value: 3 },
+      { kind: "translation", code: "en", value: 4 },
+      { kind: "translation", code: null, value: 6 },
+      { kind: "pronunciation", code: "Latn", value: 1 },
+      { kind: "pronunciation", code: null, value: 1 },
+    ],
+  );
+  assert.deepEqual(result, {
+    lyrics: [
+      { code: "en", count: 5 },
+      { code: "ja", count: 2 },
+    ],
+    translated: 6,
+    translations: [
+      { code: "en", count: 4 },
+      { code: "zh-Hans", count: 3 },
+    ],
+    pronounced: 1,
+    pronunciations: [{ code: "Latn", count: 1 }],
+  });
+});
+
+test("language counts are kept longer than the rest, and a failure doesn't fail the stats", async () => {
+  let layerCalls = 0;
+  const { s } = serviceWith({
+    queryLayerLanguageRows: async () => {
+      layerCalls++;
+      if (layerCalls > 1) throw new Error("layers down");
+      return [
+        { kind: "translation", code: "en", value: 2 },
+        { kind: "translation", code: null, value: 2 },
+      ];
+    },
+  });
+  const first = await s.getStats();
+  assert.equal(first.languages.translated, 2);
+
+  // The rest expires; the language counts are reused
+  s.cached.expiresAt = Date.now() - 1;
+  await s.getStats();
+  assert.equal(layerCalls, 1);
+
+  // Once they expire too and the query fails, the last counts go out
+  s.cached.expiresAt = Date.now() - 1;
+  s.languages.expiresAt = Date.now() - 1;
+  const third = await s.getStats();
+  assert.equal(layerCalls, 2);
+  assert.equal(third.languages.translated, 2);
 });
 
 test("the daily series covers 30 UTC days and fills missing days with zero", () => {

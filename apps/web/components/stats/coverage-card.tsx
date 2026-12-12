@@ -9,7 +9,7 @@ import {
 import { PLATFORM_LABELS, ratio } from "./stats-format";
 import { AnimatedCount, AnimatedPercent } from "./animated-value";
 
-function MeterRow({
+export function MeterRow({
   label,
   value,
   total,

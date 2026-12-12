@@ -5,7 +5,7 @@ import { staticPageMetadata, staticPageViewport } from "@/lib/seo";
 export const metadata: Metadata = staticPageMetadata({
   title: "Library stats - LyricsDB",
   description:
-    "Live numbers from the LyricsDB library: how many tracks have synced lyrics, how they're synced (word, line or plain) and which providers they come from.",
+    "Live numbers from the LyricsDB library: how many tracks have synced lyrics, how they're synced (word, line or plain), which providers they come from, and which languages they're in and translated into.",
   path: "/stats",
   image: "/og/stats",
   imageAlt: "LyricsDB library stats",

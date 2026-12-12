@@ -53,3 +53,32 @@ export function formatPercent(part: number, whole: number): string {
 }
 
 export const formatCount = (value: number) => value.toLocaleString("en-US");
+
+const languageNames = new Intl.DisplayNames(["en"], { type: "language" });
+const scriptNames = new Intl.DisplayNames(["en"], { type: "script" });
+
+// A BCP 47 tag in English: "zh-Hans" is "Simplified Chinese"
+export function languageLabel(code: string): string {
+  if (code === "und") return "Not detected";
+  try {
+    return languageNames.of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
+
+const WRITING_SYSTEM_LABELS: Record<string, string> = {
+  Latn: "Romanization",
+  "Latn-pinyin": "Pinyin",
+  "Latn-jyutping": "Jyutping",
+};
+
+// A pronunciation's writing system: "Hang" is "Hangul"
+export function writingSystemLabel(code: string): string {
+  if (WRITING_SYSTEM_LABELS[code]) return WRITING_SYSTEM_LABELS[code];
+  try {
+    return scriptNames.of(code.split("-")[0]!) ?? code;
+  } catch {
+    return code;
+  }
+}
