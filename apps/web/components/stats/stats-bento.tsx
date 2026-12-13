@@ -12,6 +12,7 @@ import type {
   LibraryStatsTotals,
 } from "@repo/types";
 import { spring } from "@/lib/motion";
+import { useTooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { AnimatedCount, AnimatedPercent } from "./animated-value";
 import {
@@ -172,8 +173,10 @@ function Ring({
 }) {
   const shown = useShown();
   const big = size === "lg";
+  const { triggerProps, tooltip } = useTooltip(`${label}: ${formatCount(value)} tracks`);
   return (
-    <div className="flex flex-col items-center gap-2 text-center" title={`${label}: ${formatCount(value)}`}>
+    <div className="flex flex-col items-center gap-2 text-center" {...triggerProps}>
+      {tooltip}
       <div className={cn("relative", big ? "size-32" : "size-20")}>
         <svg viewBox="0 0 100 100" className="size-full -rotate-90">
           <circle cx="50" cy="50" r="42" fill="none" stroke="rgb(255 255 255 / 0.08)" strokeWidth="12" />
@@ -204,17 +207,35 @@ function Ring({
   );
 }
 
+/**
+ * Tracks with a translation and with a pronunciation, out of the tracks with
+ * lyrics. Counted from the translation layers (the Languages numbers), which
+ * cover more than the older per-track flags; those are the fallback for an API
+ * older than this page.
+ */
+export function layerCoverage(stats: {
+  totals: LibraryStatsTotals;
+  // Absent from an API older than this page
+  languages?: LibraryLanguageStats;
+}) {
+  const { totals, languages } = stats;
+  return languages
+    ? { translated: languages.translated, pronounced: languages.pronounced, whole: totals.withLyrics }
+    : { translated: totals.translation, pronounced: totals.romaji, whole: totals.tracks };
+}
+
 export function Coverage({ stats }: { stats: LibraryStats }) {
   const { totals, platforms } = stats;
+  const layers = layerCoverage(stats);
   return (
     <div className="flex flex-col gap-7">
       <div className="flex justify-around gap-4">
-        <Ring label="Translation" value={totals.translation} total={totals.tracks} color={accent(2)} size="lg" delay={0.15} />
-        <Ring label="Romanization" value={totals.romaji} total={totals.tracks} color={accent(1)} size="lg" delay={0.25} />
+        <Ring label="Translation" value={layers.translated} total={layers.whole} color={accent(2)} size="lg" delay={0.15} />
+        <Ring label="Pronunciation" value={layers.pronounced} total={layers.whole} color={accent(1)} size="lg" delay={0.25} />
       </div>
       <div>
         <p className="mb-3 text-center text-xs font-bold tracking-wide text-muted-foreground uppercase">
-          Linked to
+          Linked to <span className="font-semibold normal-case">· of all tracks</span>
         </p>
         <div className="grid grid-cols-3 gap-y-4">
           {platforms.map((p, i) => (
@@ -262,14 +283,11 @@ export function ProviderLeaderboard({
           </span>
         ))}
       </div>
-      {/* Pulled out by the rows' own padding, so their text lines up with the
-          card's header and only the hover fill reaches further */}
-      <ol className="-mx-2 flex flex-col gap-1">
+      <ol className="flex flex-col gap-1">
         {providers.map((p, i) => (
           <li
             key={p.provider}
-            title={PROVIDER_SEGMENTS.map((s) => `${s.label}: ${formatCount(p[s.key])}`).join("\n")}
-            className="grid grid-cols-[2rem_6rem_1fr_auto] items-center gap-3 rounded-(--site-row-r) px-2 py-1.5 transition-colors hover:bg-white/5 sm:grid-cols-[2rem_7.5rem_1fr_auto]"
+            className="grid grid-cols-[2rem_6rem_1fr_auto] items-center gap-3 px-2 py-1.5 sm:grid-cols-[2rem_7.5rem_1fr_auto]"
           >
             <span
               className="text-2xl font-black tabular-nums"
@@ -341,6 +359,62 @@ export function Requests({ requests }: { requests: LibraryRequestStats }) {
 
 const CLOUD_SIZE = 12;
 
+/** One language as a chip, bigger the more tracks are in it */
+function LanguageChip({
+  name,
+  count,
+  total,
+  weight,
+  color,
+  delay,
+}: {
+  name: string;
+  count: number;
+  total: number;
+  weight: number;
+  color: string;
+  delay: number;
+}) {
+  const shown = useShown();
+  const { triggerProps, tooltip } = useTooltip(`${name}: ${formatCount(count)} tracks`);
+  return (
+    <motion.li
+      initial={{ opacity: 0, scale: 0.5 }}
+      animate={shown ? { opacity: 1, scale: 1 } : undefined}
+      whileHover={{ y: -2, scale: 1.04 }}
+      transition={{ ...spring.pop, delay: shown ? delay : 0 }}
+      {...triggerProps}
+      className="rond-hover inline-flex items-baseline gap-1.5 rounded-full px-[0.9em] py-[0.35em] font-bold"
+      style={{
+        fontSize: `${0.78 + weight * 0.65}rem`,
+        color,
+        backgroundColor: `color-mix(in oklab, ${color} 14%, transparent)`,
+      }}
+    >
+      {tooltip}
+      {name}
+      <span className="text-[0.7em] font-semibold opacity-80 tabular-nums">
+        {formatPercent(count, total)}
+      </span>
+    </motion.li>
+  );
+}
+
+/** The languages left out of the cloud, listed in a tooltip */
+function MoreLanguagesChip({ rest, label }: { rest: LibraryLanguageCount[]; label: (code: string) => string }) {
+  const { triggerProps, tooltip } = useTooltip(
+    rest.map((c) => `${label(c.code)}: ${formatCount(c.count)}`).join("\n"),
+  );
+  return (
+    <li
+      {...triggerProps}
+      className="inline-flex rounded-full bg-white/6 px-3 py-1 text-xs font-semibold text-muted-foreground"
+    >
+      {tooltip}+{rest.length} more
+    </li>
+  );
+}
+
 function LanguageCloudGroup({
   title,
   tracks,
@@ -356,7 +430,6 @@ function LanguageCloudGroup({
   total: number;
   offset: number;
 }) {
-  const shown = useShown();
   const top = counts.slice(0, CLOUD_SIZE);
   const rest = counts.slice(CLOUD_SIZE);
   const max = top[0]?.count ?? 1;
@@ -375,40 +448,18 @@ function LanguageCloudGroup({
         <p className="py-2 text-sm text-muted-foreground">None yet</p>
       ) : (
         <ul className="flex flex-wrap items-center gap-2">
-          {top.map((c, i) => {
-            // Bigger chips for the languages more tracks are in
-            const weight = Math.sqrt(c.count / max);
-            const color = accent(i + offset);
-            return (
-              <motion.li
-                key={c.code}
-                initial={{ opacity: 0, scale: 0.5 }}
-                animate={shown ? { opacity: 1, scale: 1 } : undefined}
-                whileHover={{ y: -2, scale: 1.04 }}
-                transition={{ ...spring.pop, delay: shown ? 0.1 + i * 0.03 : 0 }}
-                title={`${label(c.code)}: ${formatCount(c.count)} tracks`}
-                className="rond-hover inline-flex items-baseline gap-1.5 rounded-full px-[0.9em] py-[0.35em] font-bold"
-                style={{
-                  fontSize: `${0.78 + weight * 0.65}rem`,
-                  color,
-                  backgroundColor: `color-mix(in oklab, ${color} 14%, transparent)`,
-                }}
-              >
-                {label(c.code)}
-                <span className="text-[0.7em] font-semibold opacity-80 tabular-nums">
-                  {formatPercent(c.count, total)}
-                </span>
-              </motion.li>
-            );
-          })}
-          {rest.length > 0 && (
-            <li
-              className="inline-flex rounded-full bg-white/6 px-3 py-1 text-xs font-semibold text-muted-foreground"
-              title={rest.map((c) => `${label(c.code)}: ${formatCount(c.count)}`).join("\n")}
-            >
-              +{rest.length} more
-            </li>
-          )}
+          {top.map((c, i) => (
+            <LanguageChip
+              key={c.code}
+              name={label(c.code)}
+              count={c.count}
+              total={total}
+              weight={Math.sqrt(c.count / max)}
+              color={accent(i + offset)}
+              delay={0.1 + i * 0.03}
+            />
+          ))}
+          {rest.length > 0 && <MoreLanguagesChip rest={rest} label={label} />}
         </ul>
       )}
     </section>

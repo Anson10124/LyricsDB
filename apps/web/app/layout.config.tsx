@@ -4,7 +4,7 @@ export const baseOptions: BaseLayoutProps = {
   nav: {
     // The same wordmark as the site header
     title: (
-      <span className="inline-flex items-baseline text-lg font-black tracking-tight">
+      <span className="inline-flex items-baseline text-lg font-black">
         Lyrics<span className="text-primary">DB</span>
       </span>
     ),

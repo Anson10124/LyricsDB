@@ -203,7 +203,7 @@ export function InputBar({
           className={cn(
             "relative flex h-16 items-center gap-3 rounded-full pr-2 pl-6 transition-[background-color,box-shadow] duration-300 phone:h-14 phone:pl-5",
             isFocused || isOpen
-              ? "bg-raised shadow-[0_0_0_3px_var(--primary),0_18px_50px_-12px_color-mix(in_oklab,var(--primary)_45%,transparent)]"
+              ? "bg-raised shadow-[0_0_0_3px_var(--primary)]"
               : "bg-card shadow-[0_0_0_1px_rgb(255_255_255/0.07)] hover:bg-raised",
           )}
         >

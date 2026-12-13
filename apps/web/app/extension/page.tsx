@@ -42,10 +42,6 @@ export const viewport = staticPageViewport;
 
 const SITES = ["Apple Music", "Spotify", "YouTube Music"];
 
-// Hover lift with a slight overshoot, without client-side code
-const springyLift =
-  "transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:-translate-y-1";
-
 const FEATURES: { title: string; body: string; Icon: LucideIcon; accent: string }[] = [
   {
     Icon: AudioLines,
@@ -127,7 +123,7 @@ export default async function ExtensionPage() {
         <RevealItem className="flex flex-col gap-5">
         <header className="flex flex-col gap-5">
           <div className="flex flex-col gap-2">
-            <h1 className="text-4xl font-black tracking-tight sm:text-5xl">
+            <h1 className="text-4xl font-black sm:text-5xl">
               Browser extension
             </h1>
             <p className="max-w-2xl text-base font-medium text-muted-foreground sm:text-lg">
@@ -152,7 +148,7 @@ export default async function ExtensionPage() {
               <div className="flex flex-wrap items-center gap-3">
                 <a
                   href={release.downloadUrl}
-                  className={`rond-hover inline-flex h-14 items-center gap-2.5 rounded-full bg-primary px-7 text-base font-bold text-primary-foreground shadow-lg shadow-black/30 hover:brightness-105 active:scale-95 ${springyLift}`}
+                  className={`rond-hover inline-flex h-14 items-center gap-2.5 rounded-full bg-primary px-7 text-base font-bold text-primary-foreground shadow-lg shadow-black/30 hover:brightness-105 active:scale-95`}
                 >
                   <Download className="size-5" strokeWidth={2.5} />
                   Download for Chrome
@@ -193,7 +189,7 @@ export default async function ExtensionPage() {
         <RevealItem>
         <section className="grid gap-3 sm:grid-cols-2">
           {FEATURES.map((feature) => (
-            <Card key={feature.title} className={`gap-2 px-5 ${springyLift}`}>
+            <Card key={feature.title} className={`gap-2 px-5`}>
               <span
                 className="flex size-10 items-center justify-center rounded-full"
                 style={{
@@ -213,7 +209,7 @@ export default async function ExtensionPage() {
         <RevealItem>
         <section className="flex flex-col gap-4">
           <div className="flex flex-col gap-1">
-            <h2 className="text-2xl font-extrabold tracking-tight">
+            <h2 className="text-2xl font-extrabold">
               How to install
             </h2>
             <p className="text-sm text-muted-foreground">

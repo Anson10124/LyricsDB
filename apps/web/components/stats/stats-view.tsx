@@ -149,6 +149,7 @@ export function StatsView() {
           <>
             <StatsHero
               totals={stats.totals}
+              languages={stats.languages}
               generatedAt={stats.generatedAt}
               live={live}
               loading={loading}
@@ -172,7 +173,7 @@ export function StatsView() {
 
               <BentoCard
                 title="Coverage"
-                description="Share of all cached tracks"
+                description="Share of tracks with lyrics"
                 Icon={Waypoints}
                 iconAccent="teal"
                 className="md:col-span-3"
