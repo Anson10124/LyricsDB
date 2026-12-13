@@ -42,7 +42,7 @@ export function TimeInput({
       // Phones: a small label-sized box over the lyric. From `sm` a full-height
       // box in its own column.
       className={cn(
-        "h-6 w-[5.5rem] shrink-0 rounded-[calc(var(--ed-control-r)-2px)] bg-transparent px-2 font-mono text-[11px] font-semibold text-white/55 tabular-nums ring-1 ring-transparent transition-[background-color,box-shadow,color] hover:ring-white/15 focus:bg-white/5 focus:text-white focus:ring-white/30 focus:outline-none",
+        "h-6 w-[5.5rem] shrink-0 rounded-[calc(var(--ed-control-r)-2px)] bg-transparent px-2 font-mono text-[11px] font-semibold text-white/55 tabular-nums ring-1 ring-transparent transition-[background-color,box-shadow,color] hover:ring-white/15 focus:bg-white/5 focus:text-white focus:ring-primary/60 focus:outline-none",
         "sm:h-9 sm:rounded-(--ed-control-r) sm:text-sm sm:text-white/90",
         columns.time,
       )}

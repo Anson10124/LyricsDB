@@ -99,7 +99,7 @@ export function LyricsPreview({
                 type="button"
                 onClick={togglePlay}
                 aria-label={isPlaying ? "Pause preview" : "Play preview"}
-                className="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-white text-black transition-colors hover:bg-white/90"
+                className="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-primary text-primary-foreground transition-[filter] hover:brightness-105"
               >
                 {isPlaying ? (
                   <Pause className="size-4 fill-current" />
@@ -166,7 +166,7 @@ export function LyricsPreview({
             type="button"
             onClick={togglePlay}
             aria-label={isPlaying ? "Pause preview" : "Play preview"}
-            className="flex size-10 cursor-pointer items-center justify-center rounded-full bg-white text-black transition-colors hover:bg-white/90"
+            className="flex size-10 cursor-pointer items-center justify-center rounded-full bg-primary text-primary-foreground transition-[filter] hover:brightness-105"
           >
             {isPlaying ? (
               <Pause className="size-4 fill-current" />

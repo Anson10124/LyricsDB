@@ -43,7 +43,7 @@ export function Badge({
 export const previewCard = (highlighted: boolean) =>
   cn(
     "grid gap-x-3 gap-y-1 rounded-(--ed-card-r) bg-white/[0.04] p-(--ed-card-pad) ring-1 ring-white/10 transition-shadow sm:grid-cols-[minmax(0,16rem)_minmax(0,1fr)]",
-    highlighted && "ring-emerald-300/40",
+    highlighted && "ring-allo-green/50",
   );
 
 // The bar under the editor's tabs while a list of lyrics is shown, the same
@@ -149,10 +149,10 @@ export function PreviewList({
       <motion.button
         type="button"
         whileTap={press}
-        transition={spring.snappy}
+        transition={spring.bouncy}
         onClick={clock.togglePlay}
         aria-label={playing ? "Pause previews" : "Play all previews"}
-        className="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-white text-black transition-colors hover:bg-white/90"
+        className="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-primary text-primary-foreground transition-[filter] hover:brightness-105"
       >
         {playing ? (
           <Pause className="size-4 fill-current" />
@@ -165,7 +165,7 @@ export function PreviewList({
         <div className="relative flex h-6 min-w-0 flex-1 items-center rounded-full has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-white/50">
           <div className="h-1 w-full overflow-hidden rounded-full bg-white/20">
             <div
-              className="h-full rounded-full bg-white/90"
+              className="h-full rounded-full bg-primary"
               style={{ width: `${progress}%` }}
             />
           </div>

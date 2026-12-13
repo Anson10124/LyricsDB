@@ -115,7 +115,7 @@ function Cover({
 }
 
 const primaryButton =
-  "inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full bg-white px-4 text-sm font-semibold text-black transition-colors hover:bg-white/90 disabled:cursor-not-allowed disabled:opacity-40";
+  "inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full bg-primary px-4 text-sm font-bold text-primary-foreground transition-[filter,background-color,color] hover:brightness-105 disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-white/40 disabled:hover:brightness-100";
 const secondaryButton =
   "inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full bg-white/10 px-4 text-sm font-medium text-white/80 transition-colors hover:bg-white/20 hover:text-white";
 const iconLink =
@@ -341,7 +341,7 @@ function ResultRow({
         type="button"
         onClick={() => onUse(result.id)}
         disabled={Boolean(result.takenByTrackId)}
-        className="inline-flex h-8 shrink-0 cursor-pointer items-center rounded-full bg-white/10 px-3 text-xs font-semibold text-white/85 transition-colors hover:bg-white hover:text-black disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-white/10 disabled:hover:text-white/85"
+        className="inline-flex h-8 shrink-0 cursor-pointer items-center rounded-full bg-white/10 px-3 text-xs font-semibold text-white/85 transition-colors hover:bg-primary hover:text-primary-foreground disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-white/10 disabled:hover:text-white/85"
       >
         Use
       </button>

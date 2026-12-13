@@ -78,9 +78,9 @@ export function RowMenu({
             role="group"
             aria-label={`Line ${index + 1}`}
             initial={{ opacity: 0, x: 8 }}
-            animate={{ opacity: 1, x: 0, transition: spring.snappy }}
+            animate={{ opacity: 1, x: 0, transition: spring.bouncy }}
             exit={{ opacity: 0, x: 8, transition: exit }}
-            className="absolute top-1/2 right-full z-20 mr-1 flex -translate-y-1/2 items-center gap-1 rounded-full bg-zinc-800 p-1 shadow-xl ring-1 ring-white/10"
+            className="absolute top-1/2 right-full z-20 mr-1 flex -translate-y-1/2 items-center gap-1 rounded-full bg-popover p-1 shadow-xl ring-1 ring-white/10"
           >
             <button
               type="button"
@@ -89,7 +89,7 @@ export function RowMenu({
               title="Sung by the second singer (shown on the other side)"
               className={cn(
                 toggleClass,
-                duet ? "bg-primary text-black" : "bg-white/10 text-white/80 hover:bg-white/20",
+                duet ? "bg-primary text-primary-foreground" : "bg-white/10 text-white/80 hover:bg-white/20",
               )}
             >
               Duet
@@ -101,7 +101,7 @@ export function RowMenu({
               title="Background vocals (shown smaller, under the main line)"
               className={cn(
                 toggleClass,
-                bg ? "bg-primary text-black" : "bg-white/10 text-white/80 hover:bg-white/20",
+                bg ? "bg-primary text-primary-foreground" : "bg-white/10 text-white/80 hover:bg-white/20",
               )}
             >
               BG
@@ -114,7 +114,7 @@ export function RowMenu({
               }}
               aria-label={`Delete line ${index + 1}`}
               title="Delete line"
-              className="flex size-8 cursor-pointer items-center justify-center rounded-full text-red-300/80 transition-colors hover:bg-red-500/15 hover:text-red-300"
+              className="flex size-8 cursor-pointer items-center justify-center rounded-full text-allo-red/80 transition-colors hover:bg-allo-red/15 hover:text-allo-red"
             >
               <Trash2 className="size-4" />
             </button>

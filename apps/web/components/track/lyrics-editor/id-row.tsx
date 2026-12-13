@@ -65,7 +65,7 @@ export function IdRow({
             spellCheck={false}
             autoComplete="off"
             className={cn(
-              "h-9 min-w-0 flex-1 rounded-(--ed-control-r) bg-white/5 px-3 font-mono text-sm ring-1 ring-white/10 transition-[box-shadow,background-color] placeholder:text-white/20 focus:bg-white/[0.07] focus:ring-white/30 focus:outline-none",
+              "h-9 min-w-0 flex-1 rounded-(--ed-control-r) bg-white/5 px-3 font-mono text-sm ring-1 ring-white/10 transition-[box-shadow,background-color] placeholder:text-white/20 focus:bg-white/[0.07] focus:ring-primary/60 focus:outline-none",
               changed && "ring-primary/40",
             )}
           />

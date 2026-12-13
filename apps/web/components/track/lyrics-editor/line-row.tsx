@@ -74,7 +74,7 @@ export const LineRow = memo(function LineRow({
           title={draft}
           aria-label={`Lyrics of line ${index + 1}`}
           className={cn(
-            "h-8 min-w-0 flex-1 truncate rounded-(--ed-control-r) bg-transparent px-2 text-[15px] font-semibold text-white ring-1 ring-transparent transition-[background-color,box-shadow] hover:ring-white/15 focus:bg-white/5 focus:ring-white/30 focus:outline-none sm:h-9",
+            "h-8 min-w-0 flex-1 truncate rounded-(--ed-control-r) bg-transparent px-2 text-[15px] font-semibold text-white ring-1 ring-transparent transition-[background-color,box-shadow] hover:ring-white/15 focus:bg-white/5 focus:ring-primary/60 focus:outline-none sm:h-9",
             line.bg && "text-white/70",
           )}
         />
@@ -118,7 +118,7 @@ export const LineRow = memo(function LineRow({
         aria-label={`Delete line ${index + 1}`}
         title="Delete line"
         className={cn(
-          "flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-white/35 transition-colors hover:bg-red-500/15 hover:text-red-300 max-sm:hidden",
+          "flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-white/35 transition-colors hover:bg-allo-red/15 hover:text-allo-red max-sm:hidden",
           columns.remove,
         )}
       >
