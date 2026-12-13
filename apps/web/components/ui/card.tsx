@@ -1,17 +1,30 @@
 import * as React from "react"
 import { cn } from "@/lib/utils"
+import type { AlloAccent } from "@/components/ui/button"
 
 function Card({
   className,
   size = "default",
+  accent,
+  style,
   ...props
-}: React.ComponentProps<"div"> & { size?: "default" | "sm" }) {
+}: React.ComponentProps<"div"> & {
+  size?: "default" | "sm"
+  /** One of the candy accents: tints the card's title */
+  accent?: AlloAccent
+}) {
   return (
     <div
       data-slot="card"
       data-size={size}
+      data-accent={accent}
+      style={
+        accent
+          ? ({ "--card-accent": `var(--allo-${accent})`, ...style } as React.CSSProperties)
+          : style
+      }
       className={cn(
-        "group/card flex flex-col gap-(--card-spacing) overflow-hidden rounded-(--site-card-r) bg-card py-(--card-spacing) text-sm text-card-foreground ring-1 ring-foreground/10 [--card-spacing:--spacing(4)] has-data-[slot=card-footer]:pb-0 has-[>img:first-child]:pt-0 data-[size=sm]:[--card-spacing:--spacing(3)] data-[size=sm]:has-data-[slot=card-footer]:pb-0 *:[img:first-child]:rounded-t-(--site-card-r) *:[img:last-child]:rounded-b-(--site-card-r)",
+        "group/card flex flex-col gap-(--card-spacing) overflow-hidden rounded-(--site-card-r) bg-card py-(--card-spacing) text-sm text-card-foreground ring-1 ring-white/6 [--card-spacing:--spacing(5)] has-data-[slot=card-footer]:pb-0 has-[>img:first-child]:pt-0 data-[size=sm]:[--card-spacing:--spacing(3)] data-[size=sm]:has-data-[slot=card-footer]:pb-0 *:[img:first-child]:rounded-t-(--site-card-r) *:[img:last-child]:rounded-b-(--site-card-r)",
         className
       )}
       {...props}
@@ -37,7 +50,7 @@ function CardTitle({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="card-title"
       className={cn(
-        "font-heading text-base leading-snug font-medium group-data-[size=sm]/card:text-sm",
+        "font-heading text-base leading-snug font-bold tracking-tight group-data-[size=sm]/card:text-sm group-data-[accent]/card:text-(--card-accent)",
         className
       )}
       {...props}

@@ -1,7 +1,6 @@
 "use client";
 
 import { use, useEffect, useId, useState } from "react";
-import { useTheme } from "next-themes";
 
 export function Mermaid({ chart }: { chart: string }) {
   const [mounted, setMounted] = useState(false);
@@ -30,19 +29,17 @@ function cachePromise<T>(
 
 function MermaidContent({ chart }: { chart: string }) {
   const id = useId();
-  const { resolvedTheme } = useTheme();
   const { default: mermaid } = use(
     cachePromise("mermaid", () => import("mermaid")),
   );
 
-  const isDark = resolvedTheme === "dark";
-
+  // The site is dark only
   mermaid.initialize({
     startOnLoad: false,
     securityLevel: "loose",
     fontFamily: "inherit",
     themeCSS: "margin: 1.5rem auto 0;",
-    theme: isDark ? "dark" : "default",
+    theme: "dark",
     // Mermaid 12 defaults to the ELK layout and the "neo" look; keep the
     // diagrams looking as they did on Mermaid 11
     layout: "dagre",
@@ -52,7 +49,7 @@ function MermaidContent({ chart }: { chart: string }) {
   const sanitizedId = `mermaid-${id.replace(/[^a-zA-Z0-9_-]/g, "_")}`;
 
   const { svg, bindFunctions } = use(
-    cachePromise(`${chart}-${resolvedTheme}`, () => {
+    cachePromise(chart, () => {
       return mermaid.render(sanitizedId, chart.replaceAll("\\n", "\n"));
     }),
   );

@@ -5,4 +5,6 @@ export const baseOptions: BaseLayoutProps = {
     title: "LyricsDB",
   },
   links: [],
+  // The site is dark only, so there is nothing to switch to
+  themeSwitch: { enabled: false },
 };

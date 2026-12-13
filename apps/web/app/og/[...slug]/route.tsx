@@ -14,7 +14,9 @@ export function generateStaticParams() {
   return listOgCards().map(({ slug }) => ({ slug }));
 }
 
-const assets = join(process.cwd(), "assets", "fonts", "outfit");
+// Static Allo weights: the renderer can't read the variable woff2 the site
+// uses, so Medium and Bold were cut from it (see assets/fonts/allo)
+const assets = join(process.cwd(), "assets", "fonts", "allo");
 
 async function loadLogo() {
   const svg = await readFile(join(process.cwd(), "public", "favicon-light.svg"), "utf8");
@@ -37,8 +39,8 @@ export async function GET(
   if (!card) notFound();
 
   const [medium, bold, logo] = await Promise.all([
-    readFile(join(assets, "outfit-latin-500-normal.woff")),
-    readFile(join(assets, "outfit-latin-700-normal.woff")),
+    readFile(join(assets, "allo-latin-500-normal.woff")),
+    readFile(join(assets, "allo-latin-700-normal.woff")),
     loadLogo(),
   ]);
 
@@ -58,11 +60,11 @@ export async function GET(
           flexDirection: "column",
           justifyContent: "space-between",
           padding: "76px 84px",
-          backgroundColor: "#0a0a0a",
+          backgroundColor: "#111111",
           backgroundImage:
-            "radial-gradient(circle at 88% 12%, rgba(240, 177, 0, 0.30) 0%, rgba(240, 177, 0, 0) 45%)",
+            "radial-gradient(circle at 88% 12%, rgba(255, 214, 0, 0.28) 0%, rgba(255, 214, 0, 0) 45%)",
           color: "#ffffff",
-          fontFamily: "Outfit",
+          fontFamily: "Allo",
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: 22 }}>
@@ -103,8 +105,8 @@ export async function GET(
     {
       ...OG_IMAGE_SIZE,
       fonts: [
-        { name: "Outfit", data: medium, weight: 500, style: "normal" },
-        { name: "Outfit", data: bold, weight: 700, style: "normal" },
+        { name: "Allo", data: medium, weight: 500, style: "normal" },
+        { name: "Allo", data: bold, weight: 700, style: "normal" },
       ],
     },
   );

@@ -221,7 +221,7 @@ export function EmbedView({
   const showLyrics = state === "ready" && song?.lyrics && track;
 
   return (
-    <div className="fixed inset-0 overflow-hidden text-white">
+    <div className="embed-legacy fixed inset-0 overflow-hidden text-white">
       {background === "transparent" && <style>{TRANSPARENT_PAGE_CSS}</style>}
       {background === "cover" && (
         <>

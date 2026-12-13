@@ -992,7 +992,7 @@ export function AmllPlayer({
           `invisible` */}
       <div
         inert={hidden}
-        className={`relative h-full w-full select-none overflow-hidden text-white font-[family-name:var(--font-inter)] ${
+        className={`relative h-full w-full select-none overflow-hidden text-white font-lyrics ${
           hidden ? "invisible opacity-0" : ""
         }`}
       >

@@ -22,6 +22,7 @@
     "@repo/lyrics": "workspace:*",
     "@repo/music-resolver": "workspace:*",
     "@repo/types": "workspace:*",
+    "allo-font": "^1.2.5",
     "clsx": "^2.1.1",
     "fumadocs-core": "^16.19.10",
     "fumadocs-mdx": "^15.6.5",
