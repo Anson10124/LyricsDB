@@ -42,9 +42,19 @@ const nextConfig = {
         source: '/:path((?!embed(?:/|$)|api(?:/|$)).*)',
         headers: SECURITY_HEADERS,
       },
+      // Track pages stay out of search engines, and so does the API's data (the
+      // proxied routes get the header from the API). Not blocked in robots.txt:
+      // a crawler has to fetch a URL to see this
+      {
+        source: '/track/:path*',
+        headers: [{ key: 'X-Robots-Tag', value: 'noindex' }],
+      },
       {
         source: '/api/search',
-        headers: [{ key: 'Access-Control-Allow-Origin', value: '*' }],
+        headers: [
+          { key: 'Access-Control-Allow-Origin', value: '*' },
+          { key: 'X-Robots-Tag', value: 'noindex' },
+        ],
       },
       // The embeddable player may be framed by any site, and by the browser
       // extension's own pages (a bare * doesn't cover extension schemes)
