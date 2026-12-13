@@ -473,4 +473,17 @@ body:has(.embed-legacy) {
   .prose pre {
     border-radius: var(--site-row-r);
   }
+
+  /* API pages: the method/URL bar is a pill, and its "Try in Playground"
+     button a pill inside it with the same gap all round */
+  .not-prose.min-h-11.rounded-xl {
+    border-radius: 9999px;
+  }
+  .not-prose.min-h-11 > button {
+    height: 2rem;
+    font-weight: 700;
+  }
+  button.rounded-\[5px\] {
+    border-radius: 9999px;
+  }
 }
