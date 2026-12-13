@@ -52,6 +52,7 @@ import {
   type IdFieldConfig,
 } from "@/components/track/lyrics-editor/id-fields";
 import { IdRow } from "@/components/track/lyrics-editor/id-row";
+import { LineReference } from "@/components/track/lyrics-editor/line-reference";
 import { LineRow } from "@/components/track/lyrics-editor/line-row";
 import {
   LyricsSourcePicker,
@@ -93,7 +94,7 @@ interface LyricsEditorProps {
   getTurnstileToken: (action: string) => Promise<string | undefined>;
 }
 
-type EditorTab = "lyrics" | "preview" | "ids";
+type EditorTab = "lyrics" | "translations" | "preview" | "ids";
 
 const ID_HINT =
   "When you change or clear an ID, the old one is remembered as a wrong match and won't be linked to this track again. An empty ID can be searched for: pick the result that is the same recording, then save.";
@@ -705,9 +706,12 @@ export function LyricsEditor({
     showRomaji && mobileColumn !== field ? "max-sm:hidden" : "";
 
   const tabs = [
-    ["lyrics", "Lyrics", false],
-    ["preview", "Preview", !lyrics && rows.length === 0],
-    ["ids", "Platform IDs", false],
+    // [key, label, label on phones, disabled]: four tabs fit a phone's width
+    // only with the last one shortened
+    ["lyrics", "Lyrics", "Lyrics", false],
+    ["translations", "Translations", "Translations", rows.length === 0],
+    ["preview", "Preview", "Preview", !lyrics && rows.length === 0],
+    ["ids", "Platform IDs", "IDs", false],
   ] as const;
 
   // In the header from `lg`, in a row of its own below that. Each copy has its
@@ -718,7 +722,7 @@ export function LyricsEditor({
       aria-label="Editor section"
       className={cn("flex rounded-full bg-white/5 p-1 ring-1 ring-white/10", className)}
     >
-      {tabs.map(([key, label, disabled]) => (
+      {tabs.map(([key, label, shortLabel, disabled]) => (
         <button
           key={key}
           type="button"
@@ -727,7 +731,7 @@ export function LyricsEditor({
           disabled={disabled}
           onClick={() => setTab(key)}
           className={cn(
-            "rond-hover relative h-8 flex-1 cursor-pointer rounded-full px-4 text-sm font-bold whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-40",
+            "rond-hover relative h-8 flex-1 cursor-pointer rounded-full px-3 text-sm sm:px-4 font-bold whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-40",
             tab === key ? "text-primary-foreground" : "text-white/60 hover:text-white",
           )}
         >
@@ -739,8 +743,9 @@ export function LyricsEditor({
             />
           )}
           <span className="relative">
-            {label}
-            {key === "ids" && idsChanged && (
+            <span className="sm:hidden">{shortLabel}</span>
+            <span className="max-sm:hidden">{label}</span>
+            {((key === "ids" && idsChanged) || (key === "translations" && layersChanged)) && (
               <span className="ml-1.5 inline-block size-1.5 rounded-full bg-allo-pink align-middle" />
             )}
           </span>
@@ -846,11 +851,11 @@ export function LyricsEditor({
                   <span className="max-sm:hidden">Refetch</span>
                 </motion.button>
               </>
-            ) : (
+            ) : tab === "preview" ? (
               <p className="ml-auto shrink-0 text-xs text-white/45 max-md:hidden">
                 Click a line to jump there
               </p>
-            )}
+            ) : null}
           </>
         )}
       </motion.div>
@@ -880,22 +885,56 @@ export function LyricsEditor({
     body = (
       <>
         {/* Column labels, laid out with the rows' own widths */}
+        <div className="flex shrink-0 items-center gap-1 border-b border-white/10 px-3 py-2 text-xs font-bold text-white/50 sm:gap-2 sm:px-5">
+          <span className={cn("shrink-0 px-2 max-sm:flex-1", columns.time)}>
+            <span className="sm:hidden">Time - Lyrics</span>
+            <span className="max-sm:hidden">Time</span>
+          </span>
+          <span className="flex-1 px-2 max-sm:hidden">Lyrics</span>
+          <span className={cn("shrink-0 text-center max-sm:hidden", columns.toggle)}>
+            Duet
+          </span>
+          <span className={cn("shrink-0 text-center max-sm:hidden", columns.toggle)}>
+            BG
+          </span>
+          <span className={cn("shrink-0 max-sm:hidden", columns.remove)} />
+          <span className={cn("shrink-0 sm:hidden", columns.menu)} />
+        </div>
+
+        <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-6 sm:px-5">
+          {rows.length === 0 ? (
+            <p className="py-16 text-center text-sm text-white/50">
+              Every line was deleted. Close the editor to start over.
+            </p>
+          ) : (
+            <ol style={rowStripes}>
+              {rows.map((row, index) => (
+                <LineRow
+                  key={row.key}
+                  index={index}
+                  line={row.line}
+                  offset={offset}
+                  onStart={onStart}
+                  onText={onText}
+                  onDuet={onDuet}
+                  onBg={onBg}
+                  onRemove={onRemove}
+                />
+              ))}
+            </ol>
+          )}
+        </div>
+      </>
+    );
+  } else if (tab === "translations") {
+    body = (
+      <>
+        {/* Column labels, laid out with the rows' own widths */}
         <div className="flex shrink-0 gap-2 border-b border-white/10 px-3 py-2 text-xs font-bold text-white/50 sm:px-5">
-          <div className="flex min-w-0 flex-[3] items-center gap-1 sm:gap-2">
-            <span className={cn("shrink-0 px-2 max-sm:flex-1", columns.time)}>
-              <span className="sm:hidden">Time - Lyrics</span>
-              <span className="max-sm:hidden">Time</span>
-            </span>
-            <span className="flex-1 px-2 max-sm:hidden">Lyrics</span>
-            <span className={cn("shrink-0 text-center max-sm:hidden", columns.toggle)}>
-              Duet
-            </span>
-            <span className={cn("shrink-0 text-center max-sm:hidden", columns.toggle)}>
-              BG
-            </span>
-            <span className={cn("shrink-0 max-sm:hidden", columns.remove)} />
-            <span className={cn("shrink-0 sm:hidden", columns.menu)} />
-          </div>
+          <span className="min-w-0 flex-[2] px-2">
+            <span className="lg:hidden">Lyrics</span>
+            <span className="max-lg:hidden">Time - Lyrics</span>
+          </span>
           {(["translation", "romaji"] as const)
             .filter((field) => field === "translation" || showRomaji)
             .map((field) => (
@@ -970,19 +1009,9 @@ export function LyricsEditor({
               onDragEnd={handleDragEnd}
             >
               <div className="flex gap-2" style={rowStripes}>
-                <ol className="min-w-0 flex-[3]">
-                  {rows.map((row, index) => (
-                    <LineRow
-                      key={row.key}
-                      index={index}
-                      line={row.line}
-                      offset={offset}
-                      onStart={onStart}
-                      onText={onText}
-                      onDuet={onDuet}
-                      onBg={onBg}
-                      onRemove={onRemove}
-                    />
+                <ol className="min-w-0 flex-[2]">
+                  {rows.map((row) => (
+                    <LineReference key={row.key} line={row.line} offset={offset} />
                   ))}
                 </ol>
                 <AnnotationColumn
