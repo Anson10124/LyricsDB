@@ -1,6 +1,17 @@
 import type { Metadata } from "next";
-import { Download, ExternalLink, RefreshCw, ShieldCheck } from "lucide-react";
+import {
+  AudioLines,
+  Download,
+  ExternalLink,
+  Languages,
+  RefreshCw,
+  Server,
+  ShieldCheck,
+  Timer,
+  type LucideIcon,
+} from "lucide-react";
 import { Card } from "@/components/ui/card";
+import { Reveal, RevealItem } from "@/components/ui/reveal";
 import { SiteHeader } from "@/components/site-header";
 import { JsonLd } from "@/components/json-ld";
 import {
@@ -31,20 +42,32 @@ export const viewport = staticPageViewport;
 
 const SITES = ["Apple Music", "Spotify", "YouTube Music"];
 
-const FEATURES = [
+// Hover lift with a slight overshoot, without client-side code
+const springyLift =
+  "transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:-translate-y-1";
+
+const FEATURES: { title: string; body: string; Icon: LucideIcon; accent: string }[] = [
   {
+    Icon: AudioLines,
+    accent: "yellow",
     title: "Word-synced lyrics",
     body: "Replaces the player's own lyrics view with LyricsDB's, highlighted word by word as the song plays.",
   },
   {
+    Icon: Languages,
+    accent: "teal",
     title: "Translation and pronunciation",
     body: "Show a translation and a pronunciation (romanized, kana or hangul) alongside the original, in the language you pick, where a song has them.",
   },
   {
+    Icon: Timer,
+    accent: "pink",
     title: "Timing offset",
     body: "Nudge the lyrics earlier or later if your audio runs ahead of or behind them.",
   },
   {
+    Icon: Server,
+    accent: "periwinkle",
     title: "Your own server",
     body: "Point the extension at a self-hosted copy of LyricsDB, served over HTTPS, instead of the public site.",
   },
@@ -66,7 +89,7 @@ const INSTALL_STEPS = [
 
 function Code({ children }: { children: React.ReactNode }) {
   return (
-    <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[0.85em] text-foreground">
+    <code className="rounded-md bg-white/8 px-1.5 py-0.5 font-mono text-[0.85em] text-foreground">
       {children}
     </code>
   );
@@ -100,13 +123,14 @@ export default async function ExtensionPage() {
     <main className="min-h-screen bg-background text-foreground">
       <JsonLd data={structuredData} />
       <SiteHeader />
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-10 px-4 pt-24 pb-12">
+      <Reveal className="mx-auto flex w-full max-w-5xl flex-col gap-10 px-4 pt-24 pb-12">
+        <RevealItem className="flex flex-col gap-5">
         <header className="flex flex-col gap-5">
           <div className="flex flex-col gap-2">
-            <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+            <h1 className="text-4xl font-black tracking-tight sm:text-5xl">
               Browser extension
             </h1>
-            <p className="max-w-2xl text-sm text-muted-foreground sm:text-base">
+            <p className="max-w-2xl text-base font-medium text-muted-foreground sm:text-lg">
               Word-synced lyrics from LyricsDB, right inside the music players
               you already use.
             </p>
@@ -116,7 +140,7 @@ export default async function ExtensionPage() {
             {SITES.map((site) => (
               <li
                 key={site}
-                className="rounded-full bg-muted px-3 py-1 text-xs font-medium text-muted-foreground"
+                className="rounded-full bg-card px-3.5 py-1.5 text-xs font-bold text-foreground/80 ring-1 ring-white/8"
               >
                 {site}
               </li>
@@ -128,12 +152,12 @@ export default async function ExtensionPage() {
               <div className="flex flex-wrap items-center gap-3">
                 <a
                   href={release.downloadUrl}
-                  className="inline-flex items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
+                  className={`rond-hover inline-flex h-14 items-center gap-2.5 rounded-full bg-primary px-7 text-base font-bold text-primary-foreground shadow-lg shadow-black/30 hover:brightness-105 active:scale-95 ${springyLift}`}
                 >
-                  <Download className="size-4" />
+                  <Download className="size-5" strokeWidth={2.5} />
                   Download for Chrome
                 </a>
-                <span className="text-xs text-muted-foreground">
+                <span className="text-sm text-muted-foreground">
                   Version {release.version} - released{" "}
                   {releasedOn.format(release.publishedAt)} - Chrome, Edge,
                   Brave and other Chromium browsers
@@ -150,7 +174,7 @@ export default async function ExtensionPage() {
             </div>
           ) : (
             <div className="flex flex-wrap items-center gap-3">
-              <span className="inline-flex items-center gap-2 rounded-xl bg-muted px-5 py-2.5 text-sm font-semibold text-muted-foreground">
+              <span className="inline-flex h-14 items-center gap-2.5 rounded-full bg-card px-7 text-base font-bold text-muted-foreground ring-1 ring-white/8">
                 <Download className="size-4" />
                 Coming soon
               </span>
@@ -164,19 +188,32 @@ export default async function ExtensionPage() {
             </div>
           )}
         </header>
+        </RevealItem>
 
+        <RevealItem>
         <section className="grid gap-3 sm:grid-cols-2">
           {FEATURES.map((feature) => (
-            <Card key={feature.title} className="gap-1.5 px-4">
-              <h2 className="font-medium">{feature.title}</h2>
+            <Card key={feature.title} className={`gap-2 px-5 ${springyLift}`}>
+              <span
+                className="flex size-10 items-center justify-center rounded-full"
+                style={{
+                  color: `var(--allo-${feature.accent})`,
+                  backgroundColor: `color-mix(in oklab, var(--allo-${feature.accent}) 15%, transparent)`,
+                }}
+              >
+                <feature.Icon className="size-5" strokeWidth={2.5} />
+              </span>
+              <h2 className="text-base font-bold">{feature.title}</h2>
               <p className="text-muted-foreground">{feature.body}</p>
             </Card>
           ))}
         </section>
+        </RevealItem>
 
+        <RevealItem>
         <section className="flex flex-col gap-4">
           <div className="flex flex-col gap-1">
-            <h2 className="text-lg font-semibold tracking-tight">
+            <h2 className="text-2xl font-extrabold tracking-tight">
               How to install
             </h2>
             <p className="text-sm text-muted-foreground">
@@ -189,17 +226,17 @@ export default async function ExtensionPage() {
             <ol className="flex flex-col gap-3">
               {INSTALL_STEPS.map((step, i) => (
                 <li key={i} className="flex gap-3">
-                  <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-semibold text-primary">
+                  <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-black text-primary-foreground">
                     {i + 1}
                   </span>
-                  <span className="pt-0.5 leading-relaxed">{step}</span>
+                  <span className="pt-1 leading-relaxed">{step}</span>
                 </li>
               ))}
             </ol>
           </Card>
 
-          <div className="flex gap-3 rounded-(--site-card-r) bg-muted/60 p-4 text-sm">
-            <RefreshCw className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+          <div className="flex gap-3 rounded-(--site-card-r) bg-card p-5 text-sm ring-1 ring-white/6">
+            <RefreshCw className="mt-0.5 size-4 shrink-0 text-allo-sky" strokeWidth={2.5} />
             <p className="text-muted-foreground">
               <span className="font-medium text-foreground">
                 Updates aren&apos;t automatic.
@@ -210,8 +247,8 @@ export default async function ExtensionPage() {
             </p>
           </div>
 
-          <div className="flex gap-3 rounded-(--site-card-r) bg-muted/60 p-4 text-sm">
-            <ShieldCheck className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+          <div className="flex gap-3 rounded-(--site-card-r) bg-card p-5 text-sm ring-1 ring-white/6">
+            <ShieldCheck className="mt-0.5 size-4 shrink-0 text-allo-green" strokeWidth={2.5} />
             <div className="flex min-w-0 flex-col gap-2 text-muted-foreground">
               <p>
                 <span className="font-medium text-foreground">
@@ -228,13 +265,14 @@ export default async function ExtensionPage() {
                 </a>{" "}
                 installed, run:
               </p>
-              <pre className="overflow-x-auto rounded-md bg-background px-3 py-2 font-mono text-xs text-foreground">
+              <pre className="overflow-x-auto rounded-(--site-row-r) bg-background px-4 py-3 font-mono text-xs text-foreground">
                 {`gh attestation verify lyricsdb-extension-chrome.zip --repo ${EXTENSION_REPO}`}
               </pre>
             </div>
           </div>
         </section>
-      </div>
+        </RevealItem>
+      </Reveal>
     </main>
   );
 }

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { motion } from "motion/react";
 import { ArrowLeft, RotateCw } from "lucide-react";
 import type { LibraryStats, StatsStreamEvent } from "@repo/types";
 import { fetchLibraryStats, getStatsStreamUrl } from "@/lib/api-client";
@@ -17,6 +18,8 @@ import { LanguageCard } from "@/components/stats/language-card";
 import { RecentlyAdded } from "@/components/stats/recently-added";
 import { RequestsCard } from "@/components/stats/requests-card";
 import { SiteHeader } from "@/components/site-header";
+import { Button } from "@/components/ui/button";
+import { press, rise, spring, stagger } from "@/lib/motion";
 
 const updatedAt = new Intl.DateTimeFormat("en-US", {
   hour: "numeric",
@@ -35,12 +38,12 @@ function newest(current: LibraryStats | null, next: LibraryStats): LibraryStats 
 function LiveBadge() {
   return (
     <span
-      className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"
+      className="inline-flex h-8 items-center gap-2 rounded-full bg-allo-green/12 px-3.5 text-xs font-bold text-allo-green"
       title="These numbers update as tracks are added"
     >
       <span className="relative flex size-2 shrink-0">
-        <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-500 opacity-75 motion-reduce:hidden" />
-        <span className="relative inline-flex size-2 rounded-full bg-emerald-500" />
+        <span className="absolute inline-flex size-full animate-ping rounded-full bg-allo-green opacity-75 motion-reduce:hidden" />
+        <span className="relative inline-flex size-2 rounded-full bg-allo-green" />
       </span>
       Live
     </span>
@@ -111,7 +114,7 @@ function LoadingSkeleton() {
     <div className="flex flex-col gap-4" aria-busy="true">
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         {Array.from({ length: 4 }, (_, i) => (
-          <Card key={i} size="sm" className="h-[100px] animate-pulse" />
+          <Card key={i} size="sm" className="h-[118px] animate-pulse" />
         ))}
       </div>
       <div className="grid gap-4 md:grid-cols-5">
@@ -168,30 +171,32 @@ export function StatsView() {
           <div className="flex flex-col gap-2">
             <Link
               href="/"
-              className="inline-flex w-fit items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
+              className="rond-hover inline-flex w-fit items-center gap-1.5 text-sm font-semibold text-muted-foreground transition-colors hover:text-foreground"
             >
               <ArrowLeft className="size-3.5" />
               Back to search
             </Link>
-            <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+            <h1 className="text-4xl font-black tracking-tight sm:text-5xl">
               Library stats
             </h1>
-            <p className="text-sm text-muted-foreground">
+            <p className="text-base font-medium text-muted-foreground">
               What&apos;s in the LyricsDB cache right now
             </p>
           </div>
           {stats && (
             <div className="flex items-center gap-3">
               {live && <LiveBadge />}
-              <button
+              <motion.button
                 type="button"
                 onClick={() => void load()}
                 disabled={loading}
-                className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground disabled:opacity-60 cursor-pointer"
+                whileTap={press}
+                transition={spring.bouncy}
+                className="rond-hover inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full bg-card px-3.5 text-xs font-semibold text-muted-foreground ring-1 ring-white/8 transition-colors hover:text-foreground disabled:opacity-60"
               >
                 <RotateCw className={loading ? "size-3.5 animate-spin" : "size-3.5"} />
                 Updated {updatedAt.format(stats.generatedAt)}
-              </button>
+              </motion.button>
             </div>
           )}
         </header>
@@ -199,20 +204,25 @@ export function StatsView() {
         {error && !stats ? (
           <Card className="items-center gap-3 py-12 text-center">
             <p className="text-sm text-muted-foreground">{error}</p>
-            <button
-              type="button"
-              onClick={() => void load()}
-              className="rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary/90 transition-colors cursor-pointer"
-            >
+            <Button variant="primary" size="sm" onClick={() => void load()}>
+              <RotateCw strokeWidth={2.5} />
               Try again
-            </button>
+            </Button>
           </Card>
         ) : !stats ? (
           <LoadingSkeleton />
         ) : (
-          <div className="flex flex-col gap-4">
-            <KpiCards totals={stats.totals} />
-            <div className="grid gap-4 md:grid-cols-5">
+          // Each row pops in after the one above it
+          <motion.div
+            variants={stagger(0.07)}
+            initial="hidden"
+            animate="show"
+            className="flex flex-col gap-4"
+          >
+            <motion.div variants={rise}>
+              <KpiCards totals={stats.totals} />
+            </motion.div>
+            <motion.div variants={rise} className="grid gap-4 md:grid-cols-5">
               <div className="md:col-span-2">
                 <SyncTypeChart totals={stats.totals} />
               </div>
@@ -222,8 +232,8 @@ export function StatsView() {
                   withLyrics={stats.totals.withLyrics}
                 />
               </div>
-            </div>
-            <div className="grid gap-4 md:grid-cols-5">
+            </motion.div>
+            <motion.div variants={rise} className="grid gap-4 md:grid-cols-5">
               <div className="md:col-span-3">
                 <TracksOverTimeChart
                   days={stats.dailyAdded}
@@ -233,20 +243,28 @@ export function StatsView() {
               <div className="md:col-span-2">
                 <CoverageCard stats={stats} />
               </div>
-            </div>
+            </motion.div>
             {/* Absent from an API older than this page */}
             {stats.languages && (
-              <LanguageCard
-                languages={stats.languages}
-                withLyrics={stats.totals.withLyrics}
-              />
+              <motion.div variants={rise}>
+                <LanguageCard
+                  languages={stats.languages}
+                  withLyrics={stats.totals.withLyrics}
+                />
+              </motion.div>
             )}
-            <RecentlyAdded
-              tracks={(stats.recentlyAdded ?? []).slice(0, 5)}
-              now={stats.generatedAt}
-            />
-            {stats.requests && <RequestsCard requests={stats.requests} />}
-          </div>
+            <motion.div variants={rise}>
+              <RecentlyAdded
+                tracks={(stats.recentlyAdded ?? []).slice(0, 5)}
+                now={stats.generatedAt}
+              />
+            </motion.div>
+            {stats.requests && (
+              <motion.div variants={rise}>
+                <RequestsCard requests={stats.requests} />
+              </motion.div>
+            )}
+          </motion.div>
         )}
       </div>
     </main>

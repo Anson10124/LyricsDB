@@ -82,7 +82,7 @@ export function ProviderBreakdown({
                   </span>
                 </span>
 
-                <div className="pointer-events-none absolute right-1.5 bottom-full z-10 mb-1 hidden min-w-40 rounded-lg border border-border/50 bg-background px-2.5 py-1.5 text-xs shadow-xl group-hover:grid group-focus-visible:grid">
+                <div className="pointer-events-none absolute right-1.5 bottom-full z-10 mb-1 hidden min-w-40 rounded-(--site-row-r) bg-popover ring-1 ring-white/8 px-2.5 py-1.5 text-xs shadow-xl group-hover:grid group-focus-visible:grid">
                   <span className="mb-1 font-medium">{providerLabel(p.provider)}</span>
                   {SEGMENTS.map(({ key, label, color }) => (
                     <span key={key} className="flex items-center justify-between gap-3">

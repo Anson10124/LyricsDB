@@ -1,13 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { AudioLines, ExternalLink, LoaderCircle, Mic, MicOff, Square } from "lucide-react";
 import type { AudioMatchMode, SanitizedTrack, TrackRecord } from "@repo/types";
 import { resolveTrackArtwork } from "@/lib/artwork";
 import { uniqueArtists } from "@/lib/utils";
-import { press, rise, spring, stagger } from "@/lib/motion";
+import { hover, press, rise, spring, stagger } from "@/lib/motion";
 import { AmllPlayer, PlayerBar } from "@/components/amll-player";
 import { optimizedCoverUrl } from "@/components/cover-image";
 import { SiteHeader } from "@/components/site-header";
@@ -42,11 +42,13 @@ function ModePicker({
   mode: AudioMatchMode;
   onChange: (mode: AudioMatchMode) => void;
 }) {
+  // The selection pill springs from one mode to the next
+  const pillId = useId();
   return (
     <div
       role="radiogroup"
       aria-label="Song recognition"
-      className="inline-flex items-center gap-1 rounded-full bg-white/10 p-1 ring-1 ring-white/15"
+      className="inline-flex items-center gap-1 rounded-full bg-white/10 p-1 ring-1 ring-white/15 backdrop-blur-xl"
     >
       {LISTEN_MODES.map((option) => {
         const selected = option === mode;
@@ -58,11 +60,18 @@ function ModePicker({
             aria-checked={selected}
             title={MODE_HINTS[option]}
             onClick={() => onChange(option)}
-            className={`h-7 rounded-full px-3 text-xs font-medium transition-colors cursor-pointer ${
-              selected ? "bg-white text-black" : "text-white/65 hover:bg-white/10 hover:text-white"
+            className={`rond-hover relative h-8 rounded-full px-3.5 text-xs font-bold transition-colors cursor-pointer ${
+              selected ? "text-primary-foreground" : "text-white/65 hover:text-white"
             }`}
           >
-            {MODE_LABELS[option]}
+            {selected && (
+              <motion.span
+                layoutId={pillId}
+                transition={spring.bouncy}
+                className="absolute inset-0 rounded-full bg-primary"
+              />
+            )}
+            <span className="relative">{MODE_LABELS[option]}</span>
           </button>
         );
       })}
@@ -71,7 +80,7 @@ function ModePicker({
 }
 
 const barButton =
-  "inline-flex h-9 min-w-9 shrink-0 items-center justify-center gap-2 rounded-full text-sm font-medium text-white/70 transition-colors hover:bg-white/10 hover:text-white cursor-pointer sm:px-3";
+  "rond-hover inline-flex h-9 min-w-9 shrink-0 items-center justify-center gap-2 rounded-full text-sm font-semibold text-white/75 transition-colors hover:bg-white/10 hover:text-white cursor-pointer sm:px-3";
 
 const BUSY: ListenStatus[] = ["starting", "listening", "matching"];
 
@@ -129,35 +138,56 @@ function ListenButton({
     <div className="relative flex size-44 items-center justify-center sm:size-52">
       <motion.span
         aria-hidden
-        className="absolute inset-0 rounded-full bg-white/10 ring-1 ring-white/15"
+        className="absolute inset-0 rounded-full bg-primary/12 ring-1 ring-primary/25"
         animate={{ scale: reduceMotion ? 1 : halo }}
-        transition={spring.snappy}
+        transition={spring.bouncy}
       />
       {busy && !reduceMotion && (
         <motion.span
           aria-hidden
-          className="absolute inset-0 rounded-full ring-2 ring-white/30"
+          className="absolute inset-0 rounded-full ring-2 ring-primary/50"
           initial={{ scale: 1, opacity: 0.7 }}
           animate={{ scale: 1.45, opacity: 0 }}
           transition={{ duration: 1.6, repeat: Infinity, ease: "easeOut" }}
         />
       )}
-      <motion.button
-        type="button"
-        onClick={onStart}
-        disabled={busy}
-        whileHover={busy ? undefined : { scale: 1.04 }}
-        whileTap={busy ? undefined : press}
-        transition={spring.snappy}
-        aria-label={busy ? promptText(state).title : "Start listening"}
-        className="relative flex size-32 items-center justify-center rounded-full bg-white text-black shadow-2xl shadow-black/40 transition-colors hover:bg-white/90 disabled:cursor-default sm:size-36 cursor-pointer"
+      {/* Breathes gently while it waits to be pressed */}
+      <motion.div
+        animate={
+          state.status === "idle" && !reduceMotion
+            ? { scale: [1, 1.04, 1], transition: { duration: 2.4, repeat: Infinity, ease: "easeInOut" } }
+            : { scale: 1 }
+        }
       >
-        {state.status === "starting" ? (
-          <LoaderCircle className="size-10 animate-spin" />
-        ) : (
-          <Icon className="size-10" />
-        )}
-      </motion.button>
+        <motion.button
+          type="button"
+          onClick={onStart}
+          disabled={busy}
+          whileHover={busy ? undefined : { scale: 1.08, rotate: -4 }}
+          whileTap={busy ? undefined : { scale: 0.9 }}
+          transition={spring.bouncy}
+          aria-label={busy ? promptText(state).title : "Start listening"}
+          className="relative flex size-32 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-2xl shadow-black/40 transition-[filter] hover:brightness-105 disabled:cursor-default sm:size-36 cursor-pointer"
+        >
+          {state.status === "starting" ? (
+            <LoaderCircle className="size-11 animate-spin" strokeWidth={2.5} />
+          ) : (
+            <motion.span
+              key={state.status}
+              initial={{ scale: 0.4, rotate: -30 }}
+              animate={
+                state.status === "matching" && !reduceMotion
+                  ? { scale: 1, rotate: [0, -10, 10, 0], transition: { rotate: { duration: 0.6, repeat: Infinity } } }
+                  : { scale: 1, rotate: 0 }
+              }
+              transition={spring.pop}
+              className="flex"
+            >
+              <Icon className="size-11" strokeWidth={2.5} />
+            </motion.span>
+          )}
+        </motion.button>
+      </motion.div>
     </div>
   );
 }
@@ -189,15 +219,18 @@ function ListenPrompt({
         <ListenButton state={state} onStart={onStart} />
       </motion.div>
       <motion.div variants={rise} className="flex max-w-sm flex-col gap-2" aria-live="polite">
-        <h1 className="text-2xl font-bold tracking-tight text-balance sm:text-3xl">{text.title}</h1>
-        <p className="text-base text-white/70 text-balance">{state.error ?? text.detail}</p>
+        <h1 className="text-3xl font-black tracking-tight text-balance sm:text-4xl">{text.title}</h1>
+        <p className="text-base font-medium text-white/70 text-balance">{state.error ?? text.detail}</p>
       </motion.div>
       {deviceSupported && DEVICE_OFFER.includes(state.status) && (
         <motion.button
           type="button"
           variants={rise}
           onClick={onStartDevice}
-          className="-mt-4 text-sm text-white/55 underline-offset-4 transition-colors hover:text-white hover:underline cursor-pointer"
+          whileHover={hover}
+          whileTap={press}
+          transition={spring.bouncy}
+          className="rond-hover -mt-4 text-sm font-semibold text-white/60 underline-offset-4 transition-colors hover:text-white hover:underline cursor-pointer"
         >
           Playing on this device?
         </motion.button>
@@ -247,9 +280,9 @@ function Following({
           <span className="inline-flex h-9 min-w-0 items-center gap-2 px-3 text-sm font-medium text-white/85">
             <span className="relative flex size-2 shrink-0">
               {state.relistening && (
-                <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-300 opacity-75" />
+                <span className="absolute inline-flex size-full animate-ping rounded-full bg-allo-green opacity-75" />
               )}
-              <span className="relative inline-flex size-2 rounded-full bg-emerald-300" />
+              <span className="relative inline-flex size-2 rounded-full bg-allo-green" />
             </span>
             <span className="truncate">
               {state.relistening ? "Checking the song…" : "Listening along"}
@@ -261,8 +294,9 @@ function Following({
             onClick={onStart}
             disabled={busy}
             whileTap={busy ? undefined : press}
+            transition={spring.bouncy}
             title={busy ? undefined : "Lost the song"}
-            className="inline-flex h-9 min-w-0 items-center gap-2 rounded-full bg-white px-4 text-sm font-semibold text-black transition-colors hover:bg-white/90 disabled:opacity-70 cursor-pointer"
+            className="rond-hover inline-flex h-9 min-w-0 items-center gap-2 rounded-full bg-primary px-4 text-sm font-bold text-primary-foreground transition-[filter] hover:brightness-105 disabled:opacity-70 cursor-pointer"
           >
             {busy ? (
               <LoaderCircle className="size-4 shrink-0 animate-spin" />
@@ -278,6 +312,7 @@ function Following({
           type="button"
           onClick={onStop}
           whileTap={press}
+          transition={spring.bouncy}
           aria-label="Stop"
           title="Stop"
           className={barButton}
@@ -325,7 +360,7 @@ function Following({
           <div className="relative flex h-full items-center justify-center text-center">
             {/* Names the song, as there are no lyrics to recognise it by */}
             <div className="flex max-w-xs flex-col gap-2 text-balance">
-              <h1 className="text-2xl font-bold tracking-tight">{track.title}</h1>
+              <h1 className="text-3xl font-black tracking-tight">{track.title}</h1>
               <p className="text-base font-medium text-white/75">{artistLine}</p>
               <p className="text-sm text-white/55">No synced lyrics for this song yet.</p>
             </div>
