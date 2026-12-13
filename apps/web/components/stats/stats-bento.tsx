@@ -262,15 +262,17 @@ export function ProviderLeaderboard({
           </span>
         ))}
       </div>
-      <ol className="flex flex-col gap-1">
+      {/* Pulled out by the rows' own padding, so their text lines up with the
+          card's header and only the hover fill reaches further */}
+      <ol className="-mx-2 flex flex-col gap-1">
         {providers.map((p, i) => (
           <li
             key={p.provider}
             title={PROVIDER_SEGMENTS.map((s) => `${s.label}: ${formatCount(p[s.key])}`).join("\n")}
-            className="grid grid-cols-[2rem_6rem_1fr_auto] items-center gap-3 rounded-(--site-row-r) px-2 py-1.5 transition-colors hover:bg-white/5 sm:grid-cols-[2.25rem_7.5rem_1fr_auto]"
+            className="grid grid-cols-[2rem_6rem_1fr_auto] items-center gap-3 rounded-(--site-row-r) px-2 py-1.5 transition-colors hover:bg-white/5 sm:grid-cols-[2rem_7.5rem_1fr_auto]"
           >
             <span
-              className="text-right text-2xl font-black tabular-nums"
+              className="text-2xl font-black tabular-nums"
               style={{ color: i < 3 ? accent(i) : "var(--muted-foreground)" }}
             >
               {i + 1}

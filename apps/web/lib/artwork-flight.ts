@@ -95,24 +95,24 @@ function shownImage(el: HTMLElement): string | undefined {
 /**
  * Sends the cover in `el` toward the cover that will register under `key`.
  * `sourceKey` is the key `el` itself was registered under, if any, so it stays
- * hidden while its copy flies off.
+ * hidden while its copy flies off. A flight already in the air changes course
+ * even without `el`: the page may move on before the cover it was heading for
+ * ever appears.
  */
 export function launchFlight(
   el: HTMLElement | null,
   key: string,
   { src, sourceKey }: { src?: string; sourceKey?: string } = {},
 ) {
-  if (!el || typeof window === "undefined" || prefersReducedMotion()) return;
-  const image = src ?? shownImage(el);
-  if (!image) return;
+  if (typeof window === "undefined" || prefersReducedMotion()) return;
 
-  // Still in the air: change course from where it is now, hovering over the
-  // new source until the new destination appears
+  // Still in the air: change course, hovering over the new source (or where it
+  // set off from) until the new destination appears
   if (current && current.stage !== "landed") {
     set({
       ...current,
       key,
-      from: measure(el),
+      from: el ? measure(el) : current.from,
       sources: [...current.sources, current.key],
       to: undefined,
       target: undefined,
@@ -120,6 +120,10 @@ export function launchFlight(
     });
     return;
   }
+
+  if (!el) return;
+  const image = src ?? shownImage(el);
+  if (!image) return;
 
   const sources = sourceKey ? [sourceKey] : [];
   if (current) sources.push(current.key);
