@@ -56,7 +56,7 @@ export function StatsHero({
       variants={stagger(0.08)}
       initial="hidden"
       animate="show"
-      className="flex flex-col items-center gap-6 text-center"
+      className="flex flex-col items-center gap-5 text-center"
     >
       <motion.div variants={rise} className="flex flex-wrap items-center justify-center gap-2">
         {live && <LiveBadge />}
@@ -78,7 +78,7 @@ export function StatsHero({
           LyricsDB knows the words to
         </span>
         {/* An invisible copy of the final number holds the width while it counts */}
-        <span className="inline-grid text-[clamp(4.5rem,15vw,11rem)] leading-[0.95] font-black tracking-tighter text-primary tabular-nums">
+        <span className="inline-grid text-[clamp(4.5rem,13vw,9.5rem)] leading-[0.95] font-black tracking-tighter text-primary tabular-nums">
           <span aria-hidden className="invisible [grid-area:1/1]">
             {totals.tracks.toLocaleString("en-US")}
           </span>
@@ -90,11 +90,11 @@ export function StatsHero({
       </motion.h1>
 
       <motion.ul variants={stagger(0.06, 0.2)} className="flex flex-wrap justify-center gap-2">
-        {facts.map((fact, i) => (
+        {facts.map((fact) => (
           <motion.li
             key={fact.label}
             variants={popIn}
-            whileHover={{ y: -3, rotate: i % 2 ? 2 : -2 }}
+            whileHover={{ y: -2 }}
             transition={spring.bouncy}
             className="rond-hover inline-flex h-11 items-center gap-2 rounded-full bg-card px-4 text-sm font-semibold text-muted-foreground ring-1 ring-white/8"
           >

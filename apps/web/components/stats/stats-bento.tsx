@@ -52,11 +52,11 @@ export function BentoCard({
   children: React.ReactNode;
 }) {
   const ref = useRef<HTMLElement | null>(null);
-  const shown = useInView(ref, { once: true, amount: 0.2 });
+  const shown = useInView(ref, { once: true, amount: "some" });
   return (
     <motion.section
       ref={ref}
-      initial={{ opacity: 0, y: 32, scale: 0.97 }}
+      initial={{ opacity: 0, y: 24, scale: 0.98 }}
       animate={shown ? { opacity: 1, y: 0, scale: 1 } : undefined}
       transition={{ ...spring.bouncy, opacity: { duration: 0.3 } }}
       className={cn(
@@ -382,7 +382,7 @@ function LanguageCloudGroup({
                 key={c.code}
                 initial={{ opacity: 0, scale: 0.5 }}
                 animate={shown ? { opacity: 1, scale: 1 } : undefined}
-                whileHover={{ y: -3, rotate: i % 2 ? 3 : -3 }}
+                whileHover={{ y: -2, scale: 1.04 }}
                 transition={{ ...spring.pop, delay: shown ? 0.1 + i * 0.03 : 0 }}
                 title={`${label(c.code)}: ${formatCount(c.count)} tracks`}
                 className="rond-hover inline-flex items-baseline gap-1.5 rounded-full px-[0.9em] py-[0.35em] font-bold"

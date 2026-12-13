@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Globe, Layers, Radio, RotateCw, Trophy, Waypoints } from "lucide-react";
+import { Globe, Layers, Radio, RotateCw, TrendingUp, Trophy, Waypoints } from "lucide-react";
 import type { LibraryStats, StatsStreamEvent } from "@repo/types";
 import { fetchLibraryStats, getStatsStreamUrl } from "@/lib/api-client";
 import { Card } from "@/components/ui/card";
@@ -133,7 +133,7 @@ export function StatsView() {
   return (
     <main className="min-h-screen overflow-x-hidden bg-background text-foreground">
       <SiteHeader />
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-14 px-4 pt-28 pb-16 phone:pt-24">
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-10 px-4 pt-24 pb-16 phone:pt-20">
         {error && !stats ? (
           <Card className="items-center gap-4 rounded-(--site-r) py-14 text-center">
             <h1 className="text-2xl font-black">Couldn&apos;t load the stats</h1>
@@ -205,9 +205,15 @@ export function StatsView() {
                 </BentoCard>
               )}
 
-              <div className="md:col-span-6">
+              <BentoCard
+                title="Tracks over time"
+                description={`Library size each day, now ${stats.totals.tracks.toLocaleString("en-US")}`}
+                Icon={TrendingUp}
+                iconAccent="yellow"
+                className="md:col-span-6"
+              >
                 <TracksOverTimeChart days={stats.dailyAdded} total={stats.totals.tracks} />
-              </div>
+              </BentoCard>
 
               {/* Absent from an API older than this page */}
               {stats.languages && (
