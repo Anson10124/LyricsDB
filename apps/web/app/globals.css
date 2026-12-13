@@ -415,24 +415,26 @@ body:has(.embed-legacy) {
   cursor: pointer;
 }
 
-/* A word of the row being sung (components/track/synced-lyrics). One soft
-   edge sweeps along the whole line, --fade wide: --e is how far past this
-   word's start the edge is, so the fade can spill from one word onto the
-   next. Faded until the script sets --e. */
-.lyric-word {
-  --e: -100vw;
-  display: inline-block;
-  /* Room for descenders, which background-clip would cut off */
-  padding-bottom: 0.1em;
-  margin-bottom: -0.1em;
-  color: transparent;
-  background-image: linear-gradient(
-    90deg,
-    var(--lyric-lit) calc(var(--e) - var(--fade, 0.5em)),
-    color-mix(in srgb, var(--lyric-lit) 34%, transparent) var(--e)
-  );
-  -webkit-background-clip: text;
-  background-clip: text;
+/* The track page's inline AMLL lyrics, in the page's own colours and type:
+   the cover's palette (--lyric-lit / --lyric-soft, set by the track view)
+   and the same size and heavy weight as its titles */
+.track-lyrics .amll-lyric-player {
+  --amll-lp-color: var(--lyric-lit);
+  --amll-lp-font-size: clamp(1.65rem, 3vw, 2.6rem);
+  --amll-lp-hover-bg-color: rgb(255 255 255 / 0.06);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+}
+
+.track-lyrics [class*="_lyricBgLine"] {
+  font-weight: 700;
+}
+
+/* Translation and pronunciation under each line */
+.track-lyrics [class*="_lyricSubLine"] {
+  color: var(--lyric-soft);
+  font-weight: 700;
+  letter-spacing: 0;
 }
 
 /* Resolve timeline: the hatch on bars that are still running drifts sideways */

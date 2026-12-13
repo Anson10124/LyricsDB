@@ -33,8 +33,7 @@ import { resolveTrackArtwork } from "@/lib/artwork";
 import { CoverImage, optimizedCoverUrl } from "@/components/cover-image";
 import { uniqueArtists } from "@/lib/utils";
 import { easeOutExpo, hover, press, rise, spring, stagger } from "@/lib/motion";
-import { AmllPlayer, type LyricsRenderProps } from "@/components/amll-player";
-import { SyncedLyrics } from "@/components/track/synced-lyrics";
+import { AmllPlayer } from "@/components/amll-player";
 import { trackTheme } from "@/lib/palette";
 import { ArtworkPanel, hasArtwork } from "@/components/track/artwork-panel";
 import { isFlightIncoming, useFlightLanding } from "@/lib/artwork-flight";
@@ -48,10 +47,6 @@ const ExportSheet = dynamic(
 );
 
 type TrackTab = "lyrics" | "artwork";
-
-const renderSyncedLyrics = (props: LyricsRenderProps) => (
-  <SyncedLyrics {...props} />
-);
 
 // How far a view slides as it leaves or arrives
 const SWAP_SLIDE_PX = 40;
@@ -784,7 +779,7 @@ export function TrackView({
           <div
             data-swap
             id="track-panel-lyrics"
-            className="relative min-h-0 flex-1"
+            className="track-lyrics relative min-h-0 flex-1"
           >
             {/* Synced lyrics stay mounted (hidden) under the artwork, so the
                 position is kept and the audio preview plays on */}
@@ -792,7 +787,6 @@ export function TrackView({
               <AmllPlayer
                 track={track}
                 rawLyrics={rawLyrics as SyncedLyricsPayload}
-                renderLyrics={renderSyncedLyrics}
                 onPlayingChange={setPlaying}
                 videoAnchor={coverBox}
                 onVideoChange={setShowVideo}
