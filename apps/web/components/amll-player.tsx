@@ -81,12 +81,12 @@ const AmllFullscreenPlayer = dynamic(
 // The playback position changes every 50 ms. It lives outside React state so
 // that only what shows it (the lyrics, the time and the seek bar) re-renders on
 // each tick, rather than the whole player.
-interface PlaybackClock {
+export interface PlaybackClock {
   subscribe: (listener: () => void) => () => void;
   get: () => number;
 }
 
-function useClockTime(clock: PlaybackClock): number {
+export function useClockTime(clock: PlaybackClock): number {
   return useSyncExternalStore(clock.subscribe, clock.get, clock.get);
 }
 
@@ -110,6 +110,18 @@ function ClockedFullscreenPlayer({
 >) {
   const currentTime = useClockTime(clock);
   return <AmllFullscreenPlayer {...props} currentTime={currentTime} />;
+}
+
+export type PlayerLyricLine = ReturnType<typeof convertCompactToAmllLines>[number];
+
+/** What a replacement for the inline AMLL lyrics gets (see renderLyrics) */
+export interface LyricsRenderProps {
+  clock: PlaybackClock;
+  lines: PlayerLyricLine[];
+  // A jump (seek, new song): go straight to the new line, no glide
+  isSeeking: boolean;
+  playing: boolean;
+  onLineClick: (index: number) => void;
 }
 
 interface AmllPlayerProps {
@@ -152,6 +164,8 @@ interface AmllPlayerProps {
   // Hides the whole player, YouTube video included, but keeps it mounted and
   // laid out (AMLL measures its lines), so the position isn't lost
   hidden?: boolean;
+  // Draws the lyrics in place of AMLL's player. Fullscreen keeps AMLL.
+  renderLyrics?: (props: LyricsRenderProps) => React.ReactNode;
 }
 
 export interface PlayerSyncPoint {
@@ -227,9 +241,10 @@ function SeekControls({
               }}
             />
           )}
-          {/* Yellow on the site; the embeddable player keeps its white */}
+          {/* Yellow on the site, the cover's colour on the track page; the
+              embeddable player keeps its white */}
           <div
-            className="relative h-full rounded-full bg-primary in-[.embed-legacy]:bg-white/90"
+            className="relative h-full rounded-full bg-(--track-lit,var(--primary)) in-[.embed-legacy]:bg-white/90"
             style={{ width: `${progressPercent}%` }}
           />
         </div>
@@ -296,6 +311,7 @@ export function AmllPlayer({
   translationLangs,
   pronunciationLangs,
   hidden = false,
+  renderLyrics,
 }: AmllPlayerProps) {
   const followOnly = followOnlyProp ?? Boolean(controls);
   const [isPlaying, setIsPlaying] = useState(true);
@@ -850,9 +866,9 @@ export function AmllPlayer({
     }
   }, [audioOn, previewState, youtubeId, videoFailed]);
 
-  const handleLineClick = useCallback(
-    (event: LyricLineMouseEvent) => {
-      const targetLine = lyricLines[event.lineIndex];
+  const seekToLine = useCallback(
+    (lineIndex: number) => {
+      const targetLine = lyricLines[lineIndex];
       if (targetLine?.startTime === undefined) return;
       if (followOnly) {
         onSeekRequest?.(targetLine.startTime);
@@ -862,6 +878,10 @@ export function AmllPlayer({
       setIsPlaying(true);
     },
     [lyricLines, handleSeek, followOnly, onSeekRequest],
+  );
+  const handleLineClick = useCallback(
+    (event: LyricLineMouseEvent) => seekToLine(event.lineIndex),
+    [seekToLine],
   );
 
   const handleOpenFullscreen = useCallback(() => {
@@ -998,6 +1018,15 @@ export function AmllPlayer({
         }`}
       >
         {/* AMLL handles wheel/touch scrolling itself and springs back to the active line after a few seconds */}
+        {renderLyrics ? (
+          renderLyrics({
+            clock,
+            lines: lyricLines,
+            isSeeking,
+            playing: isPlaying,
+            onLineClick: seekToLine,
+          })
+        ) : (
         <div className="lyrics-mask lyrics-interactive relative z-10 h-full w-full overflow-hidden">
           <ClockedLyricPlayer
             clock={clock}
@@ -1014,6 +1043,7 @@ export function AmllPlayer({
             className="h-full w-full"
           />
         </div>
+        )}
 
         {showBar && (
         <PlayerBar wide={!followOnly}>

@@ -33,8 +33,9 @@ import { resolveTrackArtwork } from "@/lib/artwork";
 import { CoverImage, optimizedCoverUrl } from "@/components/cover-image";
 import { uniqueArtists } from "@/lib/utils";
 import { easeOutExpo, hover, press, rise, spring, stagger } from "@/lib/motion";
-import { AmllPlayer } from "@/components/amll-player";
-import { TrackBackground } from "@/components/track/track-background";
+import { AmllPlayer, type LyricsRenderProps } from "@/components/amll-player";
+import { SyncedLyrics } from "@/components/track/synced-lyrics";
+import { trackTheme } from "@/lib/palette";
 import { ArtworkPanel, hasArtwork } from "@/components/track/artwork-panel";
 import { isFlightIncoming, useFlightLanding } from "@/lib/artwork-flight";
 import { SegmentedTabs } from "@/components/ui/segmented-tabs";
@@ -47,6 +48,10 @@ const ExportSheet = dynamic(
 );
 
 type TrackTab = "lyrics" | "artwork";
+
+const renderSyncedLyrics = (props: LyricsRenderProps) => (
+  <SyncedLyrics {...props} />
+);
 
 // How far a view slides as it leaves or arrives
 const SWAP_SLIDE_PX = 40;
@@ -97,9 +102,9 @@ interface TrackViewProps {
 const glassButton =
   "rond-hover inline-flex items-center justify-center gap-2 rounded-full bg-white/10 text-sm font-semibold text-white/90 ring-1 ring-white/15 backdrop-blur-xl transition-colors hover:bg-white/20 hover:text-white cursor-pointer disabled:cursor-not-allowed disabled:opacity-50";
 
-// The yellow call to action
+// The call to action: yellow, or the cover's own colour when it has a palette
 const primaryButton =
-  "rond-hover inline-flex items-center justify-center gap-2 rounded-full bg-primary font-bold text-primary-foreground shadow-lg shadow-black/25 transition-[filter] hover:brightness-105 cursor-pointer";
+  "rond-hover inline-flex items-center justify-center gap-2 rounded-full bg-(--track-lit,var(--primary)) font-bold text-(--track-on-lit,var(--primary-foreground)) shadow-lg shadow-black/25 transition-[filter] hover:brightness-110 cursor-pointer";
 
 function platformLinks(track: SanitizedTrack<TrackRecord>) {
   return [
@@ -137,7 +142,7 @@ function PlatformLinks({ track }: { track: SanitizedTrack<TrackRecord> }) {
           whileHover={hover}
           whileTap={press}
           transition={spring.bouncy}
-          className="rond-hover inline-flex items-center gap-1 rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold text-white/80 transition-colors hover:bg-white/20 hover:text-white"
+          className="rond-hover inline-flex items-center gap-1 rounded-full bg-[color-mix(in_srgb,var(--lyric-lit)_10%,transparent)] px-3 py-1.5 text-xs font-bold text-(--lyric-soft) transition-colors hover:bg-[color-mix(in_srgb,var(--lyric-lit)_18%,transparent)] hover:text-(--lyric-lit)"
         >
           {link.label}
           <ExternalLink className="size-3" />
@@ -366,7 +371,7 @@ function TrackCover({
 function PlainLyrics({ text }: { text: string }) {
   return (
     <div className="lyrics-mask h-full overflow-y-auto px-2 py-[18%]">
-      <p className="whitespace-pre-line text-2xl font-semibold leading-snug text-white/85 sm:text-3xl font-lyrics">
+      <p className="whitespace-pre-line text-2xl font-extrabold leading-snug tracking-tight text-(--lyric-lit) sm:text-3xl font-lyrics">
         {text}
       </p>
     </div>
@@ -535,15 +540,18 @@ export function TrackView({
   const artwork = resolveTrackArtwork(track.artwork, 1000);
   const videoCover = artwork.videoCover;
   // The still cover goes through next/image, which picks its own size. The
-  // video poster needs a plain URL: 400px is the cover's widest size. The
-  // background only samples colours for a blurred gradient, so it gets a
-  // much smaller copy.
+  // video poster needs a plain URL: 400px is the cover's widest size.
   const posterCover = artwork.imageCover
     ? optimizedCoverUrl(artwork.imageCover, 400)
     : undefined;
-  const backgroundCover = artwork.imageCover
-    ? optimizedCoverUrl(artwork.imageCover, 128)
-    : undefined;
+  // The cover's palette, made readable on the page's dark background. Without
+  // one the page keeps the site's white text and yellow buttons.
+  const theme = trackTheme(track.artwork);
+  const themeStyle = {
+    "--lyric-lit": theme?.lit ?? "#ffffff",
+    "--lyric-soft": theme?.soft ?? "rgb(255 255 255 / 0.68)",
+    ...(theme && { "--track-lit": theme.lit, "--track-on-lit": "#111111" }),
+  } as React.CSSProperties;
   const artistLine =
     uniqueArtists(track.artists).join(", ") || "Unknown Artist";
   const isSynced = Array.isArray(rawLyrics);
@@ -554,12 +562,10 @@ export function TrackView({
       : null;
 
   return (
-    <div className="dark relative h-svh overflow-hidden text-white">
-      <TrackBackground
-        imageCover={backgroundCover}
-        videoCover={videoCover}
-        playing={playing}
-      />
+    <div
+      style={themeStyle}
+      className="dark relative h-svh overflow-hidden bg-background text-white"
+    >
 
       {/* Fixed to one screen: details take what they need, lyrics fill the
           rest. The artwork tab has the whole width to itself. The tab switcher
@@ -654,9 +660,8 @@ export function TrackView({
 
             <motion.div variants={rise} className="flex min-w-0 flex-col gap-1">
               <h1
-                className={`line-clamp-2 font-extrabold leading-tight tracking-tight text-balance wrap-anywhere sm:text-3xl phone:text-xl ${
-                  showVideo ? "text-lg" : "text-2xl"
-                }`}
+                // One size with and without audio, so turning it on moves nothing
+                className="line-clamp-3 text-lg font-black leading-[1.05] tracking-tight text-balance wrap-anywhere text-(--lyric-lit) sm:text-2xl phone:line-clamp-2 phone:text-xl"
                 title={track.title}
               >
                 {track.title}
@@ -670,7 +675,7 @@ export function TrackView({
                     className="hidden size-4 shrink-0 text-allo-green phone:block"
                   />
                 )}
-                <p className="truncate text-base font-medium text-white/75 sm:text-lg phone:text-sm">
+                <p className="truncate text-base font-bold text-(--lyric-soft) sm:text-lg phone:text-sm">
                   {artistLine}
                 </p>
               </div>
@@ -787,6 +792,7 @@ export function TrackView({
               <AmllPlayer
                 track={track}
                 rawLyrics={rawLyrics as SyncedLyricsPayload}
+                renderLyrics={renderSyncedLyrics}
                 onPlayingChange={setPlaying}
                 videoAnchor={coverBox}
                 onVideoChange={setShowVideo}
