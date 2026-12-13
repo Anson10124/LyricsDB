@@ -234,9 +234,10 @@ body:has(.embed-legacy) {
   font-family: var(--font-outfit), ui-sans-serif, system-ui, sans-serif;
 }
 
-#nd-sidebar [data-active="true"] {
-  color: var(--primary) !important;
-  background-color: color-mix(in oklab, var(--primary) 14%, transparent) !important;
+/* The docs sidebar's current page: a yellow pill */
+:is(#nd-sidebar, #nd-sidebar-mobile) [data-active="true"] {
+  color: var(--primary-foreground) !important;
+  background-color: var(--primary) !important;
 }
 
 [data-active="true"] {
@@ -428,5 +429,61 @@ body:has(.embed-legacy) {
 @media (prefers-reduced-motion: reduce) {
   .timeline-hatch {
     animation: none;
+  }
+}
+
+/*
+ * The docs (fumadocs), rounded off to match the rest of the site: pill-shaped
+ * sidebar items with the current page in yellow, heavier headings and the
+ * site's softer corners on callouts, cards and code blocks.
+ */
+.docs-allo {
+  /* A pill on one line; an item that wraps keeps soft corners */
+  :is(#nd-sidebar, #nd-sidebar-mobile) :is(a, button):is(.rounded-lg, .rounded-md) {
+    border-radius: 1.125rem;
+    font-weight: 600;
+  }
+  :is(#nd-sidebar, #nd-sidebar-mobile) a:not([data-active="true"]) {
+    padding-inline: 0.75rem;
+  }
+  :is(#nd-sidebar, #nd-sidebar-mobile) a[data-active="true"] {
+    padding-inline: 0.75rem;
+    font-weight: 700;
+  }
+  /* The API method badge (GET, POST...) reads in the pill's dark text */
+  :is(#nd-sidebar, #nd-sidebar-mobile) a[data-active="true"] * {
+    color: inherit !important;
+  }
+
+  /* Headings: heavy, like the rest of the site */
+  h1 {
+    font-weight: 900;
+    letter-spacing: -0.02em;
+  }
+  .prose :is(h2, h3) {
+    font-weight: 800;
+    letter-spacing: -0.01em;
+  }
+
+  /* Callouts, cards and code blocks */
+  .prose :is(.rounded-xl, .rounded-lg):not(code) {
+    border-radius: var(--site-card-r);
+  }
+  .prose figure.shiki,
+  .prose pre {
+    border-radius: var(--site-row-r);
+  }
+
+  /* API pages: the method/URL bar is a pill, and its "Try in Playground"
+     button a pill inside it with the same gap all round */
+  .not-prose.min-h-11.rounded-xl {
+    border-radius: 9999px;
+  }
+  .not-prose.min-h-11 > button {
+    height: 2rem;
+    font-weight: 700;
+  }
+  button.rounded-\[5px\] {
+    border-radius: 9999px;
   }
 }
