@@ -3,13 +3,6 @@
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import type { LibraryDailyStats } from "@repo/types";
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import {
   ChartContainer,
   ChartTooltip,
   ChartTooltipContent,
@@ -64,19 +57,16 @@ export function TracksOverTimeChart({
   const added = days.reduce((sum, d) => sum + d.count, 0);
 
   return (
-    <Card className="h-full">
-      <CardHeader>
-        <CardTitle>Tracks over time</CardTitle>
-        <CardDescription>
-          Last 30 days - {formatCount(total)} cached (+{formatCount(added)})
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="flex-1">
+    <div className="flex flex-col gap-4">
+      <p className="text-sm font-semibold text-muted-foreground">
+        <span className="text-2xl font-black text-primary tabular-nums">+{formatCount(added)}</span>{" "}
+        in the last 30 days
+      </p>
         <ChartContainer
           config={chartConfig}
-          className="aspect-auto h-full min-h-56 w-full"
+          className="aspect-auto h-64 w-full"
         >
-          <AreaChart data={points} margin={{ top: 8, left: 0, right: 8 }}>
+          <AreaChart data={points} margin={{ top: 8, left: -4, right: 4 }}>
             <defs>
               <linearGradient id="fill-total" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="5%" stopColor="var(--color-total)" stopOpacity={0.35} />
@@ -123,7 +113,6 @@ export function TracksOverTimeChart({
             />
           </AreaChart>
         </ChartContainer>
-      </CardContent>
-    </Card>
+    </div>
   );
 }
