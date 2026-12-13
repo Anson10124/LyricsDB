@@ -37,7 +37,7 @@ const SCROLL_EASE = [0.65, 0, 0.35, 1] as const;
 // The soft edge between sung and unsung, as a share of the text size. It
 // runs across the whole line, so it spills from one word onto the next.
 const FADE_WIDTH = 0.5;
-// Lines synced as a whole light up this quickly, rather than over the line
+// A one-word line in word-synced lyrics lights up this quickly at most
 const WHOLE_LINE_SWEEP_MS = 400;
 // The gap a space leaves between words, as a share of the text size
 const SPACE_WIDTH = 0.26;
@@ -82,6 +82,18 @@ function groupRows(lines: PlayerLyricLine[]) {
     else rows.push({ line, index, backing: [] });
   });
   return rows;
+}
+
+/**
+ * Whether the song has no word timing, only a time for each line. The same
+ * rule as hasWordTiming in @repo/lyrics, which classifies stored lyrics.
+ */
+function isLineSynced(lines: PlayerLyricLine[]) {
+  return (
+    lines.filter(
+      (line) => new Set(line.words.map((word) => word.startTime)).size > 1,
+    ).length < 2
+  );
 }
 
 /** Each pause long enough for dots, as the index of the line after it */
@@ -188,7 +200,7 @@ function SungWords({
 }) {
   const rootRef = useRef<HTMLSpanElement | null>(null);
   const pieces = useMemo(() => splitWords(sourceWords), [sourceWords]);
-  // A line synced as a whole is one word: it sweeps quickly instead
+  // A line that is one word sweeps quickly instead
   const words = useMemo(
     () =>
       sourceWords.length === 1
@@ -312,12 +324,14 @@ function LineText({
   line,
   focused,
   browsing,
+  lineSynced,
   clock,
   playing,
 }: {
   line: PlayerLyricLine;
   focused: boolean;
   browsing: boolean;
+  lineSynced: boolean;
   clock: PlaybackClock;
   playing: boolean;
 }) {
@@ -338,7 +352,8 @@ function LineText({
               : "text-[color-mix(in_srgb,var(--lyric-lit)_34%,transparent)]",
         )}
       >
-        {focused ? (
+        {/* Without word timing the whole line lights at once, by its colour */}
+        {focused && !lineSynced ? (
           <SungWords words={line.words} clock={clock} playing={playing} />
         ) : (
           lineText(line)
@@ -379,6 +394,7 @@ const LyricRow = memo(function LyricRow({
   backing,
   focused,
   browsing,
+  lineSynced,
   clock,
   playing,
   onClick,
@@ -389,6 +405,7 @@ const LyricRow = memo(function LyricRow({
   focused: boolean;
   // The visitor is scrolling: everything easier to read and pick
   browsing: boolean;
+  lineSynced: boolean;
   clock: PlaybackClock;
   playing: boolean;
   onClick: (index: number) => void;
@@ -405,6 +422,7 @@ const LyricRow = memo(function LyricRow({
         line={line}
         focused={focused}
         browsing={browsing}
+        lineSynced={lineSynced}
         clock={clock}
         playing={playing}
       />
@@ -414,6 +432,7 @@ const LyricRow = memo(function LyricRow({
           line={bg.line}
           focused={focused}
           browsing={browsing}
+          lineSynced={lineSynced}
           clock={clock}
           playing={playing}
         />
@@ -603,7 +622,8 @@ function InterludeDots({
 
 /**
  * The track page's synced lyrics, in place of AMLL's player: big lines in the
- * cover's colours, the one being sung lit word by word. The list scrolls
+ * cover's colours, the one being sung lit word by word (or all at once when
+ * the lyrics are only synced by line). The list scrolls
  * smoothly to each new line. Scrolling it by hand stops that, until the
  * "Jump to current line" button or a line is pressed.
  */
@@ -619,6 +639,7 @@ export function SyncedLyrics({
 
   const gaps = useMemo(() => findGaps(lines), [lines]);
   const rows = useMemo(() => groupRows(lines), [lines]);
+  const lineSynced = useMemo(() => isLineSynced(lines), [lines]);
   const getPosition = useCallback(
     () => positionAt(lines, gaps, clock.get()),
     [lines, gaps, clock],
@@ -796,6 +817,7 @@ export function SyncedLyrics({
                   backing={backing}
                   focused={focus === index && interlude < 0}
                   browsing={browsing}
+                  lineSynced={lineSynced}
                   clock={clock}
                   playing={playing}
                   onClick={handleLineClick}
