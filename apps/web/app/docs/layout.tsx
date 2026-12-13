@@ -13,13 +13,16 @@ export default function Layout({ children }: { children: ReactNode }) {
     <RootProvider
       theme={{ forcedTheme: "dark", defaultTheme: "dark", enableSystem: false }}
     >
-      <DocsLayout
-        tree={source.pageTree}
-        {...baseOptions}
-        sidebar={{ prefetch: false }}
-      >
-        {children}
-      </DocsLayout>
+      {/* docs-allo scopes the styles in globals.css that round fumadocs off */}
+      <div className="docs-allo contents">
+        <DocsLayout
+          tree={source.pageTree}
+          {...baseOptions}
+          sidebar={{ prefetch: false }}
+        >
+          {children}
+        </DocsLayout>
+      </div>
     </RootProvider>
   );
 }
