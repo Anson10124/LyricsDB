@@ -32,11 +32,12 @@ import type {
 import { resolveTrackArtwork } from "@/lib/artwork";
 import { CoverImage, optimizedCoverUrl } from "@/components/cover-image";
 import { uniqueArtists } from "@/lib/utils";
-import { easeOutExpo, press, rise, spring, stagger } from "@/lib/motion";
+import { easeOutExpo, hover, press, rise, spring, stagger } from "@/lib/motion";
 import { AmllPlayer } from "@/components/amll-player";
 import { TrackBackground } from "@/components/track/track-background";
 import { ArtworkPanel, hasArtwork } from "@/components/track/artwork-panel";
 import { isFlightIncoming, useFlightLanding } from "@/lib/artwork-flight";
+import { SegmentedTabs } from "@/components/ui/segmented-tabs";
 
 // The export sheet carries every lyrics format converter (TTML, XML, LRC…), so
 // it is only fetched once someone opens it
@@ -58,7 +59,7 @@ const TRACK_TABS: { key: TrackTab; label: string }[] = [
   { key: "artwork", label: "Artwork" },
 ];
 
-/** Lyrics / Artwork switch above the right column, with a sliding pill */
+/** Lyrics / Artwork switch above the right column, with a springing pill */
 function TrackTabs({
   tab,
   onChange,
@@ -68,39 +69,16 @@ function TrackTabs({
 }) {
   return (
     // Glides to the middle of its new column when the layout changes
-    <motion.div
-      layout="position"
-      transition={spring.smooth}
-      role="tablist"
-      aria-label="Track view"
-      className="pointer-events-auto flex w-fit gap-1 rounded-full bg-white/10 p-1 ring-1 ring-white/15 backdrop-blur-xl"
-    >
-      {TRACK_TABS.map((item) => {
-        const selected = tab === item.key;
-        return (
-          <button
-            key={item.key}
-            type="button"
-            role="tab"
-            id={`track-tab-${item.key}`}
-            aria-selected={selected}
-            aria-controls={`track-panel-${item.key}`}
-            onClick={() => onChange(item.key)}
-            className={`relative rounded-full px-3.5 py-1 text-xs font-semibold tracking-wide transition-colors cursor-pointer ${
-              selected ? "text-black" : "text-white/70 hover:text-white"
-            }`}
-          >
-            {selected && (
-              <motion.span
-                layoutId="track-view-tab"
-                transition={spring.snappy}
-                className="absolute inset-0 rounded-full bg-white shadow-sm"
-              />
-            )}
-            <span className="relative">{item.label}</span>
-          </button>
-        );
-      })}
+    <motion.div layout="position" transition={spring.smooth} className="pointer-events-auto">
+      <SegmentedTabs
+        items={TRACK_TABS}
+        value={tab}
+        onChange={onChange}
+        label="Track view"
+        tone="glass"
+        tabId={(key) => `track-tab-${key}`}
+        panelId={(key) => `track-panel-${key}`}
+      />
     </motion.div>
   );
 }
@@ -117,7 +95,11 @@ interface TrackViewProps {
 }
 
 const glassButton =
-  "inline-flex items-center justify-center gap-2 rounded-full bg-white/10 text-sm font-medium text-white/85 ring-1 ring-white/15 backdrop-blur-xl transition-colors hover:bg-white/20 hover:text-white cursor-pointer disabled:cursor-not-allowed disabled:opacity-50";
+  "rond-hover inline-flex items-center justify-center gap-2 rounded-full bg-white/10 text-sm font-semibold text-white/90 ring-1 ring-white/15 backdrop-blur-xl transition-colors hover:bg-white/20 hover:text-white cursor-pointer disabled:cursor-not-allowed disabled:opacity-50";
+
+// The yellow call to action
+const primaryButton =
+  "rond-hover inline-flex items-center justify-center gap-2 rounded-full bg-primary font-bold text-primary-foreground shadow-lg shadow-black/25 transition-[filter] hover:brightness-105 cursor-pointer";
 
 function platformLinks(track: SanitizedTrack<TrackRecord>) {
   return [
@@ -152,9 +134,10 @@ function PlatformLinks({ track }: { track: SanitizedTrack<TrackRecord> }) {
           href={link.href}
           target="_blank"
           rel="noreferrer"
+          whileHover={hover}
           whileTap={press}
-          transition={spring.snappy}
-          className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-1 text-xs font-medium text-white/75 transition-colors hover:bg-white/20 hover:text-white"
+          transition={spring.bouncy}
+          className="rond-hover inline-flex items-center gap-1 rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold text-white/80 transition-colors hover:bg-white/20 hover:text-white"
         >
           {link.label}
           <ExternalLink className="size-3" />
@@ -220,8 +203,9 @@ function MoreMenu({
         ref={buttonRef}
         type="button"
         onClick={() => setOpen((prev) => !prev)}
+        whileHover={hover}
         whileTap={press}
-        transition={spring.snappy}
+        transition={spring.bouncy}
         aria-label="More"
         aria-expanded={open}
         className={`${glassButton} size-10`}
@@ -236,12 +220,12 @@ function MoreMenu({
       <AnimatePresence>
         {open && (
           <motion.div
-            initial={{ opacity: 0, scale: 0.94 }}
+            initial={{ opacity: 0, scale: 0.8 }}
             animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.96 }}
-            transition={spring.snappy}
+            exit={{ opacity: 0, scale: 0.9, transition: { duration: 0.12 } }}
+            transition={{ ...spring.pop, opacity: { duration: 0.15 } }}
             // Opens over the lyrics, never over the YouTube player
-            className="absolute top-full right-0 mt-2 max-h-[calc(100svh-21.5rem)] w-56 origin-top-right overflow-y-auto rounded-(--site-card-r) phone-wide:max-h-none bg-neutral-900/90 p-(--site-gutter) shadow-2xl shadow-black/50 ring-1 ring-white/15 backdrop-blur-2xl phone-wide:top-auto phone-wide:right-auto phone-wide:bottom-0 phone-wide:left-full phone-wide:mt-0 phone-wide:ml-3 phone-wide:origin-bottom-left"
+            className="absolute top-full right-0 mt-2 max-h-[calc(100svh-21.5rem)] w-56 origin-top-right overflow-y-auto rounded-(--site-card-r) phone-wide:max-h-none bg-popover/90 p-(--site-gutter) shadow-2xl shadow-black/50 ring-1 ring-white/15 backdrop-blur-2xl phone-wide:top-auto phone-wide:right-auto phone-wide:bottom-0 phone-wide:left-full phone-wide:mt-0 phone-wide:ml-3 phone-wide:origin-bottom-left"
           >
             {canMark && (
               <button
@@ -391,9 +375,16 @@ function PlainLyrics({ text }: { text: string }) {
 
 function NoLyrics() {
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-3 text-center text-white/60">
-      <Music2 className="size-10" />
-      <p className="text-sm font-medium">
+    <div className="flex h-full flex-col items-center justify-center gap-3 text-center text-white/70">
+      <motion.span
+        initial={{ scale: 0.5, rotate: -20, opacity: 0 }}
+        animate={{ scale: 1, rotate: 0, opacity: 1 }}
+        transition={{ ...spring.pop, delay: 0.3 }}
+        className="flex size-16 items-center justify-center rounded-full bg-white/10"
+      >
+        <Music2 className="size-8" strokeWidth={2.25} />
+      </motion.span>
+      <p className="text-base font-semibold">
         We couldn&apos;t find lyrics for this track.
       </p>
     </div>
@@ -618,6 +609,7 @@ export function TrackView({
               variants={rise}
               type="button"
               onClick={onBack}
+              whileHover={hover}
               whileTap={press}
               title="Search another song"
               // Phones: in the free space left of the cover
@@ -662,7 +654,7 @@ export function TrackView({
 
             <motion.div variants={rise} className="flex min-w-0 flex-col gap-1">
               <h1
-                className={`line-clamp-2 font-bold leading-tight tracking-tight text-balance wrap-anywhere sm:text-3xl phone:text-xl ${
+                className={`line-clamp-2 font-extrabold leading-tight tracking-tight text-balance wrap-anywhere sm:text-3xl phone:text-xl ${
                   showVideo ? "text-lg" : "text-2xl"
                 }`}
                 title={track.title}
@@ -675,7 +667,7 @@ export function TrackView({
                   <BadgeCheck
                     role="img"
                     aria-label="Verified"
-                    className="hidden size-4 shrink-0 text-emerald-300 phone:block"
+                    className="hidden size-4 shrink-0 text-allo-green phone:block"
                   />
                 )}
                 <p className="truncate text-base font-medium text-white/75 sm:text-lg phone:text-sm">
@@ -696,11 +688,12 @@ export function TrackView({
             <motion.button
               type="button"
               onClick={() => setSheetOpen(true)}
+              whileHover={hover}
               whileTap={press}
-              transition={spring.snappy}
+              transition={spring.bouncy}
               aria-label="Get lyrics"
               title="Get lyrics"
-              className="inline-flex size-10 items-center justify-center rounded-full bg-white text-black shadow-lg shadow-black/20 transition-colors hover:bg-white/90 cursor-pointer"
+              className={`${primaryButton} size-10`}
             >
               <FileDown className="size-4" />
             </motion.button>
@@ -719,11 +712,11 @@ export function TrackView({
             <motion.button
               type="button"
               onClick={() => setSheetOpen(true)}
-              whileHover={{ scale: 1.03 }}
+              whileHover={hover}
               whileTap={press}
-              transition={spring.snappy}
+              transition={spring.bouncy}
               title="Get lyrics"
-              className="inline-flex items-center justify-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-semibold text-black shadow-lg shadow-black/20 transition-colors hover:bg-white/90 cursor-pointer"
+              className={`${primaryButton} h-10 px-5 text-sm`}
             >
               <FileDown className="size-4" />
               Get lyrics
@@ -733,7 +726,7 @@ export function TrackView({
               (track.isVerified ? (
                 <span
                   title="This track has been confirmed correct"
-                  className="inline-flex items-center justify-center gap-1.5 rounded-full bg-emerald-400/15 px-3 py-2 text-sm font-medium text-emerald-300 ring-1 ring-emerald-300/25 backdrop-blur-xl"
+                  className="inline-flex h-10 items-center justify-center gap-1.5 rounded-full bg-allo-green/15 px-4 text-sm font-bold text-allo-green ring-1 ring-allo-green/30 backdrop-blur-xl"
                 >
                   <BadgeCheck className="size-4" />
                   Verified
@@ -743,10 +736,11 @@ export function TrackView({
                   type="button"
                   onClick={onMarkCorrect}
                   disabled={isMarkingCorrect}
+                  whileHover={hover}
                   whileTap={press}
-                  transition={spring.snappy}
+                  transition={spring.bouncy}
                   title="Confirm this track's metadata and lyrics are correct"
-                  className={`${glassButton} px-3.5 py-2`}
+                  className={`${glassButton} h-10 px-4`}
                 >
                   <CircleCheck
                     className={`size-4 ${isMarkingCorrect ? "animate-pulse" : ""}`}
@@ -761,11 +755,12 @@ export function TrackView({
                 type="button"
                 onClick={onEdit}
                 disabled={isMarkingCorrect}
+                whileHover={hover}
                 whileTap={press}
-                transition={spring.snappy}
+                transition={spring.bouncy}
                 aria-label="Edit lyrics"
                 title="Edit or refetch lyrics, or fix platform IDs"
-                className={`${glassButton} size-9`}
+                className={`${glassButton} size-10`}
               >
                 <PencilLine className="size-4" />
               </motion.button>
@@ -811,8 +806,10 @@ export function TrackView({
                 <motion.button
                   type="button"
                   onClick={() => setSheetOpen(true)}
+                  whileHover={hover}
                   whileTap={press}
-                  className={`${glassButton} px-4 py-2`}
+                  transition={spring.bouncy}
+                  className={`${primaryButton} h-10 px-5 text-sm`}
                 >
                   <FileDown className="size-4" />
                   Open lyrics

@@ -2,13 +2,8 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import {
-  AnimatePresence,
-  motion,
-  useDragControls,
-  type PanInfo,
-} from "motion/react";
-import { Check, ChevronDown, Copy, X } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import { Check, ChevronDown, Copy } from "lucide-react";
 import type {
   SanitizedTrack,
   SyncedLyricsPayload,
@@ -37,7 +32,9 @@ import {
   type LayerSummary,
 } from "@/lib/lyric-layers";
 import { LyricsCodeViewer } from "@/components/lyrics-code-viewer";
-import { fade, press, spring } from "@/lib/motion";
+import { press, spring } from "@/lib/motion";
+import { Sheet } from "@/components/ui/sheet";
+import { SegmentedTabs } from "@/components/ui/segmented-tabs";
 import { cn } from "@/lib/utils";
 
 type SheetTab = Exclude<LyricsViewFormat, "synced"> | "api";
@@ -189,7 +186,7 @@ function LayerDropdown({
         ref={buttonRef}
         type="button"
         whileTap={press}
-        transition={spring.snappy}
+        transition={spring.bouncy}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? `${id}-list` : undefined}
@@ -197,9 +194,9 @@ function LayerDropdown({
         onClick={() => (open ? setOpen(false) : openList())}
         onKeyDown={onButtonKeyDown}
         className={cn(
-          "flex h-8 max-w-full cursor-pointer items-center gap-1.5 rounded-full pr-2.5 pl-3.5 text-xs phone:h-11 phone:w-full phone:rounded-(--site-card-r) phone:pl-3.5 font-semibold ring-1 transition-colors focus-visible:outline-none focus-visible:ring-white/40",
+          "rond-hover flex h-9 max-w-full cursor-pointer items-center gap-1.5 rounded-full pr-3 pl-4 text-xs phone:h-11 phone:w-full phone:rounded-(--site-card-r) phone:pl-3.5 font-bold ring-1 transition-colors focus-visible:outline-none focus-visible:ring-primary",
           choice
-            ? "bg-white/10 text-white ring-white/15 hover:bg-white/15"
+            ? "bg-primary/15 text-white ring-primary/40 hover:bg-primary/25"
             : "bg-white/5 text-white/55 ring-white/10 hover:bg-white/10 hover:text-white",
         )}
       >
@@ -238,11 +235,11 @@ function LayerDropdown({
             aria-label={`${label} language`}
             aria-activedescendant={optionId(active)}
             onKeyDown={onListKeyDown}
-            initial={{ opacity: 0, scale: 0.96, y: -4 }}
+            initial={{ opacity: 0, scale: 0.85, y: -6 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.97, y: -2 }}
-            transition={spring.snappy}
-            className="absolute top-full left-0 z-30 mt-2 flex max-h-[min(20rem,50dvh)] w-76 max-w-[calc(100vw-2.5rem)] origin-top-left phone:right-5 phone:left-5 phone:w-auto phone:max-w-none phone:origin-top flex-col gap-0.5 overflow-y-auto rounded-(--site-card-r) bg-neutral-900/95 p-1.5 text-white shadow-2xl shadow-black/40 ring-1 ring-white/15 backdrop-blur-2xl focus-visible:outline-none"
+            exit={{ opacity: 0, scale: 0.92, y: -4, transition: { duration: 0.12 } }}
+            transition={{ ...spring.pop, opacity: { duration: 0.15 } }}
+            className="absolute top-full left-0 z-30 mt-2 flex max-h-[min(20rem,50dvh)] w-76 max-w-[calc(100vw-2.5rem)] origin-top-left phone:right-5 phone:left-5 phone:w-auto phone:max-w-none phone:origin-top flex-col gap-0.5 overflow-y-auto rounded-(--site-card-r) bg-popover p-1.5 text-white shadow-2xl shadow-black/40 ring-1 ring-white/15 backdrop-blur-2xl focus-visible:outline-none"
           >
             {items.map((item, i) => {
               const selected = i === selectedIndex;
@@ -257,7 +254,7 @@ function LayerDropdown({
                   onClick={() => pick(item)}
                   className={cn(
                     "flex cursor-pointer items-center gap-2.5 rounded-(--site-row-r) px-2.5 py-2 text-sm font-medium transition-colors",
-                    i === active ? "bg-white/10 text-white" : "text-white/75",
+                    i === active ? "bg-white/8 text-white" : "text-white/75",
                   )}
                 >
                   <Check
@@ -313,10 +310,10 @@ function ApiSnippet({ trackId, layerQuery }: { trackId: string; layerQuery: stri
   };
 
   return (
-    <div className="flex h-full flex-col gap-4 overflow-y-auto rounded-(--site-card-r) bg-zinc-950/90 p-5 text-zinc-100 ring-1 ring-white/10">
+    <div className="flex h-full flex-col gap-4 overflow-y-auto rounded-(--site-card-r) bg-background p-5 text-zinc-100 ring-1 ring-white/8">
       {snippets.map((snippet) => (
         <div key={snippet.label} className="flex flex-col gap-2">
-          <p className="text-xs font-medium text-zinc-400">{snippet.label}</p>
+          <p className="text-xs font-bold text-zinc-400">{snippet.label}</p>
           <div className="flex items-center gap-2 rounded-full bg-white/5 p-1 pl-3 ring-1 ring-white/10">
             <code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap py-2 font-mono text-xs">
               {snippet.command}
@@ -324,13 +321,13 @@ function ApiSnippet({ trackId, layerQuery }: { trackId: string; layerQuery: stri
             <motion.button
               type="button"
               whileTap={press}
-              transition={spring.snappy}
+              transition={spring.bouncy}
               onClick={() => copy(snippet.command)}
               aria-label={`Copy ${snippet.label} command`}
               className="flex size-8 shrink-0 items-center justify-center rounded-full text-zinc-400 transition-colors hover:bg-white/10 hover:text-white cursor-pointer"
             >
               {copied === snippet.command ? (
-                <Check className="size-4 text-emerald-400" />
+                <Check className="size-4 text-allo-green" />
               ) : (
                 <Copy className="size-4" />
               )}
@@ -382,22 +379,6 @@ export function ExportSheet({
 }: ExportSheetProps) {
   const hasLyrics = Boolean(rawLyrics);
   const [tab, setTab] = useState<SheetTab>(hasLyrics ? "ttml" : "metadata");
-  const dragControls = useDragControls();
-  const closeRef = useRef<HTMLButtonElement | null>(null);
-
-  // Escape closes, and the page behind doesn't scroll while the sheet is up
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    closeRef.current?.focus();
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      document.body.style.overflow = overflow;
-    };
-  }, [open, onClose]);
 
   // ---------- translation and pronunciation languages ----------
 
@@ -569,173 +550,87 @@ export function ExportSheet({
     );
   }, [rawLyrics, shownLyrics, tab, track, choices.translation?.lang, choices.pronunciation?.lang]);
 
-  const handleDragEnd = (_: unknown, info: PanInfo) => {
-    if (info.offset.y > 120 || info.velocity.y > 600) onClose();
-  };
-
   return (
-    <AnimatePresence>
-      {open && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center">
-          <motion.div
-            key="backdrop"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={fade}
-            onClick={onClose}
-            className="absolute inset-0 bg-black/50 backdrop-blur-sm"
-          />
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title="Get lyrics"
+      description="Copy or download in any format, or call the API"
+      className="h-[86dvh]"
+    >
+      <div className="px-6">
+        <SegmentedTabs
+          items={TABS.map((item) => ({
+            key: item.key,
+            label: item.label,
+            disabled: item.needsLyrics && !hasLyrics,
+          }))}
+          value={tab}
+          onChange={setTab}
+          label="Format"
+        />
+      </div>
 
-          <motion.div
-            key="sheet"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Get lyrics"
-            initial={{ y: "100%" }}
-            animate={{ y: 0 }}
-            exit={{ y: "100%" }}
-            transition={spring.soft}
-            drag="y"
-            dragListener={false}
-            dragControls={dragControls}
-            dragConstraints={{ top: 0, bottom: 0 }}
-            dragElastic={{ top: 0.05, bottom: 0.8 }}
-            onDragEnd={handleDragEnd}
-            className="relative flex h-[86dvh] w-full max-w-4xl flex-col rounded-t-(--site-r) bg-zinc-900/85 text-white shadow-2xl ring-1 ring-white/10 backdrop-blur-2xl"
-          >
-            {/* Grab area: dragging here pulls the sheet down */}
-            <div
-              onPointerDown={(e) => dragControls.start(e)}
-              className="flex cursor-grab touch-none flex-col gap-4 px-5 pt-2.5 pb-4 active:cursor-grabbing"
-            >
-              <div className="mx-auto h-1.5 w-10 rounded-full bg-white/25" />
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <h2 className="text-lg font-bold tracking-tight">
-                    Get lyrics
-                  </h2>
-                  <p className="text-xs text-white/55">
-                    Copy or download in any format, or call the API
-                  </p>
-                </div>
-                <motion.button
-                  ref={closeRef}
-                  type="button"
-                  whileTap={press}
-                  transition={spring.snappy}
-                  onClick={onClose}
-                  onPointerDown={(e) => e.stopPropagation()}
-                  aria-label="Close"
-                  className="flex size-9 items-center justify-center rounded-full bg-white/10 text-white/70 transition-colors hover:bg-white/20 hover:text-white cursor-pointer"
-                >
-                  <X className="size-4" />
-                </motion.button>
-              </div>
-            </div>
-
-            {/* Segmented control with a sliding selection pill */}
-            <div className="px-5">
-              <div
-                role="tablist"
-                aria-label="Format"
-                className="flex gap-1 overflow-x-auto rounded-full bg-white/5 p-1 ring-1 ring-white/10"
-              >
-                {TABS.map((item) => {
-                  const disabled = item.needsLyrics && !hasLyrics;
-                  const selected = tab === item.key;
-                  return (
-                    <button
-                      key={item.key}
-                      type="button"
-                      role="tab"
-                      aria-selected={selected}
-                      disabled={disabled}
-                      onClick={() => setTab(item.key)}
-                      className={cn(
-                        "relative shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold tracking-wide transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-35",
-                        selected
-                          ? "text-black"
-                          : "text-white/65 hover:text-white",
-                      )}
-                    >
-                      {selected && (
-                        <motion.span
-                          layoutId="export-sheet-tab"
-                          transition={spring.snappy}
-                          className="absolute inset-0 rounded-full bg-white shadow-sm"
-                        />
-                      )}
-                      <span className="relative">{item.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Which translation and pronunciation the lyrics carry */}
-            {showLayerPicker && (
-              <div className="relative flex min-h-8 flex-wrap items-center gap-2 px-5 pt-3 phone:grid phone:grid-cols-2">
-                {NO_LAYER_FORMATS.includes(tab) ? (
-                  <p className="text-xs text-white/50">
-                    {tab.toUpperCase()} has no translation or pronunciation lines. Pick
-                    TTML, LRC, ESLRC, ASS or JSON to include them.
-                  </p>
-                ) : (
-                  <>
-                    {LAYER_KINDS.map(
-                      (kind) =>
-                        options[kind].length > 0 && (
-                          <LayerDropdown
-                            key={kind}
-                            kind={kind}
-                            options={options[kind]}
-                            choice={choices[kind]}
-                            onChoose={(choice) => choose(kind, choice)}
-                          />
-                        ),
-                    )}
-                    {layersLoading && (
-                      <span className="text-xs text-white/45" aria-live="polite">
-                        Loading…
-                      </span>
-                    )}
-                    {layersFailed && (
-                      <span className="text-xs text-red-300/80" aria-live="polite">
-                        Couldn&apos;t load these languages
-                      </span>
-                    )}
-                  </>
-                )}
-              </div>
-            )}
-
-            <div className="min-h-0 flex-1 px-5 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
-              <AnimatePresence mode="wait" initial={false}>
-                <motion.div
-                  key={tab}
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -4 }}
-                  transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                  className="h-full"
-                >
-                  {tab === "api" ? (
-                    <ApiSnippet trackId={track.id} layerQuery={apiLayerQuery} />
-                  ) : (
-                    <LyricsCodeViewer
-                      format={tab}
-                      code={code}
-                      track={track}
-                      className="h-full border-white/10"
+      {/* Which translation and pronunciation the lyrics carry */}
+      {showLayerPicker && (
+        <div className="relative flex min-h-9 flex-wrap items-center gap-2 px-6 pt-3 phone:grid phone:grid-cols-2">
+          {NO_LAYER_FORMATS.includes(tab) ? (
+            <p className="text-xs text-white/50">
+              {tab.toUpperCase()} has no translation or pronunciation lines. Pick
+              TTML, LRC, ESLRC, ASS or JSON to include them.
+            </p>
+          ) : (
+            <>
+              {LAYER_KINDS.map(
+                (kind) =>
+                  options[kind].length > 0 && (
+                    <LayerDropdown
+                      key={kind}
+                      kind={kind}
+                      options={options[kind]}
+                      choice={choices[kind]}
+                      onChoose={(choice) => choose(kind, choice)}
                     />
-                  )}
-                </motion.div>
-              </AnimatePresence>
-            </div>
-          </motion.div>
+                  ),
+              )}
+              {layersLoading && (
+                <span className="text-xs text-white/45" aria-live="polite">
+                  Loading…
+                </span>
+              )}
+              {layersFailed && (
+                <span className="text-xs text-allo-red" aria-live="polite">
+                  Couldn&apos;t load these languages
+                </span>
+              )}
+            </>
+          )}
         </div>
       )}
-    </AnimatePresence>
+
+      <div className="min-h-0 flex-1 px-6 pt-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={tab}
+            initial={{ opacity: 0, y: 10, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -6, transition: { duration: 0.12 } }}
+            transition={{ ...spring.bouncy, opacity: { duration: 0.2 } }}
+            className="h-full"
+          >
+            {tab === "api" ? (
+              <ApiSnippet trackId={track.id} layerQuery={apiLayerQuery} />
+            ) : (
+              <LyricsCodeViewer
+                format={tab}
+                code={code}
+                track={track}
+                className="h-full border-white/8"
+              />
+            )}
+          </motion.div>
+        </AnimatePresence>
+      </div>
+    </Sheet>
   );
 }

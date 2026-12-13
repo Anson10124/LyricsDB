@@ -56,9 +56,15 @@ export function Sheet({
       if (e.key === "Escape") onCloseRef.current();
     };
     window.addEventListener("keydown", onKey);
+    // The page behind doesn't scroll while the sheet is up
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     // Focus moves into the sheet so the keyboard follows it
     closeRef.current?.focus({ preventScroll: true });
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = overflow;
+    };
   }, [open]);
 
   const handleDragEnd = (_: unknown, info: PanInfo) => {

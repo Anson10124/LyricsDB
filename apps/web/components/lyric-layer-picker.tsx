@@ -126,10 +126,10 @@ export function LyricLayerMenu({
                 style={position}
                 role="dialog"
                 aria-label="Translation and pronunciation"
-                initial={{ opacity: 0, scale: 0.94, y: 6 }}
+                initial={{ opacity: 0, scale: 0.85, y: 10 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.96, y: 4 }}
-                transition={spring.snappy}
+                exit={{ opacity: 0, scale: 0.92, y: 6, transition: { duration: 0.12 } }}
+                transition={{ ...spring.pop, opacity: { duration: 0.15 } }}
                 className="fixed z-50 w-68 origin-bottom-right overflow-y-auto whitespace-normal rounded-(--site-card-r) bg-white/15 p-(--site-gutter) font-lyrics text-white shadow-2xl shadow-black/30 ring-1 ring-white/15 backdrop-blur-2xl phone:origin-bottom"
               >
                 {translation.options.length > 0 && (
@@ -178,7 +178,7 @@ function LayerSection({
           className={`relative h-5.5 w-9 shrink-0 rounded-full transition-colors ${on ? "bg-primary" : "bg-white/20"}`}
         >
           <span
-            className={`absolute top-0.5 left-0.5 size-4.5 rounded-full bg-white shadow-sm transition-transform ${on ? "translate-x-3.5" : ""}`}
+            className={`absolute top-0.5 left-0.5 size-4.5 rounded-full bg-white shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] ${on ? "translate-x-3.5" : ""}`}
           />
         </span>
       </button>
@@ -191,7 +191,7 @@ function LayerSection({
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: "auto", opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
-            transition={spring.snappy}
+            transition={spring.smooth}
             className="overflow-hidden"
           >
             <div className="flex flex-col gap-1 pb-1">

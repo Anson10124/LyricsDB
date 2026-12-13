@@ -227,13 +227,14 @@ function SeekControls({
               }}
             />
           )}
+          {/* Yellow on the site; the embeddable player keeps its white */}
           <div
-            className="relative h-full rounded-full bg-white/90"
+            className="relative h-full rounded-full bg-primary in-[.embed-legacy]:bg-white/90"
             style={{ width: `${progressPercent}%` }}
           />
         </div>
         <div
-          className="pointer-events-none absolute size-3 rounded-full bg-white shadow transition-transform group-hover:scale-125 group-has-[:focus-visible]:ring-2 group-has-[:focus-visible]:ring-white/50"
+          className="pointer-events-none absolute size-3 rounded-full bg-white shadow transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] group-hover:scale-150 group-has-[:focus-visible]:ring-2 group-has-[:focus-visible]:ring-white/50"
           style={{ left: `calc(${progressPercent}% - ${progressPercent * 0.12}px)` }}
         />
         <input
@@ -265,9 +266,9 @@ export function PlayerBar({
   return (
     <motion.div
       data-player-bar
-      initial={{ opacity: 0, y: 16, scale: 0.96 }}
+      initial={{ opacity: 0, y: 24, scale: 0.9 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
-      transition={{ ...spring.smooth, delay: 0.35 }}
+      transition={{ ...spring.bouncy, delay: 0.35 }}
       className={`absolute bottom-3 left-1/2 z-20 flex w-max max-w-[calc(100%-1rem)] -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full bg-white/10 p-1 shadow-lg shadow-black/20 ring-1 ring-white/15 backdrop-blur-2xl ${
         wide ? "max-sm:w-full" : ""
       }`}

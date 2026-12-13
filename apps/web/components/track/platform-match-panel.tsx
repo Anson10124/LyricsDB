@@ -75,12 +75,12 @@ function durationOff(trackMs?: number, resultMs?: number): number | null {
     : Math.round(delta / 1000);
 }
 
-const differs = "text-amber-300";
+const differs = "text-allo-orange";
 
 function DurationOff({ seconds }: { seconds: number | null }) {
   if (seconds === null) return null;
   return (
-    <span className="ml-1.5 rounded bg-amber-400/15 px-1 py-px text-[10px] font-semibold text-amber-300">
+    <span className="ml-1.5 rounded bg-allo-orange/15 px-1 py-px text-[10px] font-semibold text-allo-orange">
       {seconds > 0 ? "+" : "−"}
       {Math.abs(seconds)}s
     </span>
@@ -123,7 +123,7 @@ const iconLink =
 
 function TakenNote({ trackId }: { trackId: string }) {
   return (
-    <p className="text-xs text-red-200">
+    <p className="text-xs text-allo-red">
       Already linked to another track.{" "}
       <Link
         href={`/track/${trackId}`}
@@ -244,13 +244,13 @@ function CompareStep({
       </div>
 
       {best.confident ? (
-        <p className="flex items-center gap-1.5 px-2 text-xs text-emerald-300">
+        <p className="flex items-center gap-1.5 px-2 text-xs text-allo-green">
           <Check className="size-3.5 shrink-0" />
           Looks like the same recording ({Math.round(best.score * 100)}%
           similar).
         </p>
       ) : (
-        <p className="flex items-center gap-1.5 px-2 text-xs text-amber-300">
+        <p className="flex items-center gap-1.5 px-2 text-xs text-allo-orange">
           <AlertTriangle className="size-3.5 shrink-0" />
           Not a confident match ({Math.round(best.score * 100)}% similar). Check
           the highlighted details before using it.
@@ -266,7 +266,7 @@ function CompareStep({
         <motion.button
           type="button"
           whileTap={best.takenByTrackId ? undefined : press}
-          transition={spring.snappy}
+          transition={spring.bouncy}
           onClick={() => onUse(best.id)}
           disabled={Boolean(best.takenByTrackId)}
           className={primaryButton}
@@ -277,7 +277,7 @@ function CompareStep({
         <motion.button
           type="button"
           whileTap={press}
-          transition={spring.snappy}
+          transition={spring.bouncy}
           onClick={onShowOthers}
           className={secondaryButton}
         >
@@ -380,7 +380,7 @@ export function PlatformMatchPanel({
   } else if (state.status === "error") {
     body = (
       <div className="flex flex-wrap items-center gap-3 p-2 pr-10" role="alert">
-        <p className="flex items-center gap-1.5 text-sm text-red-200">
+        <p className="flex items-center gap-1.5 text-sm text-allo-red">
           <AlertTriangle className="size-4 shrink-0" />
           {state.message}
         </p>

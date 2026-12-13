@@ -101,15 +101,15 @@ function blendAlpha(result: string, top: string, bg: string): number | null {
 /** The WCAG level a contrast ratio reaches, worded for the badge */
 function contrastLevel(ratio: number) {
   if (ratio >= 7) {
-    return { label: "AAA", dot: "bg-emerald-400", note: "Fine for any text" };
+    return { label: "AAA", dot: "bg-allo-green", note: "Fine for any text" };
   }
   if (ratio >= 4.5) {
-    return { label: "AA", dot: "bg-emerald-400", note: "Fine for body text" };
+    return { label: "AA", dot: "bg-allo-green", note: "Fine for body text" };
   }
   if (ratio >= 3) {
     return {
       label: "Large",
-      dot: "bg-amber-400",
+      dot: "bg-allo-orange",
       note: "Fine for large or bold text only",
     };
   }
@@ -450,7 +450,7 @@ function StillSection({ artwork }: { artwork: ArtworkMetadata }) {
                     width={shown}
                     height={shown}
                     unoptimized={!isOptimizableImage(thumb)}
-                    className="rounded-md bg-white/10 ring-1 ring-white/10 transition-transform group-hover:scale-105"
+                    className="rounded-(--site-thumb-r) bg-white/10 ring-1 ring-white/10 transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] group-hover:scale-105"
                   />
                   {size}×{size}
                 </a>
@@ -483,7 +483,7 @@ function StillSection({ artwork }: { artwork: ArtworkMetadata }) {
                   });
                 }
               }}
-              className="size-32 rounded-md bg-white/10 object-cover ring-1 ring-white/10 transition-transform group-hover:scale-105"
+              className="size-32 rounded-(--site-thumb-r) bg-white/10 object-cover ring-1 ring-white/10 transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] group-hover:scale-105"
             />
           </a>
         )}
@@ -668,7 +668,7 @@ function PaletteSection({
                       <span className="inline-flex shrink-0 items-center gap-1.5 font-mono text-xs text-white/60">
                         {hex}
                         {copied === key ? (
-                          <Check className="size-3.5 text-emerald-400" />
+                          <Check className="size-3.5 text-allo-green" />
                         ) : (
                           <Copy className="size-3.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
                         )}
