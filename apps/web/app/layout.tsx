@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { ThemeProvider } from "@/components/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
 import { MotionProvider } from "@/components/motion-provider";
+import { ArtworkFlightLayer } from "@/components/artwork-flight-layer";
 
 // The site's one typeface: Allo (OFL-1.1). The full variable font, so the
 // roundness axis ("ROND") can be animated, not only the weight
@@ -77,7 +78,10 @@ export default function RootLayout({
           enableSystem={false}
           disableTransitionOnChange
         >
-          <MotionProvider>{children}</MotionProvider>
+          <MotionProvider>
+            {children}
+            <ArtworkFlightLayer />
+          </MotionProvider>
           <Toaster position="bottom-right" />
         </ThemeProvider>
       </body>

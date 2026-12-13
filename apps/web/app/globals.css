@@ -140,13 +140,6 @@ body {
   --allo-green: color(display-p3 0.1882 0.8196 0.3451);
   --allo-magenta: color(display-p3 0.8588 0.2039 0.949);
 
-  /* Each part of the site wears its own accent */
-  --section-search: var(--allo-yellow);
-  --section-listen: var(--allo-pink);
-  --section-stats: var(--allo-teal);
-  --section-extension: var(--allo-blue);
-  --section-docs: var(--allo-periwinkle);
-
   --chart-1: var(--allo-yellow);
   --chart-2: var(--allo-teal);
   --chart-3: var(--allo-blue);

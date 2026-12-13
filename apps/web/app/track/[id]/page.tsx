@@ -14,7 +14,11 @@ import type {
 import { TrackView } from "@/components/track/track-view";
 import { SiteHeader } from "@/components/site-header";
 import { fade, spring } from "@/lib/motion";
-import { loadTrackData } from "@/lib/track-data";
+import {
+  clearSeededTrackData,
+  loadTrackData,
+  peekSeededTrackData,
+} from "@/lib/track-data";
 import { getTurnstileToken } from "@/lib/turnstile";
 
 // The editor (drag and drop, every source picker) is only fetched once someone
@@ -37,11 +41,18 @@ export default function TrackPage({ params }: TrackPageProps) {
   const pathMatch = pathname?.match(/^\/track\/([^/]+)/);
   const id = pathMatch?.[1] ? decodeURIComponent(pathMatch[1]) : routeId;
 
-  const [loading, setLoading] = useState(true);
+  // The home page hands over a track it just looked up, so it shows on the
+  // first render (and the cover flying in from there has somewhere to land)
+  const [seed] = useState(() => peekSeededTrackData(routeId));
+  const seededIdRef = useRef(seed ? routeId : null);
+
+  const [loading, setLoading] = useState(!seed);
   const [error, setError] = useState<string | null>(null);
-  const [track, setTrack] = useState<SanitizedTrack<TrackRecord> | null>(null);
+  const [track, setTrack] = useState<SanitizedTrack<TrackRecord> | null>(
+    seed?.track ?? null,
+  );
   const [lyrics, setLyrics] = useState<SyncedLyricsPayload | string | null>(
-    null,
+    seed?.lyrics ?? null,
   );
   const [editorOpen, setEditorOpen] = useState(false);
   // Mounted from the first open on, so it keeps its state and close animation
@@ -56,6 +67,13 @@ export default function TrackPage({ params }: TrackPageProps) {
   hasTrackRef.current = track !== null;
 
   useEffect(() => {
+    // Already shown from the home page's copy: nothing to fetch
+    if (seededIdRef.current === id) {
+      seededIdRef.current = null;
+      clearSeededTrackData(id);
+      return;
+    }
+
     let isMounted = true;
     setError(null);
 
@@ -134,7 +152,7 @@ export default function TrackPage({ params }: TrackPageProps) {
         {!error && track && (
           <motion.div
             key="content"
-            initial={{ opacity: 0 }}
+            initial={seed ? false : { opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={fade}
           >
