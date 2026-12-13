@@ -64,7 +64,7 @@ export function TracksOverTimeChart({
   const added = days.reduce((sum, d) => sum + d.count, 0);
 
   return (
-    <Card className="h-full">
+    <Card className="h-full rounded-(--site-r) p-1 sm:p-2">
       <CardHeader>
         <CardTitle>Tracks over time</CardTitle>
         <CardDescription>
