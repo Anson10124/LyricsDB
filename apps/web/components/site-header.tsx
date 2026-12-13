@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion, useMotionValueEvent, useScroll } from "motion/react";
 import { cn } from "@/lib/utils";
-import { press, spring } from "@/lib/motion";
+import { hover, press, spring } from "@/lib/motion";
 
 const NAV_LINKS = [
   { href: "/listen", label: "Listen" },
@@ -19,6 +19,15 @@ interface SiteHeaderProps {
   tone?: "default" | "overlay";
 }
 
+/** The wordmark: "Lyrics" in white, "DB" in yellow */
+function Wordmark() {
+  return (
+    <span className="inline-flex items-baseline text-xl font-black tracking-tight phone:text-lg">
+      Lyrics<span className="text-primary">DB</span>
+    </span>
+  );
+}
+
 export function SiteHeader({ tone = "default" }: SiteHeaderProps) {
   const pathname = usePathname();
   const { scrollY } = useScroll();
@@ -29,27 +38,23 @@ export function SiteHeader({ tone = "default" }: SiteHeaderProps) {
   const overlay = tone === "overlay";
 
   return (
-    <header
-      className="fixed inset-x-0 top-0 z-40 flex justify-center px-3 pt-3"
-    >
+    <header className="fixed inset-x-0 top-0 z-40 flex justify-center px-3 pt-3">
       <div
         className={cn(
-          "flex w-full max-w-6xl items-center justify-between rounded-full px-3 py-2 transition-[background-color,box-shadow,backdrop-filter] duration-500",
+          "flex w-full max-w-6xl items-center justify-between rounded-full py-2 pr-2 pl-5 transition-[background-color,box-shadow,backdrop-filter] duration-500 phone:pl-4",
           scrolled &&
             (overlay
-              ? "bg-black/25 shadow-lg shadow-black/10 backdrop-blur-xl"
-              : "bg-background/70 shadow-sm ring-1 ring-border/60 backdrop-blur-xl"),
+              ? "bg-black/30 shadow-lg shadow-black/20 backdrop-blur-xl"
+              : "bg-card/80 shadow-lg shadow-black/30 ring-1 ring-white/6 backdrop-blur-xl"),
         )}
       >
-        <motion.div whileTap={press} transition={spring.snappy}>
+        <motion.div whileTap={press} transition={spring.bouncy}>
           <Link
             href="/"
-            className={cn(
-              "rounded-lg px-1.5 py-0.5 text-lg font-extrabold tracking-tight",
-              overlay ? "text-white" : "text-foreground",
-            )}
+            aria-label="LyricsDB home"
+            className={cn("rond-hover block rounded-full", overlay ? "text-white" : "text-foreground")}
           >
-            Lyrics<span className="text-primary">DB</span>
+            <Wordmark />
           </Link>
         </motion.div>
 
@@ -59,28 +64,28 @@ export function SiteHeader({ tone = "default" }: SiteHeaderProps) {
             return (
               <motion.div
                 key={link.href}
+                whileHover={active ? undefined : hover}
                 whileTap={press}
-                transition={spring.snappy}
+                transition={spring.bouncy}
                 className="relative"
               >
                 {active && (
                   <motion.span
                     layoutId="site-header-active"
-                    transition={spring.snappy}
-                    className={cn(
-                      "absolute inset-0 rounded-full",
-                      overlay ? "bg-white/15" : "bg-muted",
-                    )}
+                    transition={spring.bouncy}
+                    className="absolute inset-0 rounded-full bg-primary"
                   />
                 )}
                 <Link
                   href={link.href}
+                  aria-current={active ? "page" : undefined}
                   className={cn(
-                    "relative block rounded-full px-2.5 py-1.5 text-sm font-medium transition-colors sm:px-3.5",
-                    overlay
-                      ? "text-white/70 hover:text-white"
-                      : "text-muted-foreground hover:text-foreground",
-                    active && (overlay ? "text-white" : "text-foreground"),
+                    "rond-hover relative block rounded-full px-2.5 py-1.5 text-sm font-semibold phone:px-2 transition-colors sm:px-4 sm:py-2",
+                    active
+                      ? "text-primary-foreground"
+                      : overlay
+                        ? "text-white/75 hover:text-white"
+                        : "text-muted-foreground hover:text-foreground",
                   )}
                 >
                   {link.label}

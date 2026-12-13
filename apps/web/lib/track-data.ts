@@ -98,3 +98,28 @@ export function loadTrackData(
     return result;
   });
 }
+
+// A track the page navigating here already has (the home page, once a lookup
+// finishes), so the track page can show it on its first render: no second
+// request, and the cover is on screen for the cover flying in. Fresh for a
+// minute; read without removing, since development mode renders twice.
+const SEED_TTL_MS = 60 * 1000;
+const seeded = new Map<string, { at: number; data: TrackData }>();
+
+export function seedTrackData(id: string, data: TrackData) {
+  seeded.set(id, { at: Date.now(), data });
+}
+
+export function peekSeededTrackData(id: string): TrackData | undefined {
+  const entry = seeded.get(id);
+  if (!entry) return undefined;
+  if (Date.now() - entry.at > SEED_TTL_MS) {
+    seeded.delete(id);
+    return undefined;
+  }
+  return entry.data;
+}
+
+export function clearSeededTrackData(id: string) {
+  seeded.delete(id);
+}

@@ -1,5 +1,6 @@
 "use client";
 
+import { launchFlight } from "@/lib/artwork-flight";
 import Link from "next/link";
 import { AnimatePresence, motion, type Transition } from "motion/react";
 import { Music2 } from "lucide-react";
@@ -84,9 +85,19 @@ export function RecentlyAdded({
                   >
                     <Link
                       href={`/track/${track.id}`}
+                      // The cover flies to the track page's cover
+                      onClick={(e) =>
+                        launchFlight(
+                          e.currentTarget.querySelector<HTMLElement>("[data-flight-cover]"),
+                          track.id,
+                        )
+                      }
                       className="flex items-center gap-3 rounded-(--site-row-r) p-(--site-gutter) transition-colors hover:bg-muted/60"
                     >
-                      <div className="relative size-10 shrink-0 overflow-hidden rounded-(--site-thumb-r) border border-border/50 bg-muted">
+                      <div
+                        data-flight-cover
+                        className="relative size-10 shrink-0 overflow-hidden rounded-(--site-thumb-r) border border-border/50 bg-muted"
+                      >
                         {coverUrl ? (
                           <CoverImage
                             src={coverUrl}

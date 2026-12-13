@@ -2,16 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import {
-  Clock,
-  ExternalLink,
-  Loader2,
-  Music2,
-  Search,
-  X,
-} from "lucide-react";
+import { ArrowRight, Link2, Music2, Search, X } from "lucide-react";
 import { CoverImage } from "@/components/cover-image";
 import { cn, formatDuration, isStreamingUrl } from "@/lib/utils";
+import { hover, press, spring } from "@/lib/motion";
 import {
   type DeezerTrack,
   searchDeezerTracks,
@@ -19,7 +13,8 @@ import {
 
 interface InputBarProps {
   onSearchUrl?: (url: string) => void;
-  onSelectTrack?: (track: DeezerTrack) => void;
+  /** `cover` is the picked row's cover, for the flight to the picked card */
+  onSelectTrack?: (track: DeezerTrack, cover: HTMLElement | null) => void;
   onOpenChange?: (isOpen: boolean) => void;
   isLoading?: boolean;
 }
@@ -42,6 +37,8 @@ export function InputBar({
   const inputRef = useRef<HTMLInputElement>(null);
   const searchDebounceRef = useRef<NodeJS.Timeout | null>(null);
   const currentQueryRef = useRef<string>("");
+  // Each result row's cover, by index
+  const coverRefs = useRef<(HTMLDivElement | null)[]>([]);
 
   const isUrl = isStreamingUrl(query);
 
@@ -122,9 +119,11 @@ export function InputBar({
     inputRef.current?.focus();
   };
 
-  const handlePickTrack = (track: DeezerTrack) => {
+  const handlePickTrack = (track: DeezerTrack, index: number) => {
+    // Read before the dropdown closes and the row goes away
+    const cover = coverRefs.current[index] ?? null;
     setIsOpen(false);
-    onSelectTrack?.(track);
+    onSelectTrack?.(track, cover);
   };
 
   const handleSubmit = (e?: React.FormEvent) => {
@@ -142,7 +141,7 @@ export function InputBar({
     if (selectedIndex >= 0) {
       const selected = results[selectedIndex];
       if (selected) {
-        handlePickTrack(selected);
+        handlePickTrack(selected, selectedIndex);
         return;
       }
     }
@@ -151,7 +150,7 @@ export function InputBar({
     if (results.length > 0) {
       const first = results[0];
       if (first) {
-        handlePickTrack(first);
+        handlePickTrack(first, 0);
         return;
       }
     }
@@ -196,25 +195,25 @@ export function InputBar({
   }, [shouldShowDropdown, onOpenChange]);
 
   return (
-    <div ref={containerRef} className="relative w-full max-w-2xl px-4 mb-6 z-30">
+    <div ref={containerRef} className="relative z-30 w-full max-w-2xl px-4">
       <form onSubmit={handleSubmit}>
         <motion.div
-          layout
-          transition={{ type: "spring", stiffness: 400, damping: 30 }}
+          animate={{ scale: isFocused || isOpen ? 1.015 : 1 }}
+          transition={spring.bouncy}
           className={cn(
-            "relative flex items-center gap-2.5 rounded-full border py-3 pr-3 pl-4 transition-all duration-300 shadow-sm",
+            "relative flex h-16 items-center gap-3 rounded-full pr-2 pl-6 transition-[background-color,box-shadow] duration-300 phone:h-14 phone:pl-5",
             isFocused || isOpen
-              ? "border-primary/50 bg-background/95 ring-2 ring-primary/20 shadow-lg"
-              : "border-border/70 bg-card/80 hover:border-border hover:bg-card/95",
+              ? "bg-raised shadow-[0_0_0_3px_var(--primary),0_18px_50px_-12px_color-mix(in_oklab,var(--primary)_45%,transparent)]"
+              : "bg-card shadow-[0_0_0_1px_rgb(255_255_255/0.07)] hover:bg-raised",
           )}
         >
-          <div className="flex shrink-0 items-center justify-center text-muted-foreground">
-            {isSearching ? (
-              <Loader2 className="size-5 animate-spin text-primary" />
-            ) : (
-              <Search className="size-5" />
-            )}
-          </div>
+          <motion.div
+            className="flex shrink-0 items-center justify-center text-muted-foreground"
+            animate={isSearching ? { rotate: [0, -12, 12, 0] } : { rotate: 0 }}
+            transition={isSearching ? { duration: 0.6, repeat: Infinity } : spring.bouncy}
+          >
+            <Search className={cn("size-5.5", (isFocused || isOpen) && "text-primary")} strokeWidth={2.5} />
+          </motion.div>
 
           <input
             ref={inputRef}
@@ -234,25 +233,28 @@ export function InputBar({
             }}
             onBlur={() => setIsFocused(false)}
             onKeyDown={handleKeyDown}
-            placeholder="Search songs, artists, or paste Spotify / Apple / YouTube link..."
-            className="w-full text-base placeholder:text-muted-foreground/70 focus:outline-none bg-transparent"
+            aria-label="Search songs or paste a link"
+            placeholder="Search a song, or paste a link…"
+            className="w-full min-w-0 bg-transparent text-lg font-medium placeholder:text-muted-foreground/70 focus:outline-none phone:text-base"
           />
 
           <div className="flex shrink-0 items-center gap-1.5">
-            <AnimatePresence>
+            <AnimatePresence mode="popLayout">
               {query && (
                 <motion.button
                   key="clear-button"
                   type="button"
                   onClick={handleClear}
-                  initial={{ scale: 0.8, opacity: 0 }}
+                  initial={{ scale: 0.4, opacity: 0 }}
                   animate={{ scale: 1, opacity: 1 }}
-                  exit={{ scale: 0.8, opacity: 0 }}
-                  transition={{ duration: 0.15 }}
-                  className="rounded-full p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors cursor-pointer"
-                  title="Clear input"
+                  exit={{ scale: 0.4, opacity: 0 }}
+                  whileTap={press}
+                  transition={spring.pop}
+                  className="flex size-9 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-white/8 hover:text-foreground"
+                  title="Clear"
+                  aria-label="Clear"
                 >
-                  <X className="size-4" />
+                  <X className="size-4.5" strokeWidth={2.5} />
                 </motion.button>
               )}
 
@@ -261,21 +263,23 @@ export function InputBar({
                   key="search-button"
                   type="submit"
                   disabled={isLoading}
-                  initial={{ scale: 0.8, opacity: 0, x: 8 }}
+                  initial={{ scale: 0.5, opacity: 0, x: 12 }}
                   animate={{ scale: 1, opacity: 1, x: 0 }}
-                  exit={{ scale: 0.8, opacity: 0, x: 8 }}
-                  transition={{ type: "spring", stiffness: 500, damping: 30 }}
-                  className="flex items-center gap-1.5 rounded-full bg-primary px-3.5 py-1.5 text-xs font-semibold text-primary-foreground shadow-sm hover:bg-primary/90 transition-colors disabled:opacity-50 cursor-pointer"
+                  exit={{ scale: 0.5, opacity: 0, x: 12 }}
+                  whileHover={hover}
+                  whileTap={press}
+                  transition={spring.pop}
+                  className="rond-hover flex h-12 cursor-pointer items-center gap-2 rounded-full bg-primary px-5 text-sm font-bold text-primary-foreground disabled:opacity-50 phone:h-10 phone:px-4"
                 >
                   {isUrl ? (
                     <>
-                      <ExternalLink className="size-3.5" />
-                      <span>Resolve Link</span>
+                      <Link2 className="size-4" strokeWidth={2.75} />
+                      <span>Open link</span>
                     </>
                   ) : (
                     <>
-                      <Search className="size-3.5" />
                       <span>Search</span>
+                      <ArrowRight className="size-4" strokeWidth={2.75} />
                     </>
                   )}
                 </motion.button>
@@ -285,43 +289,38 @@ export function InputBar({
         </motion.div>
       </form>
 
-      {/* Search Results Dropdown */}
+      {/* Search results */}
       <AnimatePresence>
         {shouldShowDropdown && (
           <motion.div
-            initial={{ opacity: 0, y: -6, scale: 0.98 }}
+            initial={{ opacity: 0, y: -10, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -6, scale: 0.98 }}
-            transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
-            className="absolute left-4 right-4 top-[calc(100%+8px)] overflow-hidden rounded-(--site-card-r) border border-border/80 bg-card/95 backdrop-blur-xl shadow-2xl"
+            exit={{ opacity: 0, y: -8, scale: 0.97, transition: { duration: 0.15 } }}
+            transition={{ ...spring.bouncy, opacity: { duration: 0.15 } }}
+            className="absolute top-[calc(100%+12px)] right-4 left-4 origin-top overflow-hidden rounded-(--site-r) bg-popover shadow-2xl shadow-black/60 ring-1 ring-white/8"
           >
-            <div className="flex items-center justify-between border-b border-border/50 px-3.5 py-2 text-[11px] font-medium text-muted-foreground">
-              <span className="flex items-center gap-1.5">
-                Results
-              </span>
-              {results.length > 0 && (
-                <span>
-                  Press <kbd className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-foreground">↑</kbd> <kbd className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-foreground">↓</kbd> to navigate, <kbd className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-foreground">Enter</kbd> to select
-                </span>
-              )}
-            </div>
-
-            <div className="max-h-[min(340px,45vh)] overflow-y-auto p-(--site-gutter) flex flex-col gap-1">
+            <div className="flex max-h-[min(380px,48vh)] flex-col gap-1 overflow-y-auto p-(--site-gutter)">
               {isSearching && results.length === 0 && (
-                <div className="flex items-center justify-center gap-2.5 py-8 text-sm text-muted-foreground">
-                  <Loader2 className="size-4 animate-spin text-primary" />
-                  <span>Searching...</span>
+                <div className="flex items-center justify-center gap-2 py-10 text-sm font-medium text-muted-foreground">
+                  {[0, 1, 2].map((i) => (
+                    <motion.span
+                      key={i}
+                      className="size-2 rounded-full bg-primary"
+                      animate={{ y: [0, -6, 0] }}
+                      transition={{ duration: 0.6, repeat: Infinity, delay: i * 0.12 }}
+                    />
+                  ))}
+                  <span className="ml-1">Searching</span>
                 </div>
               )}
 
               {!isSearching && results.length === 0 && (
-                <div className="flex flex-col items-center justify-center gap-1.5 py-8 text-center">
-                  <Music2 className="size-8 text-muted-foreground opacity-50" />
-                  <p className="text-sm font-medium text-foreground">
-                    No tracks found
-                  </p>
-                  <p className="text-xs text-muted-foreground max-w-xs">
-                    Try searching with song title and artist, or paste a direct Spotify / Apple Music / Deezer / YouTube link.
+                <div className="flex flex-col items-center justify-center gap-2 py-10 text-center">
+                  <Music2 className="size-9 text-allo-pink" strokeWidth={2.25} />
+                  <p className="text-base font-bold text-foreground">No songs found</p>
+                  <p className="max-w-xs text-sm text-muted-foreground">
+                    Try the title and the artist, or paste a Spotify, Apple Music,
+                    Deezer or YouTube link.
                   </p>
                 </div>
               )}
@@ -334,82 +333,90 @@ export function InputBar({
                   track.album?.cover;
 
                 return (
-                  <div
+                  <motion.div
                     key={track.id}
-                    onClick={() => handlePickTrack(track)}
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ ...spring.bouncy, delay: Math.min(idx, 8) * 0.03 }}
+                    onClick={() => handlePickTrack(track, idx)}
                     onMouseEnter={() => setSelectedIndex(idx)}
+                    whileTap={{ scale: 0.98 }}
                     className={cn(
-                      "group flex items-center justify-between gap-3 rounded-(--site-row-r) p-(--site-gutter) text-left transition-colors cursor-pointer",
-                      isSelected
-                        ? "bg-muted/80 ring-1 ring-primary/30"
-                        : "hover:bg-muted/60",
+                      "group flex cursor-pointer items-center justify-between gap-3 rounded-(--site-row-r) p-(--site-gutter) text-left transition-colors",
+                      isSelected ? "bg-white/8" : "hover:bg-white/5",
                     )}
                   >
-                    <div className="flex items-center gap-3 min-w-0 flex-1">
-                      {/* Album Cover Thumbnail */}
-                      <div className="relative size-11 shrink-0 overflow-hidden rounded-(--site-thumb-r) bg-muted border border-border/50">
+                    <div className="flex min-w-0 flex-1 items-center gap-3">
+                      <motion.div
+                        ref={(el) => {
+                          coverRefs.current[idx] = el;
+                        }}
+                        animate={{ scale: isSelected ? 1.06 : 1, rotate: isSelected ? -3 : 0 }}
+                        transition={spring.bouncy}
+                        className="relative size-12 shrink-0 overflow-hidden rounded-(--site-thumb-r) bg-muted"
+                      >
                         {coverUrl ? (
                           <CoverImage
                             src={coverUrl}
                             alt={track.album?.title || track.title}
-                            sizes="44px"
+                            sizes="48px"
                           />
                         ) : (
                           <div className="flex size-full items-center justify-center text-muted-foreground">
                             <Music2 className="size-5" />
                           </div>
                         )}
-                      </div>
+                      </motion.div>
 
-                      {/* Track Title & Artist */}
-                      <div className="min-w-0 flex-1 flex flex-col">
+                      <div className="flex min-w-0 flex-1 flex-col">
                         <div className="flex items-center gap-1.5">
-                          <span className="truncate text-sm font-semibold text-foreground">
+                          <span className="truncate text-[15px] font-bold text-foreground">
                             {track.title || track.title_short}
                           </span>
                           {track.explicit_lyrics && (
-                            <span className="shrink-0 rounded bg-muted px-1 py-0.2 text-[9.5px] font-bold text-muted-foreground border border-border/60">
+                            <span
+                              title="Explicit"
+                              className="shrink-0 rounded-md bg-white/10 px-1.5 text-[10px] leading-4 font-bold text-muted-foreground"
+                            >
                               E
                             </span>
                           )}
                         </div>
-                        <div className="flex items-center gap-1.5 text-xs text-muted-foreground truncate">
-                          <span className="truncate">{track.artist?.name}</span>
+                        <div className="truncate text-sm text-muted-foreground">
+                          {track.artist?.name}
                           {track.album?.title && (
-                            <>
-                              <span className="text-muted-foreground/50">-</span>
-                              <span className="truncate text-muted-foreground/80">
-                                {track.album.title}
-                              </span>
-                            </>
+                            <span className="text-muted-foreground/60"> · {track.album.title}</span>
                           )}
                         </div>
                       </div>
                     </div>
 
-                    {/* Duration and select indicator */}
-                    <div className="flex items-center gap-2 shrink-0">
-                      <div className="flex items-center gap-1 text-xs text-muted-foreground tabular-nums">
-                        <Clock className="size-3 text-muted-foreground/60" />
-                        <span>{formatDuration(track.duration, "s")}</span>
-                      </div>
-
-
-                      <div
-                        className={cn(
-                          "rounded-lg px-2.5 py-1 text-[11px] font-medium transition-all",
-                          isSelected
-                            ? "bg-primary text-primary-foreground shadow-xs"
-                            : "bg-muted/50 text-muted-foreground group-hover:bg-primary/10 group-hover:text-primary",
-                        )}
+                    <div className="flex shrink-0 items-center gap-3">
+                      <span className="text-xs font-medium text-muted-foreground tabular-nums phone:hidden">
+                        {formatDuration(track.duration, "s")}
+                      </span>
+                      <motion.span
+                        animate={{ scale: isSelected ? 1 : 0.6, opacity: isSelected ? 1 : 0 }}
+                        transition={spring.pop}
+                        className="flex size-8 items-center justify-center rounded-full bg-primary text-primary-foreground"
                       >
-                        Select
-                      </div>
+                        <ArrowRight className="size-4" strokeWidth={2.75} />
+                      </motion.span>
                     </div>
-                  </div>
+                  </motion.div>
                 );
               })}
             </div>
+
+            {results.length > 0 && (
+              <div className="flex items-center justify-end gap-1.5 border-t border-white/6 px-5 py-2.5 text-xs text-muted-foreground phone:hidden">
+                <kbd className="rounded-md bg-white/8 px-1.5 py-0.5 font-sans text-[11px] font-semibold text-foreground">↑</kbd>
+                <kbd className="rounded-md bg-white/8 px-1.5 py-0.5 font-sans text-[11px] font-semibold text-foreground">↓</kbd>
+                to move,
+                <kbd className="rounded-md bg-white/8 px-1.5 py-0.5 font-sans text-[11px] font-semibold text-foreground">Enter</kbd>
+                to pick
+              </div>
+            )}
           </motion.div>
         )}
       </AnimatePresence>

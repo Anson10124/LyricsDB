@@ -36,6 +36,7 @@ import { easeOutExpo, press, rise, spring, stagger } from "@/lib/motion";
 import { AmllPlayer } from "@/components/amll-player";
 import { TrackBackground } from "@/components/track/track-background";
 import { ArtworkPanel, hasArtwork } from "@/components/track/artwork-panel";
+import { isFlightIncoming, useFlightLanding } from "@/lib/artwork-flight";
 
 // The export sheet carries every lyrics format converter (TTML, XML, LRC…), so
 // it is only fetched once someone opens it
@@ -410,6 +411,11 @@ export function TrackView({
 }: TrackViewProps) {
   const [playing, setPlaying] = useState(true);
   const [coverBox, setCoverBox] = useState<HTMLElement | null>(null);
+  // A cover flying in from the page before (see lib/artwork-flight) lands in
+  // the cover box, which then starts in place and keeps its image hidden until
+  // the copy hands over
+  const [flightOnArrival] = useState(() => isFlightIncoming(track.id));
+  const coverConcealed = useFlightLanding(track.id, coverBox);
   // The YouTube player takes the cover's place while audio is on
   const [showVideo, setShowVideo] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -627,7 +633,7 @@ export function TrackView({
                 YouTube player doesn't, and needs at least 200px each way. */}
             <motion.div
               ref={setCoverBox}
-              initial={{ opacity: 0, scale: 0.88, y: 16 }}
+              initial={flightOnArrival ? false : { opacity: 0, scale: 0.88, y: 16 }}
               animate={{
                 opacity: 1,
                 scale: playing || showVideo ? 1 : 0.9,
@@ -640,13 +646,18 @@ export function TrackView({
                   : "aspect-square w-24 sm:w-32 lg:w-full"
               }`}
             >
-              <TrackCover
-                imageCover={artwork.imageCover}
-                posterCover={posterCover}
-                videoCover={videoCover}
-                playing={playing && !showVideo && !artworkOpen}
-                alt={track.album || track.title}
-              />
+              <div
+                className="relative size-full"
+                style={{ visibility: coverConcealed ? "hidden" : "visible" }}
+              >
+                <TrackCover
+                  imageCover={artwork.imageCover}
+                  posterCover={posterCover}
+                  videoCover={videoCover}
+                  playing={playing && !showVideo && !artworkOpen}
+                  alt={track.album || track.title}
+                />
+              </div>
             </motion.div>
 
             <motion.div variants={rise} className="flex min-w-0 flex-col gap-1">

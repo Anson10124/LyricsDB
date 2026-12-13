@@ -19,17 +19,17 @@ const STEPS: Record<
   StepKey,
   { label: string; activity: string; color: string }
 > = {
-  meta: { label: "Metadata", activity: "reading metadata", color: "#0ea5e9" },
+  meta: { label: "Metadata", activity: "reading metadata", color: "var(--allo-sky)" },
   platforms: {
     label: "Matching",
     activity: "matching platforms",
-    color: "#8b5cf6",
+    color: "var(--allo-periwinkle)",
   },
   lyrics: { label: "Lyrics", activity: "finding lyrics", color: "var(--primary)" },
-  save: { label: "Saving", activity: "saving", color: "#10b981" },
+  save: { label: "Saving", activity: "saving", color: "var(--allo-green)" },
 };
 
-const FAILED_COLOR = "#ef4444";
+const FAILED_COLOR = "var(--allo-red)";
 
 const STATUS_FIELD = {
   meta: "metaStatus",
@@ -300,15 +300,15 @@ export function ResolveTimeline({
         : "spread evenly across the steps.";
 
   return (
-    <div className="w-full max-w-xl rounded-2xl border border-border/70 bg-card/80 p-4 shadow-sm sm:p-5">
-      <p className="text-[15px] font-semibold tracking-tight text-foreground sm:text-[17px]">
+    <div className="w-full max-w-xl rounded-(--site-r) bg-card p-5 ring-1 ring-white/6 sm:p-6">
+      <p className="text-base font-bold tracking-tight text-foreground sm:text-lg">
         <span className="tabular-nums">{lead}</span>{" "}
         <span className="font-normal text-muted-foreground">{tail}</span>
       </p>
 
       {/* Where the time went: each step's share, in order */}
       <div
-        className="relative mt-3 h-3.5 overflow-hidden rounded-[4px]"
+        className="relative mt-4 h-4 overflow-hidden rounded-full"
         style={{
           backgroundColor: "color-mix(in oklab, var(--foreground) 7%, transparent)",
         }}
@@ -317,7 +317,7 @@ export function ResolveTimeline({
           s.span.start != null && s.end != null ? (
             <div
               key={s.key}
-              className={cn("absolute inset-y-0 rounded-[3px]", s.status === "running" && "timeline-hatch")}
+              className={cn("absolute inset-y-0 rounded-full", s.status === "running" && "timeline-hatch")}
               style={{
                 ...barFill(s.status === "failed" ? FAILED_COLOR : s.color, s.status === "running"),
                 ...BAR_TRANSITION,
@@ -335,7 +335,7 @@ export function ResolveTimeline({
           .map((s) => (
             <span key={s.key} className="inline-flex items-center gap-1.5">
               <span
-                className="size-2 rounded-[2px]"
+                className="size-2 rounded-full"
                 style={barFill(s.status === "failed" ? FAILED_COLOR : s.color)}
               />
               <span className="text-foreground/90">{s.label}</span>
@@ -424,7 +424,7 @@ export function ResolveTimeline({
                   {s.span.start != null && s.end != null && (
                     <span
                       className={cn(
-                        "absolute top-1/2 h-2 -translate-y-1/2 rounded-[3px]",
+                        "absolute top-1/2 h-2 -translate-y-1/2 rounded-full",
                         s.status === "running" && "timeline-hatch",
                       )}
                       style={{

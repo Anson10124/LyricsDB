@@ -13,6 +13,16 @@ import { InputBar } from "@/components/input-bar";
 import { ResolveTimeline } from "@/components/resolve-timeline";
 import { SiteHeader } from "@/components/site-header";
 import { LibraryShowcase } from "@/components/home/library-showcase";
+import { KaraokeHeadline } from "@/components/home/karaoke-headline";
+import {
+  PICKED_FLIGHT_KEY,
+  PickedSong,
+  type PickedStatus,
+} from "@/components/home/picked-song";
+import { Button } from "@/components/ui/button";
+import { ArrowLeft } from "lucide-react";
+import { cancelFlight, launchFlight } from "@/lib/artwork-flight";
+import { seedTrackData } from "@/lib/track-data";
 import { fade, rise, spring, stagger } from "@/lib/motion";
 import { LiveActivityToaster } from "@/components/live-activity-toaster";
 import type { DeezerTrack } from "@/lib/deezer";
@@ -37,6 +47,10 @@ export function HomeView() {
     "search",
   );
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  // The step-by-step timeline only shows for a real lookup, not a cache hit
+  const [showTimeline, setShowTimeline] = useState(false);
+  // The picked song's cover, where its flight to the track page starts
+  const pickedCoverRef = useRef<HTMLDivElement | null>(null);
   const [progress, setProgress] = useState<TaskProgressState>(initialProgress);
   // Local clock minus the server's, measured on a stream's first event
   const [clockOffset, setClockOffset] = useState(0);
@@ -61,6 +75,8 @@ export function HomeView() {
       doneTimeoutRef.current = null;
     }
     isCacheHitRef.current = false;
+    cancelFlight();
+    setShowTimeline(false);
     setIsDropdownOpen(false);
     setProgress(initialProgress);
     setResult(null);
@@ -89,6 +105,8 @@ export function HomeView() {
 
     isCacheHitRef.current = false;
     clockOffsetRef.current = null;
+    setViewState("progress");
+    setShowTimeline(false);
     setProgress({
       ...initialProgress,
       metaStatus: "running",
@@ -128,13 +146,13 @@ export function HomeView() {
 
           case "cache_miss": {
             isCacheHitRef.current = false;
-            setViewState("progress");
+            setShowTimeline(true);
             break;
           }
 
           case "resolving": {
             if (!isCacheHitRef.current) {
-              setViewState("progress");
+              setShowTimeline(true);
             }
             setProgress((prev) => applyStreamEvent(prev, stage, data, at));
             break;
@@ -162,7 +180,7 @@ export function HomeView() {
 
             if (isCacheHitRef.current) {
               if (track?.id) {
-                router.push(`/track/${track.id}`);
+                openTrack(track, lyrics);
               } else {
                 setViewState("lyrics");
               }
@@ -174,7 +192,7 @@ export function HomeView() {
               // Grace period to let the user read the finished timeline
               doneTimeoutRef.current = setTimeout(() => {
                 if (track?.id) {
-                  router.push(`/track/${track.id}`);
+                  openTrack(track, lyrics);
                 } else {
                   setViewState("lyrics");
                 }
@@ -185,6 +203,7 @@ export function HomeView() {
 
           case "error": {
             es.close();
+            setShowTimeline(true);
             setProgress((prev) => applyStreamEvent(prev, stage, data, at));
             break;
           }
@@ -203,7 +222,20 @@ export function HomeView() {
     startStream({ url });
   };
 
-  const handleSelectTrack = (track: DeezerTrack) => {
+  // Hands the finished lookup to the track page (so it shows at once) and
+  // sends the cover flying there
+  const openTrack = (
+    track: SanitizedTrack<TrackRecord>,
+    lyrics: SyncedLyricsPayload | string | null | undefined,
+  ) => {
+    // A track without lyrics is looked up again by its page, so it isn't seeded
+    if (track.hasLyrics) seedTrackData(track.id, { track, lyrics: lyrics ?? null });
+    launchFlight(pickedCoverRef.current, track.id, { sourceKey: PICKED_FLIGHT_KEY });
+    router.push(`/track/${track.id}`);
+  };
+
+  const handleSelectTrack = (track: DeezerTrack, cover: HTMLElement | null) => {
+    launchFlight(cover, PICKED_FLIGHT_KEY);
     startStream({
       platform: "deezer",
       id: String(track.id),
@@ -233,6 +265,11 @@ export function HomeView() {
   }, []);
 
   const isSearching = viewState === "search";
+  const pickedStatus: PickedStatus = result
+    ? "found"
+    : progress.finishedAt != null
+      ? "failed"
+      : "looking";
 
   return (
     <main className="relative min-h-svh overflow-x-hidden bg-background text-foreground">
@@ -244,35 +281,40 @@ export function HomeView() {
             key="search-view"
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8, scale: 0.985 }}
+            exit={{ opacity: 0, y: -12, scale: 0.98, transition: { duration: 0.2 } }}
             transition={{ ...spring.smooth, opacity: fade }}
-            className="relative flex min-h-screen flex-col items-center justify-center gap-6 py-24 sm:gap-8"
+            className="relative flex min-h-svh flex-col items-center justify-center gap-10 px-4 pt-28 pb-16 phone:gap-8 phone:pt-24"
           >
+            <h1 className="sr-only">LyricsDB: word-synced lyrics for any song</h1>
+
+            {/* The headline steps back while results are open, so they stay readable */}
             <motion.div
-              variants={stagger(0.08)}
+              animate={{
+                opacity: isDropdownOpen ? 0.15 : 1,
+                scale: isDropdownOpen ? 0.98 : 1,
+                filter: isDropdownOpen ? "blur(4px)" : "blur(0px)",
+              }}
+              transition={{ ...spring.smooth, opacity: fade }}
+              className="flex w-full justify-center"
+            >
+              <KaraokeHeadline />
+            </motion.div>
+
+            <motion.div
+              variants={stagger(0.08, 0.35)}
               initial="hidden"
               animate="show"
-              className="relative z-30 flex w-full flex-col items-center"
+              className="relative z-30 flex w-full flex-col items-center gap-6"
             >
-              <motion.h1
-                variants={rise}
-                className="text-5xl font-extrabold tracking-tight md:text-6xl"
-              >
-                Lyrics<span className="text-primary">DB</span>
-              </motion.h1>
-
               <motion.p
                 variants={rise}
-                className="mt-3 mb-8 max-w-lg px-4 text-center text-sm text-muted-foreground md:text-base"
+                className="max-w-xl text-center text-lg font-medium text-balance text-muted-foreground phone:text-base"
               >
-                Search your favorite song or paste a link from Spotify, Apple
-                Music, Deezer, or YouTube to get synchronized lyrics instantly
+                Word-synced lyrics for any song. Search it, or paste a link from
+                Spotify, Apple Music, Deezer or YouTube.
               </motion.p>
 
-              <motion.div
-                variants={rise}
-                className="flex w-full justify-center"
-              >
+              <motion.div variants={rise} className="flex w-full justify-center">
                 <InputBar
                   onSearchUrl={handleSearchUrl}
                   onSelectTrack={handleSelectTrack}
@@ -289,22 +331,40 @@ export function HomeView() {
         {viewState === "progress" && (
           <motion.div
             key="progress-view"
-            initial={{ opacity: 0, y: 16, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -8, scale: 0.985 }}
-            transition={{ ...spring.smooth, opacity: fade }}
-            className="flex min-h-screen w-full flex-col items-center px-3 pt-28 pb-16 sm:pt-[16vh]"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0, transition: { duration: 0.25 } }}
+            transition={fade}
+            className="flex min-h-svh w-full flex-col items-center gap-8 px-4 pt-28 pb-16 sm:pt-[18vh]"
           >
-            <div className="mb-6 flex flex-col items-center gap-1.5 text-center">
-              <h2 className="text-xl font-bold tracking-tight text-foreground">
-                Resolving Track
-              </h2>
-              <p className="text-xs text-muted-foreground">
-                Extracting metadata and synchronizing lyrics across providers
-              </p>
+            <div className="flex w-full max-w-xl">
+              <Button variant="ghost" size="sm" onClick={handleReset} className="-ml-3">
+                <ArrowLeft strokeWidth={2.75} />
+                Search again
+              </Button>
             </div>
 
-            <ResolveTimeline progress={progress} clockOffset={clockOffset} />
+            <PickedSong
+              ref={pickedCoverRef}
+              title={progress.metaData?.title}
+              artist={progress.metaData?.artist}
+              artworkUrl={progress.metaData?.artworkUrl}
+              status={pickedStatus}
+            />
+
+            <AnimatePresence>
+              {showTimeline && (
+                <motion.div
+                  key="timeline"
+                  initial={{ opacity: 0, y: 24, scale: 0.96 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  transition={{ ...spring.bouncy, opacity: fade }}
+                  className="flex w-full justify-center"
+                >
+                  <ResolveTimeline progress={progress} clockOffset={clockOffset} />
+                </motion.div>
+              )}
+            </AnimatePresence>
           </motion.div>
         )}
 
