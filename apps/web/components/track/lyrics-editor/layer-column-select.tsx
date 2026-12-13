@@ -61,7 +61,7 @@ export function LayerColumnSelect({
         value={value ?? ""}
         onChange={(e) => onChange(e.target.value || null)}
         aria-label={`${label} language`}
-        className="-my-1 h-6 min-w-0 cursor-pointer appearance-none truncate rounded-full bg-transparent py-0 pr-5 pl-1.5 text-xs font-semibold text-white/70 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30 [&>*]:bg-neutral-900 [&_option]:bg-neutral-900"
+        className="-my-1 h-6 min-w-0 cursor-pointer appearance-none truncate rounded-full bg-transparent py-0 pr-5 pl-1.5 text-xs font-semibold text-white/70 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30 [&>*]:bg-popover [&_option]:bg-popover"
       >
         <option value="">{label}: as stored</option>
         {languages.length > 0 && (

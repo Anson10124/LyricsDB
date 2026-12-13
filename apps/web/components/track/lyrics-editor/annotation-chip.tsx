@@ -36,7 +36,7 @@ export function AnnotationChip({
         className={cn(
           "flex h-8 min-w-0 flex-1 items-center gap-0.5 rounded-(--ed-control-r) pr-0.5 transition-colors sm:h-9",
           dragging
-            ? "bg-zinc-800 shadow-2xl ring-1 ring-primary/60"
+            ? "bg-popover shadow-2xl ring-1 ring-primary/60"
             : "hover:bg-white/5",
         )}
       >

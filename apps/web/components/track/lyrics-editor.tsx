@@ -727,21 +727,21 @@ export function LyricsEditor({
           disabled={disabled}
           onClick={() => setTab(key)}
           className={cn(
-            "relative h-8 flex-1 cursor-pointer rounded-full px-4 text-sm font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-40",
-            tab === key ? "text-white" : "text-white/55 hover:text-white",
+            "rond-hover relative h-8 flex-1 cursor-pointer rounded-full px-4 text-sm font-bold whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-40",
+            tab === key ? "text-primary-foreground" : "text-white/60 hover:text-white",
           )}
         >
           {tab === key && (
             <motion.span
               layoutId={pillId}
-              transition={spring.snappy}
-              className="absolute inset-0 rounded-full bg-white/15"
+              transition={spring.bouncy}
+              className="absolute inset-0 rounded-full bg-primary"
             />
           )}
           <span className="relative">
             {label}
             {key === "ids" && idsChanged && (
-              <span className="ml-1.5 inline-block size-1.5 rounded-full bg-primary align-middle" />
+              <span className="ml-1.5 inline-block size-1.5 rounded-full bg-allo-pink align-middle" />
             )}
           </span>
         </button>
@@ -750,7 +750,7 @@ export function LyricsEditor({
   );
 
   const iconButton =
-    "flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-white/10 text-white/70 transition-colors hover:bg-white/20 hover:text-white disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-white/10 disabled:hover:text-white/70";
+    "rond-hover flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-white/10 text-white/70 transition-colors hover:bg-white/20 hover:text-white disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-white/10 disabled:hover:text-white/70";
 
   const undoRedo = (
     [
@@ -762,7 +762,7 @@ export function LyricsEditor({
       key={label}
       type="button"
       whileTap={enabled ? press : undefined}
-      transition={spring.snappy}
+      transition={spring.bouncy}
       onClick={action}
       disabled={!enabled}
       aria-label={label}
@@ -776,7 +776,7 @@ export function LyricsEditor({
 
   const offsetField = rows.length > 0 && (
     <label className="flex shrink-0 items-center gap-2 text-sm">
-      <span className="font-semibold">Offset</span>
+      <span className="font-bold">Offset</span>
       <input
         value={offsetDraft}
         onChange={(e) => setOffsetDraft(e.target.value)}
@@ -786,7 +786,7 @@ export function LyricsEditor({
         }}
         inputMode="numeric"
         aria-describedby="offset-hint"
-        className="h-9 w-20 rounded-(--ed-control-r) bg-white/5 px-3 font-mono text-sm tabular-nums ring-1 ring-white/10 transition-[background-color,box-shadow] focus:bg-white/[0.07] focus:ring-white/30 focus:outline-none"
+        className="h-9 w-20 rounded-(--ed-control-r) bg-white/5 px-3 font-mono text-sm tabular-nums ring-1 ring-white/10 transition-[background-color,box-shadow] focus:bg-white/[0.07] focus:ring-primary/60 focus:outline-none"
       />
       <span id="offset-hint" className="text-xs whitespace-nowrap text-white/45">
         ms<span className="max-sm:sr-only"> - positive = later</span>
@@ -824,11 +824,11 @@ export function LyricsEditor({
                 <motion.button
                   type="button"
                   whileTap={press}
-                  transition={spring.snappy}
+                  transition={spring.bouncy}
                   onClick={openHistory}
                   aria-label="History"
                   title="See this track's earlier lyrics and restore one"
-                  className="ml-auto inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-full bg-white/10 px-4 text-sm font-medium text-white/80 transition-colors hover:bg-white/20 hover:text-white max-sm:w-9 max-sm:px-0"
+                  className="rond-hover ml-auto inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-full bg-white/10 px-4 text-sm font-semibold text-white/80 transition-colors hover:bg-white/20 hover:text-white max-sm:w-9 max-sm:px-0"
                 >
                   <History className="size-4" />
                   <span className="max-sm:hidden">History</span>
@@ -836,11 +836,11 @@ export function LyricsEditor({
                 <motion.button
                   type="button"
                   whileTap={press}
-                  transition={spring.snappy}
+                  transition={spring.bouncy}
                   onClick={openPicker}
                   aria-label="Refetch"
                   title="Fetch this song's lyrics from every source and choose between them"
-                  className="inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-full bg-white/10 px-4 text-sm font-medium text-white/80 transition-colors hover:bg-white/20 hover:text-white max-sm:w-9 max-sm:px-0"
+                  className="rond-hover inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-full bg-white/10 px-4 text-sm font-semibold text-white/80 transition-colors hover:bg-white/20 hover:text-white max-sm:w-9 max-sm:px-0"
                 >
                   <RefreshCw className="size-4" />
                   <span className="max-sm:hidden">Refetch</span>
@@ -880,7 +880,7 @@ export function LyricsEditor({
     body = (
       <>
         {/* Column labels, laid out with the rows' own widths */}
-        <div className="flex shrink-0 gap-2 border-b border-white/10 px-3 py-2 text-xs font-semibold text-white/50 sm:px-5">
+        <div className="flex shrink-0 gap-2 border-b border-white/10 px-3 py-2 text-xs font-bold text-white/50 sm:px-5">
           <div className="flex min-w-0 flex-[3] items-center gap-1 sm:gap-2">
             <span className={cn("shrink-0 px-2 max-sm:flex-1", columns.time)}>
               <span className="sm:hidden">Time - Lyrics</span>
@@ -1088,12 +1088,12 @@ export function LyricsEditor({
             // Solid background, no backdrop-filter: the drag-and-drop lists
             // need fixed positioning relative to the viewport, which is also why
             // the views inside only fade and the rise above settles to nothing
-            className="lyrics-editor relative flex h-[94dvh] w-full max-w-6xl flex-col overflow-hidden rounded-t-(--ed-r) bg-zinc-900 text-white shadow-2xl ring-1 ring-white/10 sm:h-[88dvh] sm:rounded-(--ed-r)"
+            className="lyrics-editor relative flex h-[94dvh] w-full max-w-6xl flex-col overflow-hidden rounded-t-(--ed-r) bg-card text-white shadow-2xl ring-1 ring-white/10 sm:h-[88dvh] sm:rounded-(--ed-r)"
           >
             {/* Header: one height on every tab */}
             <div className="grid h-16 shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-white/10 px-4 sm:px-6 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] phone-wide:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
               <div className="min-w-0">
-                <h2 className="text-lg leading-6 font-bold tracking-tight">Edit lyrics</h2>
+                <h2 className="text-xl leading-6 font-black tracking-tight">Edit lyrics</h2>
                 <p className="truncate text-xs text-white/55">
                   {track.title} - {track.artists?.join(", ")}
                 </p>
@@ -1104,10 +1104,10 @@ export function LyricsEditor({
                 <motion.button
                   type="button"
                   whileTap={press}
-                  transition={spring.snappy}
+                  transition={spring.bouncy}
                   onClick={handleSave}
                   disabled={!dirty || saving}
-                  className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-full bg-white px-4 text-sm font-semibold text-black transition-colors hover:bg-white/90 disabled:cursor-not-allowed disabled:opacity-40"
+                  className="rond-hover inline-flex h-9 cursor-pointer items-center gap-2 rounded-full bg-primary px-5 text-sm font-bold text-primary-foreground transition-[filter,background-color,color] hover:brightness-105 disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-white/40 disabled:hover:brightness-100"
                 >
                   {saving && <Loader2 className="size-4 animate-spin" />}
                   {saving ? "Saving…" : "Save"}
@@ -1115,7 +1115,7 @@ export function LyricsEditor({
                 <motion.button
                   type="button"
                   whileTap={press}
-                  transition={spring.snappy}
+                  transition={spring.bouncy}
                   onClick={requestClose}
                   aria-label="Close editor"
                   className={iconButton}
@@ -1133,7 +1133,7 @@ export function LyricsEditor({
             {error && (
               <div
                 role="alert"
-                className="mx-4 mt-3 shrink-0 rounded-(--ed-control-r) bg-red-500/15 px-3.5 py-2.5 text-sm text-red-200 ring-1 ring-red-400/25 sm:mx-6"
+                className="mx-4 mt-3 shrink-0 rounded-(--ed-control-r) bg-allo-red/15 px-3.5 py-2.5 text-sm text-allo-red ring-1 ring-allo-red/25 sm:mx-6"
               >
                 {error.message}{" "}
                 {error.trackId && (

@@ -366,13 +366,13 @@ body:has(.embed-legacy) {
  * as `rounded-(--ed-card-r)`, `p-(--ed-card-pad)` and so on.
  */
 .lyrics-editor {
-  --ed-r: 28px; /* the dialog (a sheet's top corners on phones) */
+  --ed-r: 32px; /* the dialog (a sheet's top corners on phones) */
   --ed-gutter: 8px; /* between a card and the dialog's edge, and between cards */
-  --ed-card-r: calc(var(--ed-r) - var(--ed-gutter)); /* 20px */
+  --ed-card-r: calc(var(--ed-r) - var(--ed-gutter)); /* 24px */
   --ed-card-pad: 8px;
-  --ed-inner-r: calc(var(--ed-card-r) - var(--ed-card-pad)); /* 12px: player, cover, preview */
-  --ed-nested-r: calc(var(--ed-inner-r) - var(--ed-card-pad)); /* 4px: a cover in an inner box */
-  --ed-control-r: 10px; /* text inputs */
+  --ed-inner-r: calc(var(--ed-card-r) - var(--ed-card-pad)); /* 16px: player, cover, preview */
+  --ed-nested-r: calc(var(--ed-inner-r) - var(--ed-card-pad)); /* 8px: a cover in an inner box */
+  --ed-control-r: 12px; /* text inputs */
   /* Every column's rows share this height, so a translation dragged one slot
      lines up with the next line. Phones stack the time over the lyric. */
   --ed-row-h: 64px;
@@ -380,7 +380,7 @@ body:has(.embed-legacy) {
 
 @media (width >= 40rem) {
   .lyrics-editor {
-    --ed-r: 32px;
+    --ed-r: 36px;
     --ed-gutter: 12px;
     --ed-row-h: 52px;
   }

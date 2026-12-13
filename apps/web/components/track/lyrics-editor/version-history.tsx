@@ -210,8 +210,8 @@ function VersionRow({
               "w-fit sm:mt-auto",
               // Done, not unavailable: keep it readable
               inUse
-                ? "bg-emerald-400/10 text-emerald-300 disabled:cursor-default disabled:opacity-100"
-                : "hover:bg-white hover:text-black",
+                ? "bg-allo-green/12 text-allo-green disabled:cursor-default disabled:opacity-100"
+                : "hover:bg-primary hover:text-primary-foreground",
             )}
           >
             {inUse && <Check className="size-3.5" />}
@@ -350,7 +350,7 @@ export function VersionHistory({
               role="alert"
               className="flex flex-1 flex-col items-center justify-center gap-3 px-4 pb-16 text-center"
             >
-              <p className="flex items-center gap-1.5 text-sm text-red-200">
+              <p className="flex items-center gap-1.5 text-sm text-allo-red">
                 <AlertTriangle className="size-4 shrink-0" />
                 {state.message}
               </p>
