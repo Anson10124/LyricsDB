@@ -10,55 +10,15 @@ import { artworkSizing, formatArtworkUrl } from "@/lib/artwork";
 import { isOptimizableImage } from "@/lib/image-hosts";
 import { cn } from "@/lib/utils";
 import { CoverImage } from "@/components/cover-image";
+import {
+  COLOUR_KEYS,
+  contrast,
+  resolvePalette,
+  rgb,
+  type ColourKey,
+} from "@/lib/palette";
 
 // ---------- colour helpers ----------
-
-const COLOUR_KEYS = [
-  "bgColor",
-  "textColor1",
-  "textColor2",
-  "textColor3",
-  "textColor4",
-] as const;
-type ColourKey = (typeof COLOUR_KEYS)[number];
-
-// Used when a track has artwork but no palette (e.g. not from Apple Music)
-const FALLBACK_COLOURS: Record<ColourKey, string> = {
-  bgColor: "#18181d",
-  textColor1: "#ffffff",
-  textColor2: "#d0d0d5",
-  textColor3: "#a0a0a8",
-  textColor4: "#707078",
-};
-
-/** "#abcdef" from "abcdef" or "#abcdef"; null for anything else */
-function normalizeHex(value?: string | null): string | null {
-  if (typeof value !== "string") return null;
-  const hex = value.trim().replace(/^#/, "");
-  return /^[0-9a-f]{6}$/i.test(hex) ? `#${hex.toLowerCase()}` : null;
-}
-
-function rgb(hex: string): [number, number, number] {
-  const n = parseInt(hex.slice(1), 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-}
-
-function luminance(hex: string) {
-  const [r, g, b] = rgb(hex).map((v) => {
-    const c = v / 255;
-    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  }) as [number, number, number];
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-}
-
-/** WCAG contrast ratio, 1 to 21 */
-function contrast(a: string, b: string) {
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [
-    number,
-    number,
-  ];
-  return (hi + 0.05) / (lo + 0.05);
-}
 
 /** What each colour is for, as Apple describes them */
 const ROLES: Record<ColourKey, string> = {
@@ -120,17 +80,6 @@ function contrastLevel(ratio: number) {
 function formatDuration(ms: number) {
   const seconds = Math.round(ms / 1000);
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-}
-
-function resolvePalette(artwork: ArtworkMetadata) {
-  const fromTrack = COLOUR_KEYS.every((key) => normalizeHex(artwork[key]));
-  const palette = Object.fromEntries(
-    COLOUR_KEYS.map((key) => [
-      key,
-      normalizeHex(artwork[key]) ?? FALLBACK_COLOURS[key],
-    ]),
-  ) as Record<ColourKey, string>;
-  return { palette, fromTrack };
 }
 
 // ---------- media ----------

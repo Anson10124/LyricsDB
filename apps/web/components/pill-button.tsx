@@ -32,8 +32,9 @@ export const PillButton = forwardRef<
       title={label}
       className={`flex items-center justify-center rounded-full transition-colors cursor-pointer ${
         prominent
-          ? // Yellow on the site; the embeddable player keeps its white
-            "size-10 bg-primary text-primary-foreground hover:brightness-105 in-[.embed-legacy]:bg-white in-[.embed-legacy]:text-black"
+          ? // Yellow on the site, the cover's colour on the track page
+            // (--track-lit); the embeddable player keeps its white
+            "size-10 bg-(--track-lit,var(--primary)) text-(--track-on-lit,var(--primary-foreground)) hover:brightness-105 in-[.embed-legacy]:bg-white in-[.embed-legacy]:text-black"
           : active
             ? "size-9 bg-white/25 text-white"
             : "size-9 text-white/70 hover:bg-white/10 hover:text-white"
