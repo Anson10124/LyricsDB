@@ -181,6 +181,9 @@ importers:
       '@repo/types':
         specifier: workspace:*
         version: link:../../packages/types
+      allo-font:
+        specifier: ^1.2.5
+        version: 1.2.5
       clsx:
         specifier: ^2.1.1
         version: 2.1.1
@@ -3184,6 +3187,9 @@ packages:
 
   ajv@8.20.0:
     resolution: {integrity: sha512-Thbli+OlOj+iMPYFBVBfJ3OmCAnaSyNn4M1vz9T6Gka5Jt9ba/HIR56joy65tY6kx/FCF5VXNB819Y7/GUrBGA==}
+
+  allo-font@1.2.5:
+    resolution: {integrity: sha512-hoSYcoFJorHiFsGQHN3puTRe6QFKairuTrdNZVggy188wk4CrisJQSzl6NzUqzaxfAFP23361kl/1WcA3kujug==}
 
   ansi-regex@5.0.1:
     resolution: {integrity: sha512-quJQXlTSUGL2LH9SUXo8VwsY4soanhgo6LNSm84E1LBcE8s3O0wpdiRzyR9z/ZZJMlMWv37qOOb9pdJlMUEKFQ==}
@@ -9399,6 +9405,8 @@ snapshots:
       fast-uri: 3.1.9
       json-schema-traverse: 1.0.0
       require-from-string: 2.0.2
+
+  allo-font@1.2.5: {}
 
   ansi-regex@5.0.1: {}
 

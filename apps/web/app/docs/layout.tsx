@@ -9,7 +9,10 @@ export const viewport = staticPageViewport;
 
 export default function Layout({ children }: { children: ReactNode }) {
   return (
-    <RootProvider>
+    // The site is dark only; the docs' own theme provider is held to it too
+    <RootProvider
+      theme={{ forcedTheme: "dark", defaultTheme: "dark", enableSystem: false }}
+    >
       <DocsLayout
         tree={source.pageTree}
         {...baseOptions}

@@ -80,7 +80,7 @@ export function LyricsPreview({
   const progress = Math.min(100, (currentTime / durationMs) * 100);
 
   return (
-    <div className="flex h-full w-full select-none flex-col font-[family-name:var(--font-inter)] text-white lg:flex-row">
+    <div className="flex h-full w-full select-none flex-col font-lyrics text-white lg:flex-row">
       {showVideo && (
         // Above the lyrics on narrow screens, beside them on wide ones. One
         // gutter from the dialog's edge, so the card's corner nests in its corner.

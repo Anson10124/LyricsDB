@@ -381,7 +381,7 @@ function TrackCover({
 function PlainLyrics({ text }: { text: string }) {
   return (
     <div className="lyrics-mask h-full overflow-y-auto px-2 py-[18%]">
-      <p className="whitespace-pre-line text-2xl font-semibold leading-snug text-white/85 sm:text-3xl font-[family-name:var(--font-inter)]">
+      <p className="whitespace-pre-line text-2xl font-semibold leading-snug text-white/85 sm:text-3xl font-lyrics">
         {text}
       </p>
     </div>

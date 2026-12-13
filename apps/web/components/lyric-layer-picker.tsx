@@ -130,7 +130,7 @@ export function LyricLayerMenu({
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.96, y: 4 }}
                 transition={spring.snappy}
-                className="fixed z-50 w-68 origin-bottom-right overflow-y-auto whitespace-normal rounded-(--site-card-r) bg-white/15 p-(--site-gutter) font-[family-name:var(--font-inter)] text-white shadow-2xl shadow-black/30 ring-1 ring-white/15 backdrop-blur-2xl phone:origin-bottom"
+                className="fixed z-50 w-68 origin-bottom-right overflow-y-auto whitespace-normal rounded-(--site-card-r) bg-white/15 p-(--site-gutter) font-lyrics text-white shadow-2xl shadow-black/30 ring-1 ring-white/15 backdrop-blur-2xl phone:origin-bottom"
               >
                 {translation.options.length > 0 && (
                   <LayerSection kind="translation" title="Translation" state={translation} onChoose={onChoose} />

@@ -11,8 +11,8 @@ export const SITE_URL = (
   process.env.NEXT_PUBLIC_SITE_URL || "https://lyricsdb.kollod.dev"
 ).replace(/\/+$/, "");
 
-/** The dark theme's primary yellow, oklch(0.795 0.184 86.047) */
-export const THEME_COLOR = "#f0b100";
+/** The site's primary yellow (Allo yellow, oklch(0.88 0.205 96)) in sRGB */
+export const THEME_COLOR = "#ffd600";
 
 export const OG_IMAGE_SIZE = { width: 1200, height: 630 };
 

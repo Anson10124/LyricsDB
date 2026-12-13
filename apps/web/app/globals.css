@@ -11,17 +11,50 @@
 @custom-variant phone-wide (@media (width >= 40rem) and (width < 64rem) and (height < 31.25rem));
 
 @theme {
-  --font-sans: var(--font-outfit), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-allo), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
-  --font-inter: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  /* Lyric lines: Allo too, except in the embeddable player (.embed-legacy) */
+  --font-lyrics: var(--font-allo), ui-sans-serif, system-ui, sans-serif;
+
+  /* Candy accents as Tailwind colours: bg-allo-pink, text-allo-teal, ... */
+  --color-allo-red: var(--allo-red);
+  --color-allo-teal: var(--allo-teal);
+  --color-allo-blue: var(--allo-blue);
+  --color-allo-orange: var(--allo-orange);
+  --color-allo-cyan: var(--allo-cyan);
+  --color-allo-brown: var(--allo-brown);
+  --color-allo-pink: var(--allo-pink);
+  --color-allo-sky: var(--allo-sky);
+  --color-allo-periwinkle: var(--allo-periwinkle);
+  --color-allo-yellow: var(--allo-yellow);
+  --color-allo-green: var(--allo-green);
+  --color-allo-magenta: var(--allo-magenta);
+  --color-raised: oklch(0.277 0 0);
 }
 
 body {
-  font-family: var(--font-outfit), ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--font-allo), ui-sans-serif, system-ui, sans-serif;
 }
 
 .amll-lyric-player {
-  font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--font-lyrics);
+}
+
+/*
+ * Allo's roundness axis (ROND, 0-100). Things you can press round off further
+ * while hovered or held, a small playful cue that they respond to you
+ */
+.font-round {
+  font-variation-settings: "ROND" 100;
+}
+
+.rond-hover {
+  transition: font-variation-settings 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.rond-hover:hover,
+.rond-hover:active {
+  font-variation-settings: "ROND" 100;
 }
 
 @theme inline {
@@ -71,57 +104,90 @@ body {
 }
 
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.68 0.165 75.834);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.967 0.001 286.375);
-  --secondary-foreground: oklch(0.21 0.006 285.885);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.68 0.165 75.834);
-  --chart-1: oklch(0.905 0.182 98.111);
-  --chart-2: oklch(0.795 0.184 86.047);
-  --chart-3: oklch(0.681 0.162 75.834);
-  --chart-4: oklch(0.554 0.135 66.442);
-  --chart-5: oklch(0.476 0.114 61.907);
-  /* Lyrics sync types: synced types on the amber ramp, unsynced in neutrals */
-  --sync-word: var(--chart-3);
-  --sync-line: var(--chart-5);
-  --sync-plain: oklch(0.708 0 0);
-  --sync-none: oklch(0.87 0 0);
-  --client-web: var(--chart-3);
-  --client-extension: var(--chart-5);
-  --client-api: var(--chart-1);
-  /* Base of Tailwind's radius scale (lg = 10px, xl = 14px), shared with the
-     docs (fumadocs) and shadcn components */
-  --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.68 0.165 75.834);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.68 0.165 75.834);
+  /* Allo-inspired palette (allo.joshpuckett.me): near-black page, soft grey
+     surfaces, white text, one bright yellow for calls to action, and a set of
+     candy accents. The site is dark only */
+  --background: oklch(0.178 0 0); /* #111 */
+  --foreground: oklch(1 0 0);
+  --card: color(display-p3 0.132 0.132 0.132); /* #222 */
+  --card-foreground: oklch(1 0 0);
+  --popover: oklch(0.277 0 0); /* #2b2b2b */
+  --popover-foreground: oklch(1 0 0);
+  --primary: oklch(0.88 0.205 96); /* Allo yellow */
+  --primary-foreground: oklch(0.178 0 0);
+  --secondary: oklch(0.277 0 0);
+  --secondary-foreground: oklch(1 0 0);
+  --muted: color(display-p3 0.132 0.132 0.132);
+  --muted-foreground: color(display-p3 0.643 0.643 0.659);
+  --accent: oklch(0.277 0 0);
+  --accent-foreground: oklch(1 0 0);
+  --destructive: var(--allo-red);
+  --border: oklch(1 0 0 / 8%);
+  --input: oklch(1 0 0 / 12%);
+  --ring: var(--primary);
+
+  /* Candy accents, measured from the Allo greeting wall */
+  --allo-red: color(display-p3 1 0.2588 0.2706);
+  --allo-teal: color(display-p3 0 0.8549 0.7647);
+  --allo-blue: color(display-p3 0 0.5686 1);
+  --allo-orange: color(display-p3 1 0.5725 0.1882);
+  --allo-cyan: color(display-p3 0 0.8235 0.8784);
+  --allo-brown: color(display-p3 0.7176 0.5412 0.4);
+  --allo-pink: color(display-p3 1 0.2157 0.3725);
+  --allo-sky: color(display-p3 0.2353 0.8275 0.9961);
+  --allo-periwinkle: color(display-p3 0.4275 0.4863 1);
+  --allo-yellow: color(display-p3 1 0.8392 0);
+  --allo-green: color(display-p3 0.1882 0.8196 0.3451);
+  --allo-magenta: color(display-p3 0.8588 0.2039 0.949);
+
+  /* Each part of the site wears its own accent */
+  --section-search: var(--allo-yellow);
+  --section-listen: var(--allo-pink);
+  --section-stats: var(--allo-teal);
+  --section-extension: var(--allo-blue);
+  --section-docs: var(--allo-periwinkle);
+
+  --chart-1: var(--allo-yellow);
+  --chart-2: var(--allo-teal);
+  --chart-3: var(--allo-blue);
+  --chart-4: var(--allo-pink);
+  --chart-5: var(--allo-orange);
+  /* Lyrics sync types: synced types in colour, unsynced in neutrals */
+  --sync-word: var(--allo-yellow);
+  --sync-line: var(--allo-teal);
+  --sync-plain: oklch(0.6 0 0);
+  --sync-none: oklch(0.4 0 0);
+  --client-web: var(--allo-yellow);
+  --client-extension: var(--allo-blue);
+  --client-api: var(--allo-pink);
+
+  /* Base of Tailwind's radius scale (lg = 14px, xl = 20px), shared with the
+     docs (fumadocs) and shadcn components. Rounder than before, like Allo */
+  --radius: 0.875rem;
+  --sidebar: oklch(0.178 0 0);
+  --sidebar-foreground: oklch(1 0 0);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: oklch(0.277 0 0);
+  --sidebar-accent-foreground: oklch(1 0 0);
+  --sidebar-border: oklch(1 0 0 / 8%);
+  --sidebar-ring: var(--primary);
   --color-fd-primary: var(--primary);
   --color-fd-primary-foreground: var(--primary-foreground);
   --color-fd-ring: var(--ring);
   --fd-primary: var(--primary);
   --fd-primary-foreground: var(--primary-foreground);
   --fd-ring: var(--ring);
+  color-scheme: dark;
 }
 
-.dark {
+/*
+ * The embeddable player keeps its earlier look: other sites and the browser
+ * extension frame it, so it doesn't follow the site's redesign. Its earlier
+ * dark palette, shapes and fonts are put back while it is on the page. Set on
+ * <body> (not the player's root) so the menus it portals there match too
+ */
+body:has(.embed-legacy) {
   --background: oklch(0.145 0 0);
   --foreground: oklch(0.985 0 0);
   --card: oklch(0.205 0 0);
@@ -166,6 +232,13 @@ body {
   --fd-primary: var(--primary);
   --fd-primary-foreground: var(--primary-foreground);
   --fd-ring: var(--ring);
+  --radius: 0.625rem;
+  --site-r: 28px;
+  --site-card-r: 20px;
+  --site-row-r: calc(var(--site-card-r) - var(--site-gutter));
+  --site-thumb-r: calc(var(--site-row-r) - var(--site-gutter));
+  --font-lyrics: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--font-outfit), ui-sans-serif, system-ui, sans-serif;
 }
 
 #nd-sidebar [data-active="true"] {
@@ -181,9 +254,6 @@ body {
   * {
     @apply border-border outline-ring/50;
     scrollbar-width: thin;
-    scrollbar-color: oklch(0.5 0 0 / 25%) transparent;
-  }
-  .dark * {
     scrollbar-color: oklch(1 0 0 / 20%) transparent;
   }
   body {
@@ -279,17 +349,21 @@ body {
 }
 
 /*
- * Site shape: the lyrics editor's steps (28 → 20 → 12 → 4, 8px apart) for the
+ * Site shape: steps of 8px (32 → 24 → 16 → 8) for the
  * rest of the app. What a surface holds rounds by the surface's radius minus
  * the gutter between them, so keep that gutter at 8px (`p-(--site-gutter)`).
  * Pills inside pills use `rounded-full` with equal gaps on every side instead.
  */
 :root {
-  --site-r: 28px; /* large surfaces: sheets, the track cover */
+  --site-r: 32px; /* large surfaces: sheets, the track cover */
   --site-gutter: 8px; /* between a surface's edge and the rows inside it */
-  --site-card-r: 20px; /* cards, menus, the search results */
-  --site-row-r: calc(var(--site-card-r) - var(--site-gutter)); /* 12px: rows, menu items */
-  --site-thumb-r: calc(var(--site-row-r) - var(--site-gutter)); /* 4px: a cover in a row */
+  --site-card-r: 24px; /* cards, menus, the search results */
+  --site-row-r: calc(var(--site-card-r) - var(--site-gutter)); /* 16px: rows, menu items */
+  --site-thumb-r: calc(var(--site-row-r) - var(--site-gutter)); /* 8px: a cover in a row */
+  /* Grouped cards, as on the Allo site: the group's outer corners are large
+     and the corners where cards meet are small */
+  --site-group-outer-r: 36px;
+  --site-group-inner-r: 12px;
 }
 
 /*
