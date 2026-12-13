@@ -12,6 +12,8 @@ export default function Layout({ children }: { children: ReactNode }) {
     // The site is dark only; the docs' own theme provider is held to it too
     <RootProvider
       theme={{ forcedTheme: "dark", defaultTheme: "dark", enableSystem: false }}
+      // Not under /api: a reverse proxy may send all of that to the API
+      search={{ options: { api: "/docs-search" } }}
     >
       {/* docs-allo scopes the styles in globals.css that round fumadocs off */}
       <div className="docs-allo contents">

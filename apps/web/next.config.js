@@ -32,8 +32,6 @@ const nextConfig = {
     agentUpgrade: false,
   },
   async headers() {
-    // Only the web app's own route; the rest of /api is proxied and gets the
-    // header from the API itself (setting it here too would duplicate it)
     return [
       // Every page except the embeddable player and the proxied API (which
       // sets its own): no framing by other sites, so the editor's buttons
@@ -50,7 +48,7 @@ const nextConfig = {
         headers: [{ key: 'X-Robots-Tag', value: 'noindex' }],
       },
       {
-        source: '/api/search',
+        source: '/docs-search',
         headers: [
           { key: 'Access-Control-Allow-Origin', value: '*' },
           { key: 'X-Robots-Tag', value: 'noindex' },
