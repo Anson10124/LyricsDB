@@ -152,21 +152,38 @@ function artworkKeepingCanvas(
   return hasArtworkImage(artwork) ? picture : null;
 }
 
+// Whether artwork has Apple Music's animated cover
+function hasAnimatedArtwork(artwork: Track["artwork"] | undefined): boolean {
+  return Boolean(
+    artwork?.squareVideoUrl ||
+      artwork?.tallVideoUrl ||
+      artwork?.squareHlsUrl ||
+      artwork?.tallHlsUrl,
+  );
+}
+
 // A stored row keeps the title, artists, album, duration and artwork it was first
 // saved with, so resolving it from another release doesn't flip what it shows.
-// Imported rows still waiting for platform metadata take the fresh values.
+// Imported rows still waiting for platform metadata take the fresh values. One
+// exception: fresh artwork with Apple's animated cover replaces stored artwork
+// without one, as a track first found without Apple Music would otherwise keep
+// a still cover while the rest of its album moves.
 export function keepStoredDetails(
   existing: Track | null | undefined,
   fresh: TrackDetails,
 ): TrackDetails {
   const kept = existing && !existing.needsEnrichment ? existing : null;
+  const upgrade =
+    hasAnimatedArtwork(fresh.artwork) && !hasAnimatedArtwork(kept?.artwork);
   return {
     title: kept?.title || fresh.title,
     artists: kept?.artists?.length ? kept.artists : fresh.artists,
     album: kept ? (kept.album ?? fresh.album) : fresh.album,
     durationMs: kept?.durationMs || fresh.durationMs || 0,
     artwork: artworkKeepingCanvas(
-      [kept?.artwork, fresh.artwork, existing?.artwork].find(hasArtworkImage),
+      upgrade
+        ? fresh.artwork
+        : [kept?.artwork, fresh.artwork, existing?.artwork].find(hasArtworkImage),
       existing,
     ),
   };

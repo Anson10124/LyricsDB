@@ -200,6 +200,27 @@ test("re-resolving keeps the stored Canvas while the artwork is rewritten", () =
   );
 });
 
+test("fresh artwork with Apple's animated cover replaces a still stored cover", () => {
+  const canvas = stored();
+  const still = { url: "https://cdn-images.dzcdn.net/images/cover/abc/1000x1000.jpg", canvas };
+  const animated = {
+    ...COVER,
+    squareHlsUrl: "https://mvod.itunes.apple.com/square.m3u8",
+    squareVideoUrl: "https://mvod.itunes.apple.com/square.mp4",
+  };
+  const existing = baseTrack({ spotifyId: SPOTIFY_ID, artwork: still });
+  const details = (artwork) => ({ title: "x", artists: ["y"], durationMs: 1, artwork });
+
+  // The still cover gives way, and the row's Canvas stays
+  assert.deepEqual(keepStoredDetails(existing, details(animated)).artwork, { ...animated, canvas });
+  // Still fresh artwork doesn't replace it
+  assert.deepEqual(keepStoredDetails(existing, details(COVER)).artwork, still);
+  // Stored animated artwork isn't swapped for another release's
+  const other = { ...animated, squareHlsUrl: "https://mvod.itunes.apple.com/other.m3u8" };
+  const storedAnimated = baseTrack({ spotifyId: SPOTIFY_ID, artwork: { ...animated, canvas } });
+  assert.deepEqual(keepStoredDetails(storedAnimated, details(other)).artwork, { ...animated, canvas });
+});
+
 test("only a newly added track gets its Canvas looked up, in the background", async () => {
   const saveWith = async (data, lookup = () => new Promise(() => {})) => {
     const { s, lookups } = setup({ lookup });
