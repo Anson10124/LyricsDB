@@ -343,3 +343,83 @@ And I just wanna dance with you`,
   });
 });
 
+
+describe("Unmasking does not guess wrong words", () => {
+  it("leaves a mask with no letters censored when nothing says what it is", () => {
+    assert.equal(matchProfanityByShape("****"), null);
+    assert.equal(matchProfanityByShape("*****"), null);
+    assert.equal(fixExplicitText("****"), "****");
+    const { lyrics } = alignAndUnmaskLyrics("Yeah I got my **** with me", []);
+    assert.equal(lyrics, "Yeah I got my **** with me");
+  });
+
+  it("leaves a close call censored but keeps clear shapes", () => {
+    assert.equal(matchProfanityByShape("d***"), null);
+    assert.equal(matchProfanityByShape("s**t"), "shit");
+    assert.equal(matchProfanityByShape("n***a"), "nigga");
+  });
+
+  it("does not treat ordinary punctuation or stylised names as masks", () => {
+    assert.equal(isMaskedToken("Ho!"), false);
+    assert.equal(isMaskedToken("Hey!"), false);
+    assert.equal(isMaskedToken("Ca$h"), false);
+    assert.equal(fixExplicitText("Ho!"), "Ho!");
+    assert.equal(isMaskedToken("a$$"), true);
+    assert.equal(isMaskedToken("f#@!"), true);
+  });
+
+  it("takes the swear word, not its neighbour, when the reference has an extra word", () => {
+    const { lyrics } = alignAndUnmaskLyrics("Oh yeah **** you know it", [
+      "oh yeah baby, shit you know it",
+    ]);
+    assert.equal(lyrics, "Oh yeah shit you know it");
+  });
+
+  it("fills Apple's four-star n-word from the reference, not with 'fuck'", () => {
+    const { lyrics } = alignAndUnmaskLyrics(
+      "Me and my **** on the road\nNo **** given",
+      ["Me and my nigga on the road\nNo shit given"],
+    );
+    assert.equal(lyrics, "Me and my nigga on the road\nNo shit given");
+  });
+
+  it("fills a mask with an ordinary word only when both neighbours pin it down", () => {
+    assert.equal(
+      alignAndUnmaskLyrics("She said **** off", ["she said bugger off"]).lyrics,
+      "She said bugger off",
+    );
+    assert.equal(alignAndUnmaskLyrics("Oh yeah ****", ["oh yeah baby"]).lyrics, "Oh yeah ****");
+    assert.equal(
+      alignAndUnmaskLyrics("I got my **** with me\nI got my phone", []).lyrics,
+      "I got my **** with me\nI got my phone",
+    );
+  });
+
+  it("finds symbol masks in the middle of a plain-text line", () => {
+    assert.equal(containsMaskedTokens("Kiss my a$$ tonight"), true);
+    assert.equal(alignAndUnmaskLyrics("Kiss my a$$ tonight", []).lyrics, "Kiss my ass tonight");
+  });
+
+  it("uses an uncensored repeat of the same line in the song itself", () => {
+    const target: SyncedLyricsPayload = [
+      [[1, 1000, 300, "Real "], [1, 1300, 300, "**** "], [1, 1600, 300, "only "]],
+      [[1, 5000, 300, "Something "], [1, 5300, 300, "else "]],
+      [[1, 9000, 300, "Real "], [1, 9300, 300, "shit "], [1, 9600, 300, "only "]],
+    ];
+    const { lyrics } = alignAndUnmaskLyrics(target, []);
+    assert.equal((lyrics as SyncedLyricsPayload)[0]![1]![3], "shit ");
+  });
+
+  it("applies set phrases to word-synced lyrics", () => {
+    const target: SyncedLyricsPayload = [
+      [[1, 1000, 300, "What "], [1, 1300, 300, "the "], [1, 1600, 300, "**** "]],
+    ];
+    const { lyrics } = alignAndUnmaskLyrics(target, []);
+    assert.equal((lyrics as SyncedLyricsPayload)[0]![2]![3], "fuck ");
+  });
+
+  it("does not take a non-swear word that only shares the first and last letters", () => {
+    const { lyrics } = alignAndUnmaskLyrics("Take a s**t now", ["take a sweet one now"]);
+    assert.equal(lyrics, "Take a shit now");
+  });
+});

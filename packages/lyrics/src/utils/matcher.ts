@@ -6,8 +6,10 @@ import type {
 import {
   applyCasing,
   fixExplicitText,
+  guessMaskedWordFromContext,
   isMaskedToken,
   matchProfanityByShape,
+  PROFANITY_DICTIONARY,
 } from "./explicit.js";
 
 export interface NormalizedWord {
@@ -219,44 +221,59 @@ export function extractReferenceDocument(
   return { lines, allWords };
 }
 
-// Checks if an unmasked candidate word is compatible with a masked token
+// A masked word with every mask symbol turned into "*", e.g. "F#@k" -> "f**k"
+function maskShape(word: string): string {
+  return word
+    .toLowerCase()
+    .replace(/[*#@$%!_-]/g, "*")
+    .replace(/[^\p{L}\p{N}*]/gu, "");
+}
+
+// Stems of swear words, so forms missing from the dictionary still count
+const PROFANITY_STEM = /fuck|shit|bitch|nigg|cunt|puss|whore|damn|bastard|dick|cock/;
+
+function isProfanityText(clean: string): boolean {
+  return PROFANITY_DICTIONARY.includes(clean) || PROFANITY_STEM.test(clean);
+}
+
+// Checks if an unmasked candidate word is compatible with a masked token.
+// A pure mask (****) takes only a swear word, unless allowAnyWord: the caller
+// has pinned the word down exactly, between two matching words
 export function isWordCompatibleWithMask(
   maskedWord: string,
   candidateWord: string,
+  allowAnyWord = false,
 ): boolean {
   if (!maskedWord || !candidateWord || isMaskedToken(candidateWord)) {
     return false;
   }
 
-  const cleanMask = cleanWord(maskedWord);
-  const cleanCand = cleanWord(candidateWord);
-  if (!cleanCand) return false;
+  const shape = maskShape(maskedWord);
+  const cand = cleanWord(candidateWord);
+  if (!shape || !cand) return false;
 
-  // Pure mask wildcard (e.g. *****, ****, ***, ####)
-  if (/^[*#@$%!_-]+$/.test(cleanMask)) {
-    return true;
-  }
+  // Pure mask (*****, ####): the star count is often not the length (Apple
+  // gives the n-word four stars), so it says nothing but "a swear word"
+  if (/^\*+$/.test(shape)) return allowAnyWord || isProfanityText(cand);
 
-  // Starts with letters (e.g. b**** -> bitch, f*** -> fuck, sh*t -> shit)
-  if (/^[a-zA-Z]/.test(cleanMask)) {
-    const firstLetter = cleanMask[0]!.toLowerCase();
-    if (cleanCand[0]!.toLowerCase() !== firstLetter) {
-      return false;
-    }
-  }
+  // The letters shown before and after the stars must be there (sh*t, f***ing)
+  const prefix = shape.match(/^[^*]*/)![0];
+  const suffix = shape.match(/[^*]*$/)![0];
+  if (cand.length <= prefix.length + suffix.length) return false;
+  if (!cand.startsWith(prefix) || !cand.endsWith(suffix)) return false;
 
-  // Ends with letters (e.g. b***h -> bitch, f***ing -> fucking)
-  if (/[a-zA-Z]$/.test(cleanMask)) {
-    const lastLetter = cleanMask[cleanMask.length - 1]!.toLowerCase();
-    if (cleanCand[cleanCand.length - 1]!.toLowerCase() !== lastLetter) {
-      return false;
-    }
-  }
-
-  return true;
+  // Letters can still fit an ordinary word ("s**t" and "seat"): take it only
+  // when it is a known profanity or has exactly the masked length
+  return isProfanityText(cand) || cand.length === shape.length;
 }
 
-// Word sequence alignment between target line words and reference line words
+function isProfanity(word: NormalizedWord): boolean {
+  return isProfanityText(word.clean);
+}
+
+// Word alignment between a target line and a reference line. Unmasked words
+// that appear in both, in order, are anchors; masked target words are filled
+// only from the reference words between the same two anchors
 export function alignWordsInLine(
   targetWords: NormalizedWord[],
   refWords: NormalizedWord[],
@@ -266,53 +283,80 @@ export function alignWordsInLine(
     return alignment;
   }
 
+  // 1. Anchors: [target index, reference index]
+  const anchors: Array<[number, number]> = [[-1, -1]];
   let refIdx = 0;
   for (let tIdx = 0; tIdx < targetWords.length; tIdx++) {
     const tWord = targetWords[tIdx]!;
-
-    if (!tWord.isMasked) {
-      // Find matching unmasked word in reference starting from refIdx
-      let foundRefIdx = -1;
-      for (let r = refIdx; r < Math.min(refWords.length, refIdx + 5); r++) {
-        const rWord = refWords[r]!;
-        if (!rWord.isMasked && tWord.clean === rWord.clean) {
-          foundRefIdx = r;
-          break;
-        }
-      }
-
-      if (foundRefIdx !== -1) {
-        alignment.set(tIdx, refWords[foundRefIdx]!);
-        refIdx = foundRefIdx + 1;
-      }
-    } else {
-      // Target word is masked. Look at surrounding anchors or direct positional mapping
-      if (refIdx < refWords.length) {
-        const candidateRefWord = refWords[refIdx]!;
-        if (
-          !candidateRefWord.isMasked &&
-          isWordCompatibleWithMask(tWord.raw, candidateRefWord.raw)
-        ) {
-          alignment.set(tIdx, candidateRefWord);
-          refIdx++;
-        }
+    if (tWord.isMasked) continue;
+    for (let r = refIdx; r < Math.min(refWords.length, refIdx + 5); r++) {
+      const rWord = refWords[r]!;
+      if (!rWord.isMasked && tWord.clean === rWord.clean) {
+        anchors.push([tIdx, r]);
+        alignment.set(tIdx, rWord);
+        refIdx = r + 1;
+        break;
       }
     }
   }
+  anchors.push([targetWords.length, refWords.length]);
 
-  // Second pass: for any remaining unaligned masked target words, check linear position
-  for (let tIdx = 0; tIdx < targetWords.length; tIdx++) {
-    const tWord = targetWords[tIdx]!;
-    if (tWord.isMasked && !alignment.has(tIdx)) {
-      if (targetWords.length === refWords.length) {
-        const candidateRefWord = refWords[tIdx]!;
-        if (
-          !candidateRefWord.isMasked &&
-          isWordCompatibleWithMask(tWord.raw, candidateRefWord.raw)
-        ) {
-          alignment.set(tIdx, candidateRefWord);
-        }
+  // 2. Fill the masked words in each gap between two anchors
+  for (let a = 0; a < anchors.length - 1; a++) {
+    const [tPrev, rPrev] = anchors[a]!;
+    const [tNext, rNext] = anchors[a + 1]!;
+    const tGap: number[] = [];
+    for (let t = tPrev + 1; t < tNext; t++) tGap.push(t);
+    const rGap = refWords.slice(rPrev + 1, rNext);
+    const masked = tGap.filter((t) => targetWords[t]!.isMasked);
+    if (masked.length === 0 || rGap.length === 0) continue;
+
+    const fill = (
+      tIdx: number,
+      rWord: NormalizedWord | undefined,
+      allowAnyWord = false,
+    ) => {
+      const tWord = targetWords[tIdx]!;
+      if (
+        rWord &&
+        !rWord.isMasked &&
+        isWordCompatibleWithMask(tWord.raw, rWord.raw, allowAnyWord)
+      ) {
+        alignment.set(tIdx, rWord);
       }
+    };
+
+    // Same number of words on both sides: they line up one to one. Only a gap
+    // closed by matching words on both sides pins down a non-swear word
+    if (tGap.length === rGap.length) {
+      const closed = tPrev >= 0 && tNext < targetWords.length;
+      tGap.forEach((tIdx, i) => {
+        if (targetWords[tIdx]!.isMasked) fill(tIdx, rGap[i], closed);
+      });
+      continue;
+    }
+
+    // Different counts: if the reference has exactly one swear word per masked
+    // word in this gap, those are the ones ("yeah **** you" / "yeah baby, shit you")
+    const swears = rGap.filter((w) => !w.isMasked && isProfanity(w));
+    if (swears.length === masked.length) {
+      masked.forEach((tIdx, i) => fill(tIdx, swears[i]));
+      continue;
+    }
+
+    // A gap open at one end of the line lines up from its anchored side
+    const openAtEnd = tNext === targetWords.length && rPrev >= 0;
+    const openAtStart = tPrev === -1 && rNext < refWords.length;
+    if (openAtEnd) {
+      tGap.forEach((tIdx, i) => {
+        if (targetWords[tIdx]!.isMasked) fill(tIdx, rGap[i]);
+      });
+    } else if (openAtStart) {
+      tGap.forEach((tIdx, i) => {
+        if (targetWords[tIdx]!.isMasked) {
+          fill(tIdx, rGap[rGap.length - tGap.length + i]);
+        }
+      });
     }
   }
 
@@ -328,17 +372,14 @@ export function findUnmaskedWordFromLine(
   const targetWord = targetLine.words[targetWordIdx];
   if (!targetWord || !targetWord.isMasked) return null;
 
-  let bestLine: NormalizedLine | null = null;
-  let bestScore = -1;
+  const scored: Array<{ line: NormalizedLine; score: number }> = [];
+  const unmaskedTarget = targetLine.words.filter((w) => !w.isMasked);
 
   for (const refLine of refDoc.lines) {
     let score = 0;
 
     // Timing bonus if both have timestamps
-    if (
-      targetLine.startMs !== undefined &&
-      refLine.startMs !== undefined
-    ) {
+    if (targetLine.startMs !== undefined && refLine.startMs !== undefined) {
       const deltaMs = Math.abs(targetLine.startMs - refLine.startMs);
       if (deltaMs <= 3000) {
         score += 0.4 * (1 - deltaMs / 3000);
@@ -346,7 +387,6 @@ export function findUnmaskedWordFromLine(
     }
 
     // Word token overlap of unmasked words
-    const unmaskedTarget = targetLine.words.filter((w) => !w.isMasked);
     if (unmaskedTarget.length > 0) {
       let matchedCount = 0;
       for (const ut of unmaskedTarget) {
@@ -354,28 +394,22 @@ export function findUnmaskedWordFromLine(
           matchedCount++;
         }
       }
-      const overlap = matchedCount / unmaskedTarget.length;
-      score += 0.6 * overlap;
-    } else {
-      if (targetLine.startMs !== undefined && refLine.startMs !== undefined) {
-        score += 0.5;
-      }
+      score += 0.6 * (matchedCount / unmaskedTarget.length);
+    } else if (targetLine.startMs !== undefined && refLine.startMs !== undefined) {
+      score += 0.5;
     }
 
-    if (score > bestScore && score >= 0.45) {
-      bestScore = score;
-      bestLine = refLine;
-    }
+    if (score >= 0.45) scored.push({ line: refLine, score });
   }
 
-  if (bestLine) {
-    const wordAlignment = alignWordsInLine(targetLine.words, bestLine.words);
-    const alignedWord = wordAlignment.get(targetWordIdx);
-    if (
-      alignedWord &&
-      !alignedWord.isMasked &&
-      isWordCompatibleWithMask(targetWord.raw, alignedWord.raw)
-    ) {
+  // Try every similar line, best first: the best one may be censored too
+  scored.sort((a, b) => b.score - a.score);
+  for (const { line } of scored) {
+    const alignedWord = alignWordsInLine(targetLine.words, line.words).get(
+      targetWordIdx,
+    );
+    // alignWordsInLine has already checked it against the mask
+    if (alignedWord && !alignedWord.isMasked) {
       return alignedWord.raw;
     }
   }
@@ -383,63 +417,61 @@ export function findUnmaskedWordFromLine(
   return null;
 }
 
-// Strategy 2: Context-window phrase search in allWords across line breaks
+// Strategy 2: Context-window phrase search in allWords across line breaks.
+// Counts how many neighbouring words match on each side, outward from the
+// masked word; the best match with at least 2 wins, unless it is a tie
+// between different words
 export function findUnmaskedWordFromPhrase(
   prevWords: NormalizedWord[],
   nextWords: NormalizedWord[],
   targetMaskedWord: NormalizedWord,
   refDoc: ReferenceDocument,
 ): string | null {
-  const cleanPrev = prevWords.map((w) => w.clean).filter(Boolean);
-  const cleanNext = nextWords.map((w) => w.clean).filter(Boolean);
-
-  if (cleanPrev.length === 0 && cleanNext.length === 0) {
+  if (prevWords.length === 0 && nextWords.length === 0) {
     return null;
   }
+
+  // A masked neighbour matches any word but does not count
+  const contextScore = (word: NormalizedWord, refWord: NormalizedWord | undefined) => {
+    if (!refWord) return -1;
+    if (word.isMasked) return 0;
+    return word.clean && word.clean === refWord.clean ? 1 : -1;
+  };
+
+  let best: string | null = null;
+  let bestScore = 1;
+  let tie = false;
 
   for (let i = 0; i < refDoc.allWords.length; i++) {
     const curRefWord = refDoc.allWords[i]!;
     if (curRefWord.isMasked) continue;
     if (!isWordCompatibleWithMask(targetMaskedWord.raw, curRefWord.raw)) continue;
 
-    let prevMatch = true;
-    if (cleanPrev.length > 0) {
-      if (i < cleanPrev.length) {
-        prevMatch = false;
-      } else {
-        for (let p = 0; p < cleanPrev.length; p++) {
-          const expected = cleanPrev[cleanPrev.length - 1 - p]!;
-          const actual = refDoc.allWords[i - 1 - p]?.clean;
-          if (expected !== actual) {
-            prevMatch = false;
-            break;
-          }
-        }
-      }
+    let score = 0;
+    for (let p = 0; p < prevWords.length; p++) {
+      const s = contextScore(
+        prevWords[prevWords.length - 1 - p]!,
+        refDoc.allWords[i - 1 - p],
+      );
+      if (s < 0) break;
+      score += s;
+    }
+    for (let n = 0; n < nextWords.length; n++) {
+      const s = contextScore(nextWords[n]!, refDoc.allWords[i + 1 + n]);
+      if (s < 0) break;
+      score += s;
     }
 
-    let nextMatch = true;
-    if (cleanNext.length > 0) {
-      if (i + 1 + cleanNext.length > refDoc.allWords.length) {
-        nextMatch = false;
-      } else {
-        for (let n = 0; n < cleanNext.length; n++) {
-          const expected = cleanNext[n]!;
-          const actual = refDoc.allWords[i + 1 + n]?.clean;
-          if (expected !== actual) {
-            nextMatch = false;
-            break;
-          }
-        }
-      }
-    }
-
-    if (prevMatch && nextMatch) {
-      return curRefWord.raw;
+    if (score > bestScore) {
+      best = curRefWord.raw;
+      bestScore = score;
+      tie = false;
+    } else if (score === bestScore && best && cleanWord(best) !== curRefWord.clean) {
+      tie = true;
     }
   }
 
-  return null;
+  return tie ? null : best;
 }
 
 // Unmasks a single token using all reference documents and fallback heuristics
@@ -470,13 +502,22 @@ export function resolveUnmaskedWord(
     if (word) return word;
   }
 
-  // 3. Heuristic / Shape Dictionary Match
+  // 3. Heuristic / Shape Dictionary Match (only when the letters shown are unambiguous)
   const shapeMatch = matchProfanityByShape(targetWord.raw);
   if (shapeMatch) {
     return shapeMatch;
   }
 
-  // 4. Regex / Contextual Phrase replacement fallback
+  // 4. A set phrase around the word ("what the ****", "son of a ****")
+  const contextMatch = guessMaskedWordFromContext(
+    prevWords.map((w) => w.raw),
+    nextWords.map((w) => w.raw),
+  );
+  if (contextMatch && isWordCompatibleWithMask(targetWord.raw, contextMatch)) {
+    return contextMatch;
+  }
+
+  // 5. Regex replacement fallback
   const fixed = fixExplicitText(targetWord.raw);
   if (fixed !== targetWord.raw && !isMaskedToken(fixed)) {
     return fixed;
@@ -498,6 +539,10 @@ export function alignAndUnmaskLyrics(
     const doc = extractReferenceDocument(ref);
     if (doc) validReferences.push(doc);
   }
+  // Last, the lyrics themselves: a line censored once is often uncensored
+  // where it repeats (a chorus)
+  const selfDoc = extractReferenceDocument(target);
+  if (selfDoc) validReferences.push(selfDoc);
 
   let unmaskedCount = 0;
 

@@ -281,11 +281,19 @@ export function isMaskedToken(text: string): boolean {
   // Explicit placeholder tokens
   if (/^\[?(censored|bleep|explicit)\]?$/i.test(core)) return true;
 
-  // Comic profanity symbols e.g. f#@k, b!tch, $#!+, @$$
-  if (
-    /[a-zA-Z]+[*#@$%!]+[a-zA-Z]*/.test(core) ||
-    /[*#@$%!]+[a-zA-Z]+/.test(core)
-  ) {
+  // Comic profanity symbols inside a word, e.g. f#@k, b!tch, sh!t. A lone "$"
+  // between letters is a stylised name (Ca$h, Ke$ha, A$AP), not a mask
+  if (/[a-zA-Z](?:[*#@%!]|[*#@$%!]{2,})[*#@$%!]*[a-zA-Z]/.test(core)) {
+    return true;
+  }
+
+  // Symbols ending a word, e.g. a$$ or f#@!, but not "Hey!" or "No!!"
+  if (/[a-zA-Z](?=[*#@$%!]*[*#@$%])[*#@$%!]{2,}(?=\s|$)/.test(core)) {
+    return true;
+  }
+
+  // Symbols starting a word, e.g. #@ck
+  if (/(?:^|\s)[*#@$%!]+[a-zA-Z]/.test(core)) {
     return true;
   }
 
@@ -351,6 +359,10 @@ export function matchProfanityByShape(maskedWord: string): string | null {
       .join("") +
     "$";
 
+  // A mask with no letters ("****") says nothing about the word: many providers
+  // use the same number of stars for every word, so leave it censored
+  if (!/\p{L}/u.test(clean)) return null;
+
   try {
     const reg = new RegExp(regexPattern, "i");
     const matched = PROFANITY_DICTIONARY.filter(
@@ -359,12 +371,12 @@ export function matchProfanityByShape(maskedWord: string): string | null {
     if (matched.length === 1 && matched[0]) {
       return matched[0];
     }
+    // Several words fit: take the far more common one ("s**t" is shit, not
+    // slut), but leave a close call censored ("d***": dick or damn)
     if (matched.length > 1) {
-      // Prioritize highest frequency/severity profanities
-      matched.sort(
-        (a, b) => (PROFANITY_PRIORITY[b] || 0) - (PROFANITY_PRIORITY[a] || 0),
-      );
-      if (matched[0]) return matched[0];
+      const rank = (w: string) => PROFANITY_PRIORITY[w] || 0;
+      matched.sort((a, b) => rank(b) - rank(a));
+      if (rank(matched[0]!) - rank(matched[1]!) >= 20) return matched[0]!;
     }
   } catch {
     // Ignore invalid regex
@@ -460,6 +472,21 @@ export function fixExplicitText(text: string): string {
   }
 
   return leadingSpace + result + trailingSpace;
+}
+
+// Guesses a fully masked word from the phrase around it ("what the ****"),
+// using the contextual patterns that fixExplicitText applies to whole lines
+export function guessMaskedWordFromContext(
+  prevWords: string[],
+  nextWords: string[],
+): string | null {
+  if (prevWords.length === 0 && nextWords.length === 0) return null;
+  const words = [...prevWords, "*****", ...nextWords];
+  const fixed = fixExplicitText(words.join(" ")).split(/\s+/);
+  if (fixed.length !== words.length) return null;
+  const guess = fixed[prevWords.length];
+  if (!guess || guess === "*****" || isMaskedToken(guess)) return null;
+  return guess.toLowerCase();
 }
 
 export function fixExplicitLyrics(
