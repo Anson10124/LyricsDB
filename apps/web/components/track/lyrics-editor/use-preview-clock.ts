@@ -33,7 +33,11 @@ export function usePreviewClock(
 ) {
   const [position, setPosition] = useState(startMs);
   const [playing, setPlaying] = useState(autoPlay);
-  const [seeking, setSeeking] = useState(false);
+  // Counted, not flagged: see the seek count in the AMLL player
+  const [seekCount, setSeekCount] = useState(0);
+  const [settledSeekCount, setSettledSeekCount] = useState(0);
+  const seeking = seekCount !== settledSeekCount;
+  const markSeek = useCallback(() => setSeekCount((count) => count + 1), []);
   // Set while a video is ready and is the clock, and the timer below rests
   const [driven, setDriven] = useState(false);
 
@@ -71,12 +75,11 @@ export function usePreviewClock(
       const reported = driverRef.current?.getPosition() ?? null;
       if (reported === null) return;
       const next = Math.min(endMs, reported);
-      if (Math.abs(next - positionRef.current) > VIDEO_JUMP_MS)
-        setSeeking(true);
+      if (Math.abs(next - positionRef.current) > VIDEO_JUMP_MS) markSeek();
       setPosition(next);
     }, 50);
     return () => clearInterval(id);
-  }, [driven, endMs]);
+  }, [driven, endMs, markSeek]);
 
   useEffect(() => {
     if (!driven) return;
@@ -86,17 +89,20 @@ export function usePreviewClock(
 
   // Flag a jump for one frame so AMLL re-centres instead of scrolling through
   useEffect(() => {
-    if (!seeking) return;
-    const frame = requestAnimationFrame(() => setSeeking(false));
+    if (seekCount === settledSeekCount) return;
+    const frame = requestAnimationFrame(() => setSettledSeekCount(seekCount));
     return () => cancelAnimationFrame(frame);
-  }, [seeking]);
+  }, [seekCount, settledSeekCount]);
 
-  const seek = useCallback((next: number) => {
-    anchorRef.current = { at: performance.now(), position: next };
-    setSeeking(true);
-    setPosition(next);
-    driverRef.current?.seek(next);
-  }, []);
+  const seek = useCallback(
+    (next: number) => {
+      anchorRef.current = { at: performance.now(), position: next };
+      markSeek();
+      setPosition(next);
+      driverRef.current?.seek(next);
+    },
+    [markSeek],
+  );
 
   const playFrom = useCallback(
     (next: number) => {

@@ -706,24 +706,31 @@ export function AmllPlayer({
   }, [isPlaying, durationMs, syncAudio, videoIsClock, setCurrentTime]);
 
   // Flag a jump for one frame so AMLL drops any manual scroll and re-centres
-  // on the new line instead of animating through everything in between
-  const [isSeeking, setIsSeeking] = useState(false);
+  // on the new line instead of animating through everything in between.
+  // Counted instead of flagged: a flag set while its reset was still pending
+  // (dragging the seek bar) stayed true, as true -> true changes nothing and
+  // schedules no reset, so every tick then counted as a jump and cancelled any
+  // manual scroll. Each seek changes the count, so the reset always follows.
+  const [seekCount, setSeekCount] = useState(0);
+  const [settledSeekCount, setSettledSeekCount] = useState(0);
+  const isSeeking = seekCount !== settledSeekCount;
+  const markSeek = useCallback(() => setSeekCount((count) => count + 1), []);
   useEffect(() => {
-    if (!isSeeking) return;
-    const frame = requestAnimationFrame(() => setIsSeeking(false));
+    if (seekCount === settledSeekCount) return;
+    const frame = requestAnimationFrame(() => setSettledSeekCount(seekCount));
     return () => cancelAnimationFrame(frame);
-  }, [isSeeking]);
+  }, [seekCount, settledSeekCount]);
 
   const handleSeek = useCallback(
     (position: number) => {
       playbackStartTimeRef.current = performance.now();
       playbackStartOffsetRef.current = position;
-      setIsSeeking(true);
+      markSeek();
       setCurrentTime(position);
       syncAudio(position, isPlayingRef.current);
       youtubeRef.current?.seek(position);
     },
-    [syncAudio, setCurrentTime],
+    [syncAudio, setCurrentTime, markSeek],
   );
 
   // The lyrics follow the YouTube player, which the visitor can also pause and
@@ -735,12 +742,12 @@ export function AmllPlayer({
       if (position === null) return;
       const next = Math.min(durationMs, position);
       if (Math.abs(next - currentTimeRef.current) > VIDEO_JUMP_MS) {
-        setIsSeeking(true);
+        markSeek();
       }
       setCurrentTime(next);
     }, 50);
     return () => clearInterval(intervalId);
-  }, [videoIsClock, durationMs, setCurrentTime]);
+  }, [videoIsClock, durationMs, setCurrentTime, markSeek]);
 
   useEffect(() => {
     if (!videoIsClock) return;
