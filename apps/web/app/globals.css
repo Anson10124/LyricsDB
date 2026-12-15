@@ -540,3 +540,17 @@ body:has(.embed-legacy) {
     animation: none;
   }
 }
+
+/* The floating lyrics window (Picture-in-Picture): the track page's heavy
+   lyric type, sized for a narrow window */
+.pip-lyrics .amll-lyric-player {
+  --amll-lp-color: #fff;
+  --amll-lp-font-size: 1.7rem;
+  --amll-lp-hover-bg-color: rgb(255 255 255 / 0.06);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+}
+
+.pip-lyrics [class*="_lyricBgLine"] {
+  font-weight: 700;
+}

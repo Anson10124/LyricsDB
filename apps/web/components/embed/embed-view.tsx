@@ -250,6 +250,7 @@ export function EmbedView({
               onSeekRequest={handleSeekRequest}
               allowPreview={false}
               allowTrackNavigation={false}
+              allowPip={false}
               onPlayingChange={setPlaying}
               showTranslation={translation.on}
               showRomaji={pronunciation.on}

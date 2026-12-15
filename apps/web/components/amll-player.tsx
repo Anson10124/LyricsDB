@@ -19,6 +19,7 @@ import {
   LoaderCircle,
   Maximize,
   Pause,
+  PictureInPicture2,
   Play,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -41,6 +42,8 @@ import {
 } from "@/lib/api-client";
 import { prefetchTrackData } from "@/lib/track-data";
 import { spring } from "@/lib/motion";
+import { useDocumentPip } from "@/lib/use-document-pip";
+import { uniqueArtists } from "@/lib/utils";
 import {
   YouTubePlayer,
   type YouTubePlayerHandle,
@@ -152,6 +155,9 @@ interface AmllPlayerProps {
   // Hides the whole player, YouTube video included, but keeps it mounted and
   // laid out (AMLL measures its lines), so the position isn't lost
   hidden?: boolean;
+  // The button that floats the lyrics in a small always-on-top window, where
+  // the browser supports it (default on)
+  allowPip?: boolean;
 }
 
 export interface PlayerSyncPoint {
@@ -297,8 +303,10 @@ export function AmllPlayer({
   translationLangs,
   pronunciationLangs,
   hidden = false,
+  allowPip = true,
 }: AmllPlayerProps) {
   const followOnly = followOnlyProp ?? Boolean(controls);
+  const pip = useDocumentPip();
   const [isPlaying, setIsPlaying] = useState(true);
   // See PlaybackClock
   const currentTimeRef = useRef(0);
@@ -969,6 +977,81 @@ export function AmllPlayer({
     setIsPlaying((prev) => !prev);
   }, [isPlaying, durationMs, handleSeek]);
 
+  const pipButton = allowPip && pip.supported;
+  const togglePip = pip.toggle;
+  const handleTogglePip = useCallback(
+    () => void togglePip({ width: 380, height: 540 }),
+    [togglePip],
+  );
+  const pipTitle = track.title;
+  const pipArtist = uniqueArtists(track.artists).join(", ");
+  const pipWindow = pip.pipWindow;
+  useEffect(() => {
+    if (pipWindow) {
+      pipWindow.document.title = pipArtist
+        ? `${pipTitle} · ${pipArtist}`
+        : pipTitle;
+    }
+  }, [pipWindow, pipTitle, pipArtist]);
+
+  // AMLL places every line from sizes a ResizeObserver reports. The page's
+  // observer can't be relied on to watch elements in another window (it is
+  // driven by this window's rendering), which left lines misplaced, so the
+  // lyrics in the floating window get the observer of that window. Core is
+  // loaded on demand, as the React wrapper does.
+  const [pipPlayerClass, setPipPlayerClass] = useState<
+    NonNullable<React.ComponentProps<typeof LyricPlayer>["lyricPlayer"]> | null
+  >(null);
+  useEffect(() => {
+    if (!pipWindow) {
+      setPipPlayerClass(null);
+      return;
+    }
+    let cancelled = false;
+    void import("@applemusic-like-lyrics/core").then(
+      ({ LyricPlayer: CorePlayer }) => {
+        if (cancelled) return;
+        // A function that returns an object stands in for a class under `new`
+        function PipLyricPlayer() {
+          const scope = globalThis as { ResizeObserver: typeof ResizeObserver };
+          const own = scope.ResizeObserver;
+          scope.ResizeObserver = (pipWindow as Window & typeof globalThis)
+            .ResizeObserver;
+          try {
+            return new CorePlayer();
+          } finally {
+            scope.ResizeObserver = own;
+          }
+        }
+        setPipPlayerClass(
+          () => PipLyricPlayer as unknown as NonNullable<typeof pipPlayerClass>,
+        );
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [pipWindow]);
+
+  // The song's colour (--track-lit, set by the track page on an ancestor)
+  // doesn't reach the other document, so it is read here and handed over. A
+  // song without one leaves it unset, and the buttons keep the site's yellow.
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const [pipTheme, setPipTheme] = useState({ lit: "", onLit: "" });
+  // After every render while the window is open: the page changes the colour
+  // in the same render as the song, so this sees the new one. It only sets
+  // state when the colour differs, so it can't loop.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!pipWindow || !rootRef.current) return;
+    const style = getComputedStyle(rootRef.current);
+    const lit = style.getPropertyValue("--track-lit").trim();
+    const onLit = style.getPropertyValue("--track-on-lit").trim();
+    setPipTheme((current) =>
+      current.lit === lit && current.onLit === onLit ? current : { lit, onLit },
+    );
+  });
+
   // A follow-only player with nothing to toggle shows no bar at all
   // What the menu offers: the kinds not set from outside
   const menuOptions = {
@@ -980,6 +1063,7 @@ export function AmllPlayer({
     !followOnly ||
     Boolean(controls) ||
     layerButton ||
+    pipButton ||
     canPreview;
 
   if (!isClient) {
@@ -997,6 +1081,7 @@ export function AmllPlayer({
           clicks, so opacity (which children can't undo) and inert back up
           `invisible` */}
       <div
+        ref={rootRef}
         inert={hidden}
         className={`relative h-full w-full select-none overflow-hidden text-white font-lyrics ${
           hidden ? "invisible opacity-0" : ""
@@ -1094,6 +1179,17 @@ export function AmllPlayer({
               )}
             </PillButton>
           )}
+          {pipButton && (
+            <div className="max-sm:hidden">
+              <PillButton
+                label={pipWindow ? "Close floating lyrics" : "Float lyrics"}
+                onClick={handleTogglePip}
+                active={Boolean(pipWindow)}
+              >
+                <PictureInPicture2 className="size-4" />
+              </PillButton>
+            </div>
+          )}
           {!followOnly && (
             <div className="max-sm:hidden">
               <PillButton label="Fullscreen" onClick={handleOpenFullscreen}>
@@ -1145,6 +1241,75 @@ export function AmllPlayer({
           onFail={handleVideoFail}
         />
       )}
+
+      {/* The floating window: the same lyrics on the same clock, with its own
+          play button and seek bar when this player has them */}
+      {pipWindow &&
+        createPortal(
+          <div
+            className="pip-lyrics fixed inset-0 flex flex-col overflow-hidden bg-background font-lyrics text-white select-none"
+            style={
+              pipTheme.lit
+                ? ({
+                    "--track-lit": pipTheme.lit,
+                    "--track-on-lit": pipTheme.onLit || "#111111",
+                  } as React.CSSProperties)
+                : undefined
+            }
+          >
+            <div className="shrink-0 px-5 pt-4 pb-1">
+              <p className="font-round truncate text-[15px] leading-tight font-bold">
+                {pipTitle}
+              </p>
+              {pipArtist && (
+                <p className="truncate text-xs font-medium text-white/60">
+                  {pipArtist}
+                </p>
+              )}
+            </div>
+            <div className="lyrics-mask lyrics-interactive relative min-h-0 flex-1 overflow-hidden">
+              {pipPlayerClass && (
+                <ClockedLyricPlayer
+                  clock={clock}
+                  lyricPlayer={pipPlayerClass}
+                  lyricLines={lyricLines}
+                  isSeeking={isSeeking}
+                  playing={isPlaying}
+                  alignAnchor="center"
+                  alignPosition={0.4}
+                  enableSpring={true}
+                  enableBlur={false}
+                  enableScale={true}
+                  wordFadeWidth={0.8}
+                  onLyricLineClick={handleLineClick}
+                  className="h-full w-full"
+                />
+              )}
+            </div>
+            {!followOnly && (
+              <div className="flex shrink-0 items-center justify-center gap-1 px-3 pt-1 pb-3">
+                <PillButton
+                  label={isPlaying ? "Pause" : "Play"}
+                  onClick={handleTogglePlay}
+                  prominent
+                >
+                  {isPlaying ? (
+                    <Pause className="size-4 fill-current" />
+                  ) : (
+                    <Play className="size-4 translate-x-px fill-current" />
+                  )}
+                </PillButton>
+                <SeekControls
+                  clock={clock}
+                  durationMs={durationMs}
+                  clip={clip}
+                  onSeek={handleSeek}
+                />
+              </div>
+            )}
+          </div>,
+          pipWindow.document.body,
+        )}
 
       {/* Portaled so no ancestor stacking context (page header, grid) can sit above it */}
       {isFullscreen &&
