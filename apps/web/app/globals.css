@@ -509,3 +509,34 @@ body:has(.embed-legacy) {
     border-radius: 9999px;
   }
 }
+
+/*
+ * Toasts (sonner): they spring in with a small overshoot like the buttons do,
+ * and the icon bubble pops in a beat after the toast lands
+ */
+[data-sonner-toaster] [data-sonner-toast] {
+  transition:
+    transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1),
+    opacity 0.3s ease,
+    height 0.4s ease,
+    box-shadow 0.2s ease;
+}
+
+@keyframes toast-bubble-pop {
+  0% {
+    transform: scale(0) rotate(-40deg);
+  }
+  100% {
+    transform: scale(1) rotate(0);
+  }
+}
+
+.toast-bubble {
+  animation: toast-bubble-pop 0.55s 0.12s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast-bubble {
+    animation: none;
+  }
+}
