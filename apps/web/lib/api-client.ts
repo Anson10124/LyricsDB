@@ -121,6 +121,42 @@ export async function fetchTrackById(
   return (await res.json()) as SanitizedTrack<TrackRecord>;
 }
 
+export class TrackLookupError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+    this.name = "TrackLookupError";
+  }
+}
+
+/**
+ * Finds (or first syncs) a track by a platform's own ID, e.g. apple + 1814146675
+ * or isrc + ESUM72500492. Runs in the visitor's browser so the API's per-IP
+ * limits apply to them, not to the web server.
+ */
+export async function lookupTrack(
+  platform: string,
+  id: string,
+): Promise<SanitizedTrack<TrackRecord>> {
+  const apiBase = getApiBaseUrl();
+  const query = new URLSearchParams({ platform, id });
+  const res = await apiFetch(`${apiBase}/api/tracks?${query.toString()}`);
+  if (!res.ok) {
+    const message =
+      res.status === 404
+        ? "Track not found"
+        : res.status === 400
+          ? "Invalid platform or track ID"
+          : res.status === 429
+            ? "Too many lookups, try again in a minute"
+            : "Failed to look up track";
+    throw new TrackLookupError(message, res.status);
+  }
+  return (await res.json()) as SanitizedTrack<TrackRecord>;
+}
+
 export interface TrackNeighbors {
   prev: string | null;
   next: string | null;
