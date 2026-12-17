@@ -439,7 +439,10 @@ export function decodeQrcHex(hexStr: string): string {
   return decodeQrcBuffer(bytes);
 }
 
-export const XML_CONTENT_REGEX = /<Lyric_1[^>]*LyricContent="([^"]*)"/s;
+// QQ sometimes leaves a lyric's own quote marks unescaped ("Gracias por
+// existir"), so the content runs to the quote that closes the tag, not the first one
+export const XML_CONTENT_REGEX =
+  /<Lyric_1\b[^>]*?\bLyricContent="([\s\S]*?)"\s*\/>/;
 
 export function decodeXmlEntities(str: string): string {
   return str

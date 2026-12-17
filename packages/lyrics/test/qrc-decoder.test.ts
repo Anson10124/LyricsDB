@@ -26,3 +26,12 @@ test("empty or undecodable input gives an empty string", () => {
   assert.equal(decodeQrcBuffer(new Uint8Array()), "");
   assert.equal(decodeQrcBuffer(new Uint8Array(16)), "");
 });
+
+test("an unescaped quote mark inside the lyrics doesn't cut them short", () => {
+  const xml =
+    '<?xml version="1.0" encoding="utf-8"?><QrcInfos><LyricInfo LyricCount="1"><Lyric_1 LyricType="1" LyricContent="[0,1000]Me dices: "(0,500)Gracias(500,500)"\n[1000,1000]Y es que(1000,1000)\n"/></LyricInfo></QrcInfos>';
+  assert.equal(
+    extractLyricContent(xml),
+    '[0,1000]Me dices: "(0,500)Gracias(500,500)"\n[1000,1000]Y es que(1000,1000)\n',
+  );
+});
