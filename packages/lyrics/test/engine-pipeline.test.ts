@@ -148,7 +148,14 @@ test("asks each provider with the track's own IDs and details", async (t) => {
     `${amll}/am-lyrics/4.ttml`,
     `${amll}/qq-lyrics/3.ttml`,
     `${amll}/spotify-lyrics/4cOdK2wGLETKBW3PvgPWqT.ttml`,
-    "https://c.y.qq.com/qqmusic/fcgi-bin/lyric_download.fcg?version=15&miniversion=82&lrctype=4&musicid=3",
+    `https://u.y.qq.com/cgi-bin/musicu.fcg ${JSON.stringify({
+      comm: { ct: 24, cv: 0 },
+      req_0: {
+        module: "music.musichallSong.PlayLyricInfo",
+        method: "GetPlayLyricInfo",
+        param: { songID: 3, qrc: 1, trans: 1, roma: 1 },
+      },
+    })}`,
     lrclib,
     "https://c.y.qq.com/lyric/fcgi-bin/fcg_query_lyric_new.fcg?musicid=3&format=json&nobase64=1",
     lrclib,

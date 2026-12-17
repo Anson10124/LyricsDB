@@ -440,9 +440,10 @@ export function decodeQrcHex(hexStr: string): string {
 }
 
 // QQ sometimes leaves a lyric's own quote marks unescaped ("Gracias por
-// existir"), so the content runs to the quote that closes the tag, not the first one
+// existir"), so the content runs to the quote that closes the tag, not the first one.
+// No \b around the names: some files have no spaces (<Lyric_1LyricType="1"LyricContent=...)
 export const XML_CONTENT_REGEX =
-  /<Lyric_1\b[^>]*?\bLyricContent="([\s\S]*?)"\s*\/>/;
+  /<Lyric_1[^>]*?LyricContent="([\s\S]*?)"\s*\/>/;
 
 export function decodeXmlEntities(str: string): string {
   return str

@@ -97,100 +97,158 @@ export async function resolveQQNumericSongId(
   }
 }
 
-export async function fetchQQMusicLyrics(
-  params: QQMusicLyricsQueryParams | string,
-  options?: { timeout?: number },
-): Promise<QQMusicLyricsResponse | null> {
+// QQ's own player API takes named sub-requests in one call and answers each on
+// its own, so one bad ID doesn't spoil the rest. It refuses a call of more
+// than 30 (code 500000 for all of them), checked 2026-12-17.
+const LYRIC_BATCH_SIZE = 30;
+// Per-song codes meaning QQ has nothing: 24001 no lyrics, 404 unknown song
+const NO_LYRICS_CODES = new Set([24001, 404]);
+
+const QQ_HEADERS = {
+  Referer: "https://y.qq.com",
+  "User-Agent":
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36",
+};
+
+interface PlayLyricInfo {
+  lyric?: string;
+  trans?: string;
+  roma?: string;
+  // When QQ last saved each kind; 0 when it has none
+  qrc_t?: number;
+  lrc_t?: number;
+}
+
+type PlayLyricBatchAnswer = {
+  code?: number;
+  [key: string]: { code?: number; data?: PlayLyricInfo } | number | undefined;
+};
+
+// The lyric and roma fields are QRC encrypted as hex; the translation comes
+// as base64 text. Either may be sent in the other form, so both are read.
+function decodeLyricField(value: string | undefined): string {
+  const trimmed = value?.trim();
+  if (!trimmed) return "";
+  if (/^[0-9a-fA-F]+$/.test(trimmed) && trimmed.length % 2 === 0) {
+    const decoded = decodeQrcHex(trimmed);
+    return decoded ? extractLyricContent(decoded) : "";
+  }
   try {
-    const rawId = typeof params === "string" ? params : params.qqMusicId;
-    if (!rawId?.trim()) return null;
+    const bytes = Uint8Array.from(atob(trimmed), (char) => char.charCodeAt(0));
+    return extractLyricContent(new TextDecoder("utf-8").decode(bytes));
+  } catch {
+    return "";
+  }
+}
 
-    const numericSongId = await resolveQQNumericSongId(rawId, options);
-    if (!numericSongId) return null;
+function toLyricsResponse(data: PlayLyricInfo): QQMusicLyricsResponse | null {
+  const response: QQMusicLyricsResponse = {};
 
-    const downloadParams = new URLSearchParams({
-      version: "15",
-      miniversion: "82",
-      lrctype: "4",
-      musicid: numericSongId,
+  const content = decodeLyricField(data.lyric);
+  if (content) {
+    // Word-synced QRC carries (start,duration) after each word; LRC doesn't.
+    // Plain text can have brackets too ("(oh-oh)"), so the numbers are checked.
+    // Some songs only have untimed text, which isn't synced lyrics at all.
+    if (/\(\d+,\d+\)/.test(content)) {
+      response.qrc = content;
+    } else if (/\[\d{1,3}:\d{2}/.test(content)) {
+      response.lrc = content;
+    }
+  }
+
+  const roma = decodeLyricField(data.roma);
+  if (roma) response.romaQrc = roma;
+
+  const trans = decodeLyricField(data.trans).trim();
+  if (trans) response.tlyric = trans;
+
+  if (!response.qrc && !response.lrc && !response.romaQrc && !response.tlyric) {
+    return null;
+  }
+  return response;
+}
+
+// Lyrics for many QQ songs, keyed by the ID as given (songmid or numeric ID).
+// A song QQ has no lyrics for maps to null; a song whose call failed (network
+// error, timeout, QQ refusing the call) is left out, so callers can tell
+// "QQ has none" from "couldn't ask".
+export async function fetchQQMusicLyricsBatch(
+  qqMusicIds: string[],
+  options?: { timeout?: number },
+): Promise<Map<string, QQMusicLyricsResponse | null>> {
+  const results = new Map<string, QQMusicLyricsResponse | null>();
+  const ids = [...new Set(qqMusicIds.map((id) => id?.trim()).filter(Boolean))];
+
+  for (let offset = 0; offset < ids.length; offset += LYRIC_BATCH_SIZE) {
+    const chunk = ids.slice(offset, offset + LYRIC_BATCH_SIZE);
+    const payload: Record<string, unknown> = {
+      comm: { ct: 24, cv: 0 },
+    };
+    chunk.forEach((id, index) => {
+      payload[`req_${index}`] = {
+        module: "music.musichallSong.PlayLyricInfo",
+        method: "GetPlayLyricInfo",
+        param: {
+          ...(/^\d+$/.test(id) ? { songID: Number(id) } : { songMID: id }),
+          qrc: 1,
+          trans: 1,
+          roma: 1,
+        },
+      };
     });
 
+    let json = null as PlayLyricBatchAnswer | null;
     const controller = new AbortController();
     const timeoutId = setTimeout(
       () => controller.abort(),
       options?.timeout ?? 8000,
     );
-
-    const res = await fetch(
-      `https://c.y.qq.com/qqmusic/fcgi-bin/lyric_download.fcg?${downloadParams.toString()}`,
-      {
-        headers: {
-          Referer: "https://y.qq.com",
-          "User-Agent":
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36",
-        },
+    try {
+      const res = await fetch("https://u.y.qq.com/cgi-bin/musicu.fcg", {
+        method: "POST",
+        headers: { ...QQ_HEADERS, "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
         signal: controller.signal,
-      },
-    );
+      });
+      if (res.ok) json = (await res.json()) as typeof json;
+    } catch {
+      // Network error or timeout: the chunk's songs are left out below
+    } finally {
+      clearTimeout(timeoutId);
+    }
+    if (!json || json.code !== 0) continue;
 
-    clearTimeout(timeoutId);
-
-    if (!res.ok) return null;
-    const rawXml = (await res.text()).replace(/<!--|-->/g, "");
-
-    const response: QQMusicLyricsResponse = {};
-
-    // 1. Extract and Decrypt Original QRC Lyric (<content>)
-    const contentMatch = rawXml.match(
-      /<content[^>]*>(?:<!\[CDATA\[)?([0-9a-fA-F]+)(?:\]\]>)?<\/content>/is,
-    );
-    if (contentMatch && contentMatch[1]) {
-      const decodedXml = decodeQrcHex(contentMatch[1]);
-      if (decodedXml) {
-        const rawContent = extractLyricContent(decodedXml);
-        if (rawContent) {
-          // Check if it's QRC with word sync or standard LRC
-          if (rawContent.includes("(") && rawContent.includes(")")) {
-            response.qrc = rawContent;
-          } else {
-            response.lrc = rawContent;
-          }
-        }
+    chunk.forEach((id, index) => {
+      const entry = json[`req_${index}`];
+      if (!entry || typeof entry !== "object") return;
+      if (entry.code === 0) {
+        const data = entry.data;
+        // QQ says it has lyrics but sent none: treat it as a failed call
+        const hollow =
+          !data ||
+          (!data.lyric?.trim() &&
+            ((data.qrc_t ?? 0) > 0 || (data.lrc_t ?? 0) > 0));
+        if (!hollow) results.set(id, toLyricsResponse(data));
+      } else if (entry.code !== undefined && NO_LYRICS_CODES.has(entry.code)) {
+        results.set(id, null);
       }
-    }
-
-    // 2. Extract and Decrypt Romanized QRC Lyric (<contentroma>)
-    const romaMatch = rawXml.match(
-      /<contentroma[^>]*>(?:<!\[CDATA\[)?([0-9a-fA-F]+)(?:\]\]>)?<\/contentroma>/is,
-    );
-    if (romaMatch && romaMatch[1]) {
-      const decodedRoma = decodeQrcHex(romaMatch[1]);
-      if (decodedRoma) {
-        response.romaQrc = extractLyricContent(decodedRoma);
-      }
-    }
-
-    // 3. Extract Translated Lyric (<contentts>)
-    const tsMatch = rawXml.match(
-      /<contentts[^>]*>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/contentts>/i,
-    );
-    if (tsMatch && tsMatch[1] && tsMatch[1].trim()) {
-      response.tlyric = tsMatch[1].trim();
-    }
-
-    if (
-      !response.qrc &&
-      !response.lrc &&
-      !response.romaQrc &&
-      !response.tlyric
-    ) {
-      return null;
-    }
-
-    return response;
-  } catch {
-    return null;
+      // Any other code is left out: it may be QQ refusing, not QQ having none
+    });
   }
+
+  return results;
+}
+
+export async function fetchQQMusicLyrics(
+  params: QQMusicLyricsQueryParams | string,
+  options?: { timeout?: number },
+): Promise<QQMusicLyricsResponse | null> {
+  const rawId = (
+    typeof params === "string" ? params : params.qqMusicId
+  )?.trim();
+  if (!rawId) return null;
+  const results = await fetchQQMusicLyricsBatch([rawId], options);
+  return results.get(rawId) ?? null;
 }
 
 export async function fetchQQMusicFullLrc(

@@ -35,3 +35,9 @@ test("an unescaped quote mark inside the lyrics doesn't cut them short", () => {
     '[0,1000]Me dices: "(0,500)Gracias(500,500)"\n[1000,1000]Y es que(1000,1000)\n',
   );
 });
+
+test("reads lyrics from a file with no spaces between attributes", () => {
+  const xml =
+    '<?xml version="1.0" encoding="utf-8"?><QrcInfos><LyricInfo LyricCount="1">\n<Lyric_1LyricType="1"LyricContent="[0,1000]Hi(0,1000)\n"/>\n</LyricInfo></QrcInfos>';
+  assert.equal(extractLyricContent(xml), "[0,1000]Hi(0,1000)\n");
+});

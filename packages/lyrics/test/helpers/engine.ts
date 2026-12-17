@@ -217,9 +217,10 @@ async function withProviders<T>(
         return answer;
       },
     ),
-    t.mock.method(globalThis, "fetch", async (url: string | URL) => {
+    t.mock.method(globalThis, "fetch", async (url: string | URL, init?: RequestInit) => {
       if (fetching.length === 0) throw new Error(`Unexpected request to ${url}`);
-      requests.push(String(url));
+      // A POST's body is where its IDs are, so it's kept with the URL
+      requests.push(typeof init?.body === "string" ? `${url} ${init.body}` : String(url));
       return new Response("missing", { status: 404 });
     }),
   ];
