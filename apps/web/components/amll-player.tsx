@@ -51,6 +51,11 @@ import {
 import { PillButton } from "@/components/pill-button";
 import { LyricLayerMenu } from "@/components/lyric-layer-picker";
 import {
+  copyMenuStateFrom,
+  LyricCopyMenu,
+  type LyricCopyMenuState,
+} from "@/components/lyric-copy-menu";
+import {
   fetchLyricsWithLayers,
   fetchTrackLayers,
   hostChoice,
@@ -884,6 +889,17 @@ export function AmllPlayer({
     [seekToLine],
   );
 
+  // Right-clicking a line opens the copy menu. It copies from sourceLines, not
+  // lyricLines, so a translation that's switched off can still be copied.
+  const [copyMenu, setCopyMenu] = useState<LyricCopyMenuState | null>(null);
+  const handleLineContextMenu = useCallback(
+    (event: LyricLineMouseEvent) => setCopyMenu(copyMenuStateFrom(event, sourceLines)),
+    [sourceLines],
+  );
+  const closeCopyMenu = useCallback(() => setCopyMenu(null), []);
+  // A new song, or another translation, leaves an open menu out of date
+  const openCopyMenu = copyMenu?.lines === sourceLines ? copyMenu : null;
+
   const handleOpenFullscreen = useCallback(() => {
     setIsFullscreen(true);
     try {
@@ -1108,6 +1124,7 @@ export function AmllPlayer({
             enableScale={true}
             wordFadeWidth={0.8}
             onLyricLineClick={handleLineClick}
+            onLyricLineContextMenu={handleLineContextMenu}
             className="h-full w-full"
           />
         </div>
@@ -1289,6 +1306,7 @@ export function AmllPlayer({
                   enableScale={true}
                   wordFadeWidth={0.8}
                   onLyricLineClick={handleLineClick}
+                  onLyricLineContextMenu={handleLineContextMenu}
                   className="h-full w-full"
                 />
               )}
@@ -1334,9 +1352,12 @@ export function AmllPlayer({
             onSeek={handleSeek}
             onPrevSong={handlePrevSong}
             onNextSong={handleNextSong}
+            onLineContextMenu={handleLineContextMenu}
           />,
           document.body,
         )}
+
+      <LyricCopyMenu state={openCopyMenu} onClose={closeCopyMenu} />
     </>
   );
 }

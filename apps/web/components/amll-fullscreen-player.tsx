@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
 import type { SanitizedTrack, TrackRecord } from "@repo/types";
-import type { LyricLine } from "@applemusic-like-lyrics/core";
+import type { LyricLine, LyricLineMouseEvent } from "@applemusic-like-lyrics/core";
 import { getFullscreenCover } from "@/lib/track-data";
 import { uniqueArtists } from "@/lib/utils";
 import {
@@ -27,6 +27,7 @@ import {
   onPlayOrResumeAtom,
   onSeekPositionAtom,
   onLyricLineClickAtom,
+  onLyricLineContextMenuAtom,
   onRequestPrevSongAtom,
   onRequestNextSongAtom,
 } from "@applemusic-like-lyrics/react-full";
@@ -49,6 +50,8 @@ interface AmllFullscreenPlayerProps {
   onSeek: (position: number) => void;
   onPrevSong: () => void;
   onNextSong: () => void;
+  // A right-click on a lyric line
+  onLineContextMenu: (event: LyricLineMouseEvent) => void;
 }
 
 export function AmllFullscreenPlayer({
@@ -64,6 +67,7 @@ export function AmllFullscreenPlayer({
   onSeek,
   onPrevSong,
   onNextSong,
+  onLineContextMenu,
 }: AmllFullscreenPlayerProps) {
   const setMusicId = useSetAtom(musicIdAtom);
   const setMusicName = useSetAtom(musicNameAtom);
@@ -81,6 +85,7 @@ export function AmllFullscreenPlayer({
   const setOnPlayOrResume = useSetAtom(onPlayOrResumeAtom);
   const setOnSeekPosition = useSetAtom(onSeekPositionAtom);
   const setOnLyricLineClick = useSetAtom(onLyricLineClickAtom);
+  const setOnLyricLineContextMenu = useSetAtom(onLyricLineContextMenuAtom);
   const setOnRequestPrevSong = useSetAtom(onRequestPrevSongAtom);
   const setOnRequestNextSong = useSetAtom(onRequestNextSongAtom);
 
@@ -104,6 +109,7 @@ export function AmllFullscreenPlayer({
     onSeek,
     onPrevSong,
     onNextSong,
+    onLineContextMenu,
     lyricLines,
     currentTime,
     durationMs,
@@ -116,6 +122,7 @@ export function AmllFullscreenPlayer({
       onSeek,
       onPrevSong,
       onNextSong,
+      onLineContextMenu,
       lyricLines,
       currentTime,
       durationMs,
@@ -141,6 +148,9 @@ export function AmllFullscreenPlayer({
         }
       },
     });
+    setOnLyricLineContextMenu({
+      onEmit: (evt) => stateRef.current.onLineContextMenu(evt),
+    });
     setOnRequestPrevSong({ onEmit: () => stateRef.current.onPrevSong() });
     setOnRequestNextSong({ onEmit: () => stateRef.current.onNextSong() });
   }, [
@@ -148,6 +158,7 @@ export function AmllFullscreenPlayer({
     setOnPlayOrResume,
     setOnSeekPosition,
     setOnLyricLineClick,
+    setOnLyricLineContextMenu,
     setOnRequestPrevSong,
     setOnRequestNextSong,
   ]);
