@@ -75,6 +75,7 @@ export class MusicResolver {
       new AppleMusicAdapter({
         apiUrl: config?.appleMusic?.apiUrl,
         country: config?.appleMusic?.country,
+        getToken: config?.appleMusic?.getToken,
       }),
     );
     this.registerAdapter(

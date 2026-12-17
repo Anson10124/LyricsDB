@@ -6,7 +6,12 @@ import type {
   TrackMetadata,
 } from "../types.js";
 import { HttpClient } from "../utils/http.js";
-import { findBestMatch } from "../utils/string-similarity.js";
+import {
+  fetchAppleSongsByIsrc,
+  type AppleCatalogTokenGetter,
+} from "../utils/apple-catalog.js";
+import { isSameRecording } from "../utils/query.js";
+import { findBestMatch, scoreCandidate } from "../utils/string-similarity.js";
 
 interface ITunesSearchResultItem {
   wrapperType?: string;
@@ -56,10 +61,20 @@ export class AppleMusicAdapter implements MusicAdapter {
 
   private apiUrl: string;
   private country: string;
+  private catalogUrl?: string;
+  private getToken?: AppleCatalogTokenGetter;
 
-  constructor(options?: { apiUrl?: string; country?: string }) {
+  constructor(options?: {
+    apiUrl?: string;
+    country?: string;
+    // The Apple Music catalog API, used for ISRC lookups (needs getToken)
+    catalogUrl?: string;
+    getToken?: AppleCatalogTokenGetter;
+  }) {
     this.apiUrl = options?.apiUrl || "https://itunes.apple.com/search";
     this.country = options?.country || "us";
+    this.catalogUrl = options?.catalogUrl;
+    this.getToken = options?.getToken;
   }
 
   async search(
@@ -68,25 +83,14 @@ export class AppleMusicAdapter implements MusicAdapter {
     options?: ResolveOptions,
   ): Promise<ResolvedLink | null> {
     try {
-      let response: ITunesSearchResponse | null = null;
-
-      // 1. Try ISRC lookup if available
-      if (metadata.type === "song" && metadata.isrc) {
-        try {
-          const isrcRes = await this.fetchResults(metadata.isrc.trim(), metadata, options);
-          if (isrcRes && isrcRes.results && isrcRes.results.length > 0) {
-            response = isrcRes;
-          }
-        } catch {
-          // Fallback to keyword search
-        }
+      // 1. An ISRC is an exact answer when the catalog knows it
+      const isrcCandidates = await this.isrcCandidates(metadata, options);
+      if (isrcCandidates.length > 0) {
+        return findBestMatch(isrcCandidates, metadata, this.id).bestMatch;
       }
 
-      // 2. Regular keyword search if ISRC was not found
-      if (!response || !response.results || response.results.length === 0) {
-        response = await this.fetchResults(query, metadata, options);
-      }
-
+      // 2. Keyword search
+      const response = await this.fetchResults(query, metadata, options);
       if (!response || !response.results || response.results.length === 0) {
         return null;
       }
@@ -106,21 +110,62 @@ export class AppleMusicAdapter implements MusicAdapter {
     metadata: TrackMetadata,
     options?: ResolveOptions,
   ): Promise<MatchCandidate[]> {
-    const candidates: MatchCandidate[] = [];
-    if (metadata.type === "song" && metadata.isrc) {
-      try {
-        const isrcRes = await this.fetchResults(metadata.isrc.trim(), metadata, options);
-        candidates.push(...this.toCandidates(isrcRes?.results ?? [], metadata));
-      } catch {
-        // The keyword search below still runs
-      }
-    }
+    const candidates = await this.isrcCandidates(metadata, options);
     const response = await this.fetchResults(query, metadata, options);
     if (!response || !Array.isArray(response.results)) {
       throw new Error("Apple Music returned an unreadable search response");
     }
     candidates.push(...this.toCandidates(response.results, metadata));
     return candidates;
+  }
+
+  // Catalog songs with this track's ISRC, the closest title first: one ISRC can
+  // cover several releases, and findBestMatch keeps the first of equal scores.
+  // Labels sometimes reuse an ISRC for another version, so a song whose length or
+  // version tags (live, remix, ...) differ is left out. Empty when there is no
+  // ISRC, no token, or Apple can't be asked (the keyword search then runs).
+  private async isrcCandidates(
+    metadata: TrackMetadata,
+    options?: ResolveOptions,
+  ): Promise<MatchCandidate[]> {
+    const isrc = metadata.isrc?.trim();
+    if (metadata.type !== "song" || !isrc || !this.getToken) return [];
+    try {
+      const found = await fetchAppleSongsByIsrc([isrc], {
+        ...options,
+        getToken: this.getToken,
+        apiUrl: this.catalogUrl,
+        country: this.country,
+      });
+      const candidates: MatchCandidate[] = (found.get(isrc.toUpperCase()) ?? [])
+        .filter(
+          (song) =>
+            song.url &&
+            isSameRecording(
+              { title: song.name, album: song.albumName, durationMs: song.durationMs },
+              metadata,
+            ),
+        )
+        .map((song) => ({
+          title: song.name,
+          artist: song.artistName,
+          album: song.albumName,
+          durationMs: song.durationMs,
+          isrc: song.isrc,
+          url: song.url!,
+          id: song.id,
+          artworkUrl: song.artworkUrl,
+          raw: { album: song.albumName, isrc: song.isrc },
+        }));
+      const closeness = (candidate: MatchCandidate) =>
+        scoreCandidate({ ...candidate, isrc: undefined }, metadata).score;
+      return candidates
+        .map((candidate) => ({ candidate, score: closeness(candidate) }))
+        .sort((a, b) => b.score - a.score)
+        .map(({ candidate }) => candidate);
+    } catch {
+      return [];
+    }
   }
 
   private async fetchResults(
