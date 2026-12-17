@@ -45,6 +45,7 @@ import { IpRateLimiterService } from "../common/rate-limiter/ip-rate-limiter.ser
 import { refreshLockError } from "./refresh-lock";
 import { assertResolvedSong } from "./platform-ids";
 import { PlatformIdService } from "./platform-id.service";
+import { CanvasService } from "./canvas.service";
 import { TrackLyricsService } from "./track-lyrics.service";
 import { SYNC_TIMEOUT_MESSAGE, TrackSyncService } from "./track-sync.service";
 import { TrackLookupService } from "./track-lookup.service";
@@ -83,8 +84,17 @@ export class LyricsQueryService {
     private readonly trackSync: TrackSyncService,
     private readonly trackLookup: TrackLookupService,
     @Optional() private readonly lyricLayers?: LyricLayersService,
+    @Optional() private readonly canvas?: CanvasService,
   ) {
     this.lyricsEngine = createLyricsEngine(db);
+  }
+
+  // The track as the stream's done event sends it: like GET /api/tracks/:id,
+  // with the stored Spotify Canvas in artwork.canvas. Reads the row it has,
+  // never asks Spotify.
+  private presentTrack<T extends Track>(track: T) {
+    const sanitized = this.trackLyrics.sanitizeTrack(track);
+    return this.canvas ? this.canvas.present(sanitized, track) : sanitized;
   }
 
   // Get formatted lyrics by url or platform + id, or else for the best search match
@@ -417,7 +427,7 @@ export class LyricsQueryService {
       this.ipRateLimiter.consume(clientIp, "cached");
       this.trackSync.enrichInBackground(cachedTrack, clientIp);
 
-      const sanitized = this.trackLyrics.sanitizeTrack(cachedTrack);
+      const sanitized = this.presentTrack(cachedTrack);
       const source = await this.platformIds.describeSource(options, cachedTrack);
       let formattedLyrics: FormattedWithLayers | undefined;
       const rawLyrics = await this.trackLyrics.resolveTrackLyrics(cachedTrack);
@@ -618,7 +628,7 @@ export class LyricsQueryService {
         resolved.source,
       );
       await this.trackSync.saveLayers(finalTrack, lyricsData);
-      const sanitized = this.trackLyrics.sanitizeTrack(finalTrack);
+      const sanitized = this.presentTrack(finalTrack);
       const source = await this.platformIds.describeSource(options, finalTrack);
       let formattedLyrics: FormattedWithLayers | undefined;
       const lyricsToFormat =

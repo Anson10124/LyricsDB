@@ -63,6 +63,8 @@ function createTracks(
       trackLyrics,
       sync,
       trackLookup,
+      undefined,
+      canvas,
     ),
   );
   const tracks = new TracksService(

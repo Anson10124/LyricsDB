@@ -95,7 +95,7 @@ export class LyricsController {
   @ApiResponse({
     status: 200,
     description:
-      "Server-Sent Events stream emitting lifecycle events: init, cache_hit, cache_miss, resolving, platform_matched, lyrics_searching, lyrics_found, saving, done, error",
+      "Server-Sent Events stream emitting lifecycle events: init, cache_hit, cache_miss, resolving, platform_matched, lyrics_searching, lyrics_found, saving, done, error. The done event's data.track is the track as GET /api/tracks/{id} sends it, including the Spotify Canvas in artwork.canvas.",
     content: {
       "text/event-stream": {
         schema: {

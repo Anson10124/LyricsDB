@@ -229,7 +229,7 @@ export class TrackArtworkDto {
     type: () => TrackCanvasDto,
     nullable: true,
     description:
-      "The track's Spotify Canvas (the looping video Spotify shows instead of the cover art), or null when none is known. A newly added track is looked up in the background, so its Canvas appears on a later request; responses never wait for Spotify. Only the track routes include it.",
+      "The track's Spotify Canvas (the looping video Spotify shows instead of the cover art), or null when none is known. A newly added track is looked up in the background, so its Canvas appears on a later request; responses never wait for Spotify. Only the track routes and the lyrics stream's done event include it.",
   })
   canvas!: TrackCanvasDto | null;
 }

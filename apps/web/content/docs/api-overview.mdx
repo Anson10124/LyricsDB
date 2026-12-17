@@ -159,7 +159,7 @@ The track routes (`/api/tracks`, `/api/tracks/{id}`, search, edit and the admin 
 | `hasP3` | Whether the original uses the wide P3 colour space. |
 | `squareVideoUrl`, `tallVideoUrl` | Apple Music motion artwork as MP4 (square for the album, tall for the Now Playing screen). |
 | `squareHlsUrl`, `tallHlsUrl`, `previewFrameUrl` | The same motion artwork as HLS streams, and a still frame from it. |
-| `canvas` | The track's **Spotify Canvas** (`url` and `type`, `video` or `image`), or `null`. New tracks are checked in the background, so it can show up on a later request. Only the track routes include it. |
+| `canvas` | The track's **Spotify Canvas** (`url` and `type`, `video` or `image`), or `null`. New tracks are checked in the background, so it can show up on a later request. The track routes and the `done` event of the [lyrics stream](/docs/lyrics/streamLyrics) include it; other responses leave it out. |
 
 The **Artwork** tab on a track page shows all of these: the motion artwork, the Canvas, the cover in several sizes and the palette with contrast ratios.
 

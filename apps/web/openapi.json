@@ -582,7 +582,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Server-Sent Events stream emitting lifecycle events: init, cache_hit, cache_miss, resolving, platform_matched, lyrics_searching, lyrics_found, saving, done, error",
+            "description": "Server-Sent Events stream emitting lifecycle events: init, cache_hit, cache_miss, resolving, platform_matched, lyrics_searching, lyrics_found, saving, done, error. The done event's data.track is the track as GET /api/tracks/{id} sends it, including the Spotify Canvas in artwork.canvas.",
             "content": {
               "text/event-stream": {
                 "schema": {
@@ -723,7 +723,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Server-Sent Events stream emitting lifecycle events: init, cache_hit, cache_miss, resolving, platform_matched, lyrics_searching, lyrics_found, saving, done, error",
+            "description": "Server-Sent Events stream emitting lifecycle events: init, cache_hit, cache_miss, resolving, platform_matched, lyrics_searching, lyrics_found, saving, done, error. The done event's data.track is the track as GET /api/tracks/{id} sends it, including the Spotify Canvas in artwork.canvas.",
             "content": {
               "text/event-stream": {
                 "schema": {
@@ -5518,7 +5518,7 @@
           },
           "canvas": {
             "nullable": true,
-            "description": "The track's Spotify Canvas (the looping video Spotify shows instead of the cover art), or null when none is known. A newly added track is looked up in the background, so its Canvas appears on a later request; responses never wait for Spotify. Only the track routes include it.",
+            "description": "The track's Spotify Canvas (the looping video Spotify shows instead of the cover art), or null when none is known. A newly added track is looked up in the background, so its Canvas appears on a later request; responses never wait for Spotify. Only the track routes and the lyrics stream's done event include it.",
             "type": "object",
             "allOf": [
               {
