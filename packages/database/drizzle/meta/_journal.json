@@ -15,6 +15,13 @@
       "when": 1796947202794,
       "tag": "0001_lyric_layers",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797623049502,
+      "tag": "0002_lyric_layers_derived_from_index",
+      "breakpoints": true
     }
   ]
 }

@@ -1,0 +1,1 @@
+CREATE INDEX "idx_track_lyric_layers_derived_from" ON "track_lyric_layers" USING btree ("derived_from") WHERE "track_lyric_layers"."derived_from" is not null;

@@ -263,6 +263,12 @@ export const trackLyricLayers = pgTable(
       table.lang,
       table.source,
     ),
+    // The derived_from foreign key cascades deletes, so every deleted layer (or
+    // track) makes Postgres look for layers derived from it; without this that
+    // lookup reads the whole table. Partial: only a few hundred rows are derived.
+    index("idx_track_lyric_layers_derived_from")
+      .on(table.derivedFrom)
+      .where(sql`${table.derivedFrom} is not null`),
   ],
 );
 
