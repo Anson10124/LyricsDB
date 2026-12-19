@@ -77,7 +77,7 @@ const CJK_OR_RUN =
 // Words of a line; Chinese, Japanese and Korean go character by character, as
 // their lines have few or no spaces. One-letter words ("I", "U", "a") are left
 // out: they make unrelated lines look alike.
-function comparisonTokens(text: string): string[] {
+export function comparisonTokens(text: string): string[] {
   const norm = normalizeForComparison(text);
   if (!norm) return [];
   return norm

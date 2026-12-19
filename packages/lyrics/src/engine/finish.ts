@@ -1,6 +1,7 @@
 import { compareLyricsCandidates } from "./candidates.js";
 import { enrichCandidateWithTranslationsAndRomaji } from "./enrich.js";
 import type { LyricsSearch } from "./search.js";
+import { withMusixmatchSingers } from "./singers.js";
 import type { CandidateEvaluation, ResolvedLyricsResult } from "./types.js";
 import { unmaskCandidate } from "./unmask.js";
 import { detectLyricsLanguage } from "../utils/language.js";
@@ -88,6 +89,7 @@ export async function finishLyrics(
     metadata,
     responses,
   );
+  best = withMusixmatchSingers(best, { context, responses });
   best = await withAllLayers(best, unmasked, responses);
 
   context.onProgress?.({

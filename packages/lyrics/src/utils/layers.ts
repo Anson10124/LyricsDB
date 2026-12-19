@@ -4,6 +4,8 @@ import {
   type CompactLyricWord,
   type LyricLayerAuthorship,
   type LyricLayerKind,
+  SINGERS_LAYER_KIND,
+  type StoredLyricLayerKind,
   type LyricLayerLine,
   type LyricLayerMeta,
   type LyricLayerSourceLine,
@@ -15,6 +17,7 @@ import { parseTtmlLayers } from "../parsers/ttml-layers.js";
 import { convertCompactToAmllLines } from "./amll-lines.js";
 import { chineseScript, detectLyricsLanguage, detectTextLanguage } from "./language.js";
 import type { SelectableLayer } from "./layer-select.js";
+import { projectSingersLayer } from "./singers.js";
 import {
   alignTranslationsAndRomaji,
   parseRomajiSource,
@@ -27,8 +30,11 @@ import {
 // source gave, kept whole, and its projection onto a track's lyrics.
 
 // A layer before it is stored: one language from one source
-export interface LyricLayerCandidate {
-  kind: LyricLayerKind;
+export interface LyricLayerCandidate<
+  Kind extends StoredLyricLayerKind = StoredLyricLayerKind,
+> {
+  // "singers" holds who sings each line (see utils/singers)
+  kind: Kind;
   lang: string;
   sourceLang: string | null;
   source: string;
@@ -219,7 +225,7 @@ export function inlineLayerCandidates(
   lyrics: SyncedLyricsPayload,
   source: string,
   lyricsLanguage: string | null | undefined,
-): LyricLayerCandidate[] {
+): LyricLayerCandidate<LyricLayerKind>[] {
   const byKind: Record<LyricLayerKind, LyricLayerSourceLine[]> = {
     translation: [],
     pronunciation: [],
@@ -236,7 +242,7 @@ export function inlineLayerCandidates(
     if (strings[0]?.trim()) byKind.translation.push({ ...base, text: strings[0].trim() });
     if (strings[1]?.trim()) byKind.pronunciation.push({ ...base, text: strings[1].trim() });
   }
-  const candidates: LyricLayerCandidate[] = [];
+  const candidates: LyricLayerCandidate<LyricLayerKind>[] = [];
   for (const kind of ["translation", "pronunciation"] as const) {
     const sourceLines = byKind[kind];
     if (sourceLines.length === 0) continue;
@@ -308,6 +314,7 @@ export function projectLayer(
   layer: Pick<LyricLayerCandidate, "kind" | "sourceLines">,
   metadata: Metadata = {},
 ): LayerProjection {
+  if (layer.kind === SINGERS_LAYER_KIND) return projectSingersLayer(lyrics, layer.sourceLines);
   const lines: LyricLayerLine[] = lyrics.map(() => null);
   // convertCompactToAmllLines skips lines without words: remember which are kept
   const kept = lyrics.flatMap((line, i) => (lineWords(line).length > 0 ? [i] : []));

@@ -153,9 +153,16 @@ export function createProviderResponses(
           durationMs: context.durationMs,
         }, { getToken: tokens.musixmatch }),
       );
+      musixmatchLyricsPromise.then(
+        (response) => (fetchedMusixmatchLyrics = response),
+        () => {},
+      );
     }
     return musixmatchLyricsPromise || Promise.resolve(null);
   };
+  let fetchedMusixmatchLyrics: MusixmatchLyricsResponse | null = null;
+  // Musixmatch's response if it has already arrived: never asks, never waits
+  const peekFetchedMusixmatch = () => fetchedMusixmatchLyrics;
 
   let amllDbLyricsPromise: Promise<AmllDbLyricsResponse | null> | null = null;
   const getAmllDbLyrics = () => {
@@ -200,6 +207,7 @@ export function createProviderResponses(
     canAskAppleMusic,
     getAppleMusicTtml,
     peekFetchedTtml,
+    peekFetchedMusixmatch,
     getQQLyrics,
     getQQFullLrc,
     getDeezerLyrics,

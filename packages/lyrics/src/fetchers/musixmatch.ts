@@ -30,11 +30,85 @@ export interface MusixmatchTrackInfo {
   instrumental?: number;
 }
 
+// Who sings a piece of the lyrics: an artist ("mxm:artist:123") or a kind of
+// performer that isn't one ("fan_chant", "voice_over", "backing_vocalist",
+// "robotic_vocal", "unknown")
+export interface MusixmatchPerformer {
+  type: "artist" | string;
+  id?: string;
+}
+
+// Musixmatch's singer tagging: the lyrics cut into consecutive pieces, in order,
+// each with the performers who sing it. A piece can span several lines or only
+// part of one.
+export interface MusixmatchPerformerTagging {
+  // Musixmatch's own flags: tagging finished, and no piece left as "unknown"
+  completed: boolean;
+  hasUnknown: boolean;
+  pieces: Array<{ text: string; performers: MusixmatchPerformer[] }>;
+  // Artist names by id
+  artists: Record<string, string>;
+  // Display names of the performer kinds that aren't artists, by kind
+  performerLabels: Record<string, string>;
+}
+
 export interface MusixmatchLyricsResponse {
   richsync?: string;
   subtitles?: string;
   plainLyrics?: string;
   track?: MusixmatchTrackInfo;
+  performers?: MusixmatchPerformerTagging;
+}
+
+type RawPerformerTagging = {
+  completed?: boolean;
+  has_unknown?: boolean;
+  content?: Array<{
+    snippet?: string;
+    performers?: Array<{ type?: string; fqid?: string }>;
+  }>;
+  resources?: { artists?: Array<{ artist_fq_id?: string; artist_name?: string }> };
+};
+
+// Reads matcher.track.get's performer_tagging (asked for with
+// part=track_performer_tagging); undefined when the track has none
+export function parseMusixmatchPerformerTagging(
+  raw: unknown,
+  labels?: unknown,
+): MusixmatchPerformerTagging | undefined {
+  const tagging = raw as RawPerformerTagging | null | undefined;
+  if (!tagging || typeof tagging !== "object" || !Array.isArray(tagging.content)) {
+    return undefined;
+  }
+  const pieces = tagging.content
+    .filter((piece) => typeof piece?.snippet === "string")
+    .map((piece) => ({
+      text: piece.snippet!,
+      performers: (piece.performers ?? [])
+        .filter((p) => typeof p?.type === "string")
+        .map((p) => (p.fqid ? { type: p.type!, id: p.fqid } : { type: p.type! })),
+    }));
+  if (pieces.length === 0) return undefined;
+
+  const artists: Record<string, string> = {};
+  for (const artist of tagging.resources?.artists ?? []) {
+    if (artist?.artist_fq_id && artist.artist_name) {
+      artists[artist.artist_fq_id] = artist.artist_name;
+    }
+  }
+  const performerLabels: Record<string, string> = {};
+  if (labels && typeof labels === "object") {
+    for (const [kind, label] of Object.entries(labels)) {
+      if (typeof label === "string") performerLabels[kind] = label;
+    }
+  }
+  return {
+    completed: tagging.completed === true,
+    hasUnknown: tagging.has_unknown === true,
+    pieces,
+    artists,
+    performerLabels,
+  };
 }
 
 export interface MusixmatchFetchOptions {
@@ -104,6 +178,11 @@ export async function fetchMusixmatchLyrics(
         hasLyrics: matcherTrack.has_lyrics,
         instrumental: matcherTrack.instrumental,
       };
+      const performers = parseMusixmatchPerformerTagging(
+        matcherTrack.performer_tagging,
+        matcherTrack.performer_tagging_misc_tags,
+      );
+      if (performers) response.performers = performers;
     }
 
     const metadata = {
@@ -170,6 +249,8 @@ interface MusixmatchMacroApiResponse {
                 has_subtitles?: number;
                 has_lyrics?: number;
                 instrumental?: number;
+                performer_tagging?: unknown;
+                performer_tagging_misc_tags?: unknown;
               };
             };
           };
@@ -219,6 +300,8 @@ async function executeMusixmatchMacroQuery(
   const url = new URL(`${MUSIXMATCH_API_BASE}/macro.subtitles.get`);
   url.searchParams.set("namespace", "lyrics_richsynched");
   url.searchParams.set("optional_calls", "track.richsync");
+  // Adds who sings each piece of the lyrics to matcher.track.get's track
+  url.searchParams.set("part", "track_performer_tagging");
   url.searchParams.set("subtitle_format", "lrc");
   url.searchParams.set("f_subtitle_length_max_deviation", "40");
   url.searchParams.set("usertoken", token);

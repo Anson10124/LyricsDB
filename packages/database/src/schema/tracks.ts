@@ -8,6 +8,7 @@ import type {
   LyricLayerStatus,
   LyricsType,
   PlatformIdKind,
+  StoredLyricLayerKind,
   SyncedLyricsPayload,
 } from "@repo/types";
 import { sql } from "drizzle-orm";
@@ -203,7 +204,8 @@ export const trackRevisions = pgTable(
 
 export type TrackRevision = typeof trackRevisions.$inferSelect;
 
-// Translations and pronunciations, one row per track, kind, language and source,
+// Translations and pronunciations (and who sings each line, kind "singers"),
+// one row per track, kind, language and source,
 // kept apart from the lyrics so a track can have many (see @repo/types layers).
 // sourceLines is what the source gave; lines is that projected onto the track's
 // current lyrics by line index, valid while baseHash matches the lyrics.
@@ -214,7 +216,7 @@ export const trackLyricLayers = pgTable(
     trackId: uuid("track_id")
       .notNull()
       .references(() => tracks.id, { onDelete: "cascade" }),
-    kind: varchar("kind", { length: 16 }).$type<LyricLayerKind>().notNull(),
+    kind: varchar("kind", { length: 16 }).$type<StoredLyricLayerKind>().notNull(),
     // layerLanguageTag(): 'en', 'zh-Hans', 'zh-Hant', 'ja-Latn', 'zh-Latn-pinyin'
     lang: varchar("lang", { length: 35 }).notNull(),
     // The tag as the source wrote it ('es-MX', 'zh-CN'), when it wrote one
