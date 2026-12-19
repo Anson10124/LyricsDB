@@ -22,6 +22,11 @@ export function withMusixmatchSingers(
   if (!Array.isArray(picked.lyrics) || picked.lyricsType === "plain") return picked;
   const tagging = responses.peekFetchedMusixmatch()?.performers;
   if (!tagging) return picked;
+  // One singer for the whole song says nothing the artist credit doesn't
+  const singerKeys = new Set(
+    tagging.pieces.flatMap((piece) => piece.performers.map((p) => p.id ?? p.type)),
+  );
+  if (singerKeys.size < 2) return picked;
   try {
     const credited = context.artists?.length
       ? context.artists
