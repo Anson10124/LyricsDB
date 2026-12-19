@@ -133,9 +133,8 @@ export function appleDuetSides(agents: readonly SingerAgent[]): boolean[] {
 
 // Lines this similar or more count as the same line
 const MIN_LINE_SIMILARITY = 0.5;
-// Share of lines that must find their Musixmatch line before anything is
-// changed, counted on the side with fewer lines (one side often has extra lines:
-// credits, QQ's "Singer：" labels, a line the other writes as two)
+// Share of the lyrics' main lines that must find their Musixmatch line, and of
+// Musixmatch's lines that must be found, before anything is changed
 export const MIN_SINGER_MATCH_SHARE = 0.8;
 // A line left out of the pairing joins a nearby Musixmatch line holding this
 // share of its words or more: Musixmatch often writes two lines as one
@@ -266,7 +265,8 @@ export interface MusixmatchSingers {
   lyrics: SyncedLyricsPayload | null;
   // The singers' names, one source line per Musixmatch line, for a "singers" layer
   sourceLines: LyricLayerSourceLine[];
-  // Share of the lyrics' main lines matched to a Musixmatch line
+  // The smaller of: share of the lyrics' main lines matched to a Musixmatch
+  // line, and share of Musixmatch's lines matched
   matchedShare: number;
 }
 
@@ -288,8 +288,11 @@ export function applyMusixmatchSingers(
     mainLines.map((index) => lineText(lyrics[index]!)),
     singerLines.map((line) => line.text),
   );
-  const matched = matches.filter((m) => m !== null).length;
-  const matchedShare = Math.min(1, matched / Math.min(mainLines.length, singerLines.length));
+  // Both ways: most lyric lines found a Musixmatch line, and most Musixmatch
+  // lines were found (several lyric lines can share one)
+  const lyricShare = matches.filter((m) => m !== null).length / mainLines.length;
+  const singerShare = new Set(matches.filter((m) => m !== null)).size / singerLines.length;
+  const matchedShare = Math.min(lyricShare, singerShare);
   if (matchedShare < MIN_SINGER_MATCH_SHARE) return null;
 
   // Names: each Musixmatch line, timed by the lyric line it matched (or the last

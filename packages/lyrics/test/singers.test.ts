@@ -271,7 +271,7 @@ describe("applyMusixmatchSingers", () => {
   });
 
   it("keeps lyrics that have duet sides of their own, still naming the singers", () => {
-    const own = lyrics(["Morning light is here", "Coffee on the table"]);
+    const own = lyrics(["Morning light is here", "Coffee on the table", "Evening shadows fall", "Candles on the shelf", "Singing it together now"]);
     own[1] = own[1]!.map((w) => (Array.isArray(w) ? ([3, w[1], w[2], w[3]] as CompactLyricWord) : w));
     const result = applyMusixmatchSingers(own, DUET, ["Ana", "Ben"]);
     assert.equal(result?.lyrics, null);
@@ -279,21 +279,41 @@ describe("applyMusixmatchSingers", () => {
   });
 
   it("keeps the sides when asked, and when nobody would go on the second side", () => {
-    const source = lyrics(["Morning light is here", "Coffee on the table", "Evening shadows fall"]);
+    const source = lyrics(["Morning light is here", "Coffee on the table", "Evening shadows fall", "Candles on the shelf", "Singing it together now"]);
     assert.equal(applyMusixmatchSingers(source, DUET, ["Ana", "Ben"], { keepSides: true })?.lyrics, null);
     const solo = tagging([["Morning light is here\nCoffee on the table\n", A], ["Evening shadows fall\n", A, B]]);
-    assert.equal(applyMusixmatchSingers(source, solo, ["Ana", "Ben"])?.lyrics, null);
+    const soloLyrics = lyrics(["Morning light is here", "Coffee on the table", "Evening shadows fall"]);
+    const soloResult = applyMusixmatchSingers(soloLyrics, solo, ["Ana", "Ben"]);
+    assert.ok(soloResult);
+    assert.equal(soloResult.lyrics, null);
   });
 
   it("changes nothing when too few lines match", () => {
     const other = lyrics(["Completely different words", "Nothing alike at all", "Another song entirely"]);
     assert.equal(applyMusixmatchSingers(other, DUET, ["Ana", "Ben"]), null);
   });
+
+  it("needs most lines to match on both sides, not only Musixmatch's", () => {
+    // Every Musixmatch line is found, but half the lyrics are lines it doesn't have
+    const longer = lyrics([
+      "Morning light is here",
+      "Unrelated verse number one",
+      "Coffee on the table",
+      "Different words entirely here",
+      "Evening shadows fall",
+      "Yet another unknown line",
+      "Candles on the shelf",
+      "Something nobody tagged",
+      "Singing it together now",
+      "Final mystery line here",
+    ]);
+    assert.equal(applyMusixmatchSingers(longer, DUET, ["Ana", "Ben"]), null);
+  });
 });
 
 describe("singers layer", () => {
   it("projects names onto lyrics by text, following changed lyrics", () => {
-    const original = lyrics(["Morning light is here", "Coffee on the table", "Evening shadows fall"]);
+    const original = lyrics(["Morning light is here", "Coffee on the table", "Evening shadows fall", "Candles on the shelf", "Singing it together now"]);
     const { sourceLines } = applyMusixmatchSingers(original, DUET, ["Ana", "Ben"])!;
     const edited = lyrics(["Intro words here", "Morning light is here", "Evening shadows fall"]);
     const projected = projectLayer(edited, { kind: "singers", sourceLines });
