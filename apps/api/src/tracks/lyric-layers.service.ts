@@ -22,6 +22,7 @@ import {
   type LyricLayerCandidate,
   type SelectableLayer,
 } from "@repo/lyrics";
+import { SINGERS_LAYER_KIND } from "@repo/types";
 import type {
   CompactLyricWord,
   LyricLayerChoice,
@@ -304,6 +305,8 @@ export class LyricLayersService {
     let stale = false;
     const layers: TrackLayer[] = [];
     for (const row of rows) {
+      // Who sings each line isn't a translation or pronunciation to serve
+      if (row.kind === SINGERS_LAYER_KIND) continue;
       if (row.status !== "ok" && !includeAbsent) continue;
       let { lines, coverage } = row;
       if (row.status === "ok" && row.baseHash !== baseHash) {

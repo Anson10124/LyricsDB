@@ -6,6 +6,12 @@
 export const LYRIC_LAYER_KINDS = ["translation", "pronunciation"] as const;
 export type LyricLayerKind = (typeof LYRIC_LAYER_KINDS)[number];
 
+// Who sings each line (artist names), stored in the same table so it follows the
+// lyrics when they change. Not a translation or pronunciation: requests can't
+// ask for it and it isn't listed with them.
+export const SINGERS_LAYER_KIND = "singers";
+export type StoredLyricLayerKind = LyricLayerKind | typeof SINGERS_LAYER_KIND;
+
 // Where a layer came from. Provider names match tracks.lyrics_provider.
 // Stored as a free string, so new sources need no migration.
 export const LYRIC_LAYER_SOURCES = [
