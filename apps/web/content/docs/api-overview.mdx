@@ -32,7 +32,7 @@ Every route also answers without the `/api` prefix when you call the API contain
 | `GET /api/tracks` | [Get or synchronize a track](/docs/tracks/getTrack) | Find a track by link or platform ID, fetching it if it's new. |
 | `POST /api/tracks` | [Same, with a JSON body](/docs/tracks/postTrack) | The same lookup with `url` or `platform` + `id` in the body. |
 | `GET /api/tracks/{id}` | [Get track by ID](/docs/tracks/getTrackById) | A stored track by its LyricsDB ID. |
-| `GET /api/tracks/search` | [Search tracks](/docs/tracks/searchTracks) | Search stored tracks by title, artist or album (`q`, `limit` up to 50). |
+| `GET /api/tracks/search` | [Search tracks](/docs/tracks/searchTracks) | Search stored tracks by title, artist and album, best match first (`q`, `limit` up to 50). |
 | `GET /api/tracks/{id}/neighbors` | [Previous and next tracks](/docs/tracks/getNeighbors) | The tracks added just before and after this one. |
 | `GET /api/tracks/{id}/preview` | [Audio preview](/docs/tracks/getPreview) | A short MP3 clip to play along with the lyrics, when there is one. |
 | `POST /api/tracks/{id}/edit` | [Edit a track](/docs/tracks/editTrack) | Save a community edit (needs a Turnstile token where enabled). |
@@ -128,6 +128,7 @@ The track routes (`/api/tracks`, `/api/tracks/{id}`, search, edit and the admin 
   "hasRomaji": false,
   "lyricsLanguage": "en",
   "isVerified": true,
+  "deezerRank": 813374,
   "hasLyrics": true,
   "createdAt": "2026-10-06T08:19:53.798Z",
   "updatedAt": "2026-12-03T10:37:28.296Z"
@@ -144,6 +145,7 @@ The track routes (`/api/tracks`, `/api/tracks/{id}`, search, edit and the admin 
 | `hasLyrics`, `hasTranslation`, `hasRomaji` | Whether lyrics, and the translation and romanization sent with them by default, are stored. A track can have more languages: see [Translations and pronunciations](#translations-and-pronunciations). |
 | `lyricsLanguage` | The language the lyrics are written in, as a BCP-47 tag such as `en`, `ja`, `ko` or `zh`. Detected from the lyrics; `null` until detected or when unclear. |
 | `isVerified` | `true` once an admin confirmed the track. Verified tracks can't be edited or refreshed. |
+| `deezerRank` | How popular the song is on Deezer, from 0 to about 1,000,000 (Deezer's own track rank). [Search](/docs/tracks/searchTracks) uses it to order equal matches. `null` until looked up, or when Deezer doesn't have the song. |
 | `createdAt`, `updatedAt` | When the track was first saved and last changed. |
 
 ### Artwork

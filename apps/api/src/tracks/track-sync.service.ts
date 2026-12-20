@@ -55,6 +55,35 @@ import { TrackLyricsService } from "./track-lyrics.service";
 import { CanvasService } from "./canvas.service";
 import { LyricLayersService, lyricsLanguageOf } from "./lyric-layers.service";
 
+// The Deezer rank (popularity) of the track's saved Deezer ID, as this resolve
+// read it: from the source when it was that Deezer track, else from the Deezer
+// match. No request of its own. Undefined when the resolve didn't see it; the
+// deezer-rank backfill script then fills it in.
+export function deezerRankOf(
+  resolved: Pick<ResolveResult, "sourcePlatform" | "metadata" | "links">,
+  deezerId: string | null | undefined,
+): number | undefined {
+  if (!deezerId) return undefined;
+  const valid = (rank: unknown) =>
+    typeof rank === "number" && Number.isFinite(rank) && rank >= 0
+      ? Math.round(rank)
+      : undefined;
+  if (
+    normalizePlatform(resolved.sourcePlatform) === "deezer" &&
+    resolved.metadata.id === deezerId
+  ) {
+    const rank = valid(resolved.metadata.deezerRank);
+    if (rank !== undefined) return rank;
+  }
+  for (const link of Object.values(resolved.links ?? {})) {
+    if (link && normalizePlatform(link.platform) === "deezer" && link.id === deezerId) {
+      const rank = valid(link.raw?.rank);
+      if (rank !== undefined) return rank;
+    }
+  }
+  return undefined;
+}
+
 // Postgres unique_violation, or a driver message saying the same. drizzle
 // wraps driver errors, so both checks look through the error's cause chain.
 function isUniqueViolation(err: unknown): boolean {
@@ -318,6 +347,12 @@ export class TrackSyncService {
       lyricsData,
       existingTrack,
     );
+    // The search's popularity tie-breaker, from what Deezer already sent
+    const deezerRank = deezerRankOf(resolved, newTrackData.deezerId);
+    if (deezerRank !== undefined) {
+      newTrackData.deezerRank = deezerRank;
+      newTrackData.deezerRankCheckedAt = new Date();
+    }
 
     const saved = await this.saveTrackWithPlatformIds(
       newTrackData,

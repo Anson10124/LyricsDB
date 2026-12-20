@@ -255,12 +255,15 @@ export class TracksController {
   @ApiOperation({
     summary: "Search tracks by keyword",
     description:
-      "Search indexed tracks in PostgreSQL database by title, artist, or album keyword (60 RPM/IP).",
+      "Search stored tracks by title, artist and album, best match first (60 RPM/IP). " +
+      "Every word of the query has to appear, in any order and ignoring case, accents and punctuation, " +
+      'so a title and artist together work ("taylor swift love story"); when no track has every word, ' +
+      "the closest by spelling are returned. Equal matches go to the more popular song on Deezer.",
   })
   @ApiQuery({
     name: "q",
     required: true,
-    description: "Search query keyword (song title, artist name, or album)",
+    description: "Words to search for: a song title, artist or album, or several together",
     example: "Rick Astley Never Gonna Give You Up",
   })
   @ApiQuery({

@@ -24,6 +24,7 @@ interface DeezerApiTrack {
   contributors?: Array<{ id: number; name: string; role?: string }>;
   album?: { id: number; title: string; cover_big?: string; cover_xl?: string };
   preview?: string;
+  rank?: number;
   error?: { type: string; message: string; code: number };
 }
 
@@ -118,6 +119,7 @@ export class DeezerParser extends BaseMusicParser {
               audio: track.preview,
               durationMs: track.duration ? track.duration * 1000 : undefined,
               isrc: track.isrc,
+              deezerRank: typeof track.rank === "number" ? track.rank : undefined,
             };
           }
         } else if (itemType === "album") {

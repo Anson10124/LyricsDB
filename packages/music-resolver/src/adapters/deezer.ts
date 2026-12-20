@@ -46,7 +46,7 @@ export class DeezerAdapter implements MusicAdapter {
               isVerified: true,
               score: 1.0,
               matchReason: "isrc",
-              raw: { album: isrcRes.album?.title, isrc: isrcRes.isrc },
+              raw: deezerRaw(isrcRes),
             };
           }
         } catch {
@@ -131,7 +131,21 @@ export class DeezerAdapter implements MusicAdapter {
       url: item.link ?? "",
       id: String(item.id),
       artworkUrl: item.album?.cover_medium || item.album?.cover_big || undefined,
-      raw: { album: item.album?.title, isrc: item.isrc },
+      raw: deezerRaw(item),
     };
   }
+}
+
+// What a Deezer link carries for the API: its album, ISRC and rank (the
+// track's popularity, saved as tracks.deezer_rank)
+function deezerRaw(item: {
+  album?: { title?: string };
+  isrc?: string;
+  rank?: number;
+}): Record<string, unknown> {
+  return {
+    album: item.album?.title,
+    isrc: item.isrc,
+    rank: typeof item.rank === "number" ? item.rank : undefined,
+  };
 }

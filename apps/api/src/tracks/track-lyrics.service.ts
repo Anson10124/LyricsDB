@@ -37,13 +37,22 @@ export class TrackLyricsService {
     );
   }
 
-  // Strip raw lyrics from track object for API responses. The stored Spotify
+  // Strip raw lyrics (and bookkeeping columns) from track object for API responses. The stored Spotify
   // Canvas is taken out of artwork too: only the track API sends it (see
   // TracksService.presentTrack).
   public sanitizeTrack<T extends Track>(track: T): SanitizedTrack<T> {
     const { lyrics, ...rest } = track;
+    // The database's own bookkeeping: the search columns and when the
+    // Deezer rank was last asked for
+    const sent: Record<string, unknown> = { ...rest };
+    delete sent.searchTitle;
+    delete sent.searchText;
+    delete sent.deezerRankCheckedAt;
     return {
-      ...rest,
+      ...(sent as Omit<
+        T,
+        "lyrics" | "searchTitle" | "searchText" | "deezerRankCheckedAt"
+      >),
       artwork: artworkWithoutCanvas(track.artwork),
       hasLyrics: this.hasLyrics({
         lyrics,

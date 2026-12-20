@@ -59,6 +59,7 @@ export interface DeezerTrackLookupResponse {
   link?: string;
   duration?: number;
   isrc?: string;
+  rank?: number;
   artist?: DeezerArtist;
   album?: DeezerAlbum;
   error?: { type: string; message: string; code: number };

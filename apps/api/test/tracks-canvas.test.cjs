@@ -44,10 +44,20 @@ function baseTrack(overrides = {}) {
 // `lookups` records the tracks a background lookup was started for
 function setup({ rows = [baseTrack()], lookup } = {}) {
   const db = {
-    select: () => {
-      const q = { from: () => q, where: () => q, limit: async () => rows };
+    select: (fields) => {
+      // The search selects each row as { track, searchScore }
+      const ranked = Boolean(fields && "searchScore" in fields);
+      const q = {
+        from: () => q,
+        where: () => q,
+        orderBy: () => q,
+        limit: async () =>
+          ranked ? rows.map((track) => ({ track, searchScore: 0 })) : rows,
+      };
       return q;
     },
+    // The search's query normalization (lyricsdb_search_norm)
+    execute: async () => [{ norm: "example" }],
   };
   const s = createTracks(db, {}, {}, { consume: () => {}, tryConsume: () => true }, {});
   const lookups = [];

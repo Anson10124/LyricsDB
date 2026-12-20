@@ -88,9 +88,11 @@ export interface TrackCanvas {
   type: "video" | "image";
 }
 
+// The search columns (search_title, search_text) and the Deezer rank's check
+// time are the database's own and never sent
 export type SanitizedTrack<T extends { lyrics?: unknown }> = Omit<
   T,
-  "lyrics"
+  "lyrics" | "searchTitle" | "searchText" | "deezerRankCheckedAt"
 > & {
   hasLyrics: boolean;
   hasTranslation?: boolean;

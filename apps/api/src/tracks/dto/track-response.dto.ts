@@ -141,6 +141,15 @@ export class SanitizedTrackDto {
   isVerified!: boolean;
 
   @ApiProperty({
+    example: 813374,
+    nullable: true,
+    type: Number,
+    description:
+      "How popular the song is on Deezer, from 0 to about 1,000,000 (Deezer's own track rank). Search uses it to order equal matches. Null until looked up, or when Deezer doesn't have the song.",
+  })
+  deezerRank!: number | null;
+
+  @ApiProperty({
     example: true,
     description:
       "Whether synchronized or plain text lyrics exist in the database for this track",

@@ -70,6 +70,8 @@ export interface ResolverTrackMetadata {
   artwork?: ArtworkMetadata;
   // "omv" when this describes an official music video rather than the song itself
   kind?: PlatformIdKind;
+  // Deezer's track rank (popularity), when this was read from Deezer
+  deezerRank?: number;
 }
 
 // Alias for resolver-specific metadata

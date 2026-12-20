@@ -34,6 +34,7 @@ export * from "./utils/m3u8-parser.js";
 export * from "./utils/apple-animated-artwork.js";
 export * from "./utils/apple-catalog.js";
 export * from "./utils/artwork.js";
+export * from "./utils/deezer-rank.js";
 
 
 

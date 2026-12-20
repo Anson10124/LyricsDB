@@ -178,7 +178,7 @@ export class TrackStreamQueryDto extends IntersectionType(TrackQueryDto, LyricLa
 export class TrackSearchQueryDto {
   @ApiProperty({
     required: true,
-    description: "Search query keyword (song title, artist name, or album)",
+    description: "Words to search for: a song title, artist or album, or several together",
     example: "Rick Astley Never Gonna Give You Up",
   })
   @IsNotEmpty({ message: 'Search query "q" cannot be empty.' })

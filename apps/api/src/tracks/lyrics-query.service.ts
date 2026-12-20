@@ -323,8 +323,9 @@ export class LyricsQueryService {
     clientIp = "127.0.0.1",
     layers?: LyricLayerRequest,
   ): Promise<TrackLyricsResult> {
-    const matches = await this.trackLookup.search(query, 20, clientIp);
-    const match = matches.find((t) => t.hasLyrics);
+    const [match] = await this.trackLookup.searchRows(query, 1, clientIp, {
+      withLyricsOnly: true,
+    });
     if (!match) {
       throw new NotFoundException(`No lyrics found for search "${query}".`);
     }

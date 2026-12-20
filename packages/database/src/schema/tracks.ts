@@ -79,6 +79,22 @@ export const tracks = pgTable(
     // the real duration; the first request fills it in with a live resolve
     needsEnrichment: boolean("needs_enrichment").default(false).notNull(),
 
+    // Popularity: Deezer's own track rank (0 to 1,000,000, higher is more
+    // played), a tie-breaker in the track search. Null until asked for; the
+    // check time tells "not asked yet" from "Deezer has no rank for it".
+    deezerRank: integer("deezer_rank"),
+    deezerRankCheckedAt: timestamp("deezer_rank_checked_at", {
+      withTimezone: true,
+    }),
+
+    // The track search's normalized text (lowercase, no accents, no apostrophes,
+    // other punctuation as spaces): the title alone, and title + artists +
+    // album. Kept up to date by the database itself (trigger
+    // tracks_search_columns, migration 0003) on every insert and update, so
+    // whatever a write sends here is replaced. Never sent by the API.
+    searchTitle: text("search_title").default("").notNull(),
+    searchText: text("search_text").default("").notNull(),
+
     // Timestamps
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
@@ -109,6 +125,14 @@ export const tracks = pgTable(
       "gin",
       sql`(${table.artists}::text) gin_trgm_ops`,
     ),
+
+    // The track search (TrackLookupService.searchRows): each word of a query
+    // against search_text, and short queries against whole titles
+    index("idx_tracks_search_text_trgm").using(
+      "gin",
+      table.searchText.op("gin_trgm_ops"),
+    ),
+    index("idx_tracks_search_title").on(table.searchTitle),
 
     // Previous/next track and the newest tracks, in (createdAt, id) order. Not
     // partial: nearly every track is synced, and a parameterized lyrics_type

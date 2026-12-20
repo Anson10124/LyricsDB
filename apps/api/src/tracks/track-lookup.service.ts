@@ -6,10 +6,11 @@ import {
   desc,
   eq,
   getTableColumns,
-  ilike,
   inArray,
+  like,
   or,
   sql,
+  type SQL,
   Track,
   trackColumnsWithoutLyrics,
   tracks,
@@ -19,7 +20,69 @@ import type { SanitizedTrack } from "@repo/types";
 import { DATABASE_CONNECTION } from "../database/database.constants";
 import { IpRateLimiterService } from "../common/rate-limiter/ip-rate-limiter.service";
 import { TrackLyricsService } from "./track-lyrics.service";
+import { askedVersion, versionPenalty } from "./track-search";
 import { TrackSyncService } from "./track-sync.service";
+
+export interface TrackSearchOptions {
+  // Only tracks with stored lyrics, and no closest-spelling fallback: for
+  // GET /api/lyrics?q=, which answers with one track's lyrics
+  withLyricsOnly?: boolean;
+}
+
+// As TrackSearchQueryDto allows
+const MAX_QUERY_LENGTH = 200;
+// Each word is one more condition to check; past this many the rest add little
+const MAX_QUERY_WORDS = 12;
+// Rows ranked in SQL per result returned, so versionPenalty has room to reorder
+const CANDIDATES_PER_RESULT = 3;
+// The most matching rows a search scores (see searchRows)
+const MAX_SCORED_ROWS = 2000;
+// Deezer ranks run up to about 1,000,000
+const DEEZER_RANK_SCALE = 1_000_000;
+
+// Has stored lyrics. Every save sets lyrics_type together with the lyrics, and
+// on 2026-12-20 it agreed with TrackLyricsService.hasLyrics on every track;
+// reading the lyrics themselves would load each candidate's whole payload.
+const HAS_LYRICS = sql`(${tracks.lyricsType} is not null)`;
+
+// How well a track matches the normalized query `norm` (split into `words`),
+// about 0 to 7:
+//   3    the title is the query
+//   2.5  the query is the title plus something before or after it (the artist)
+//   1.5  the title starts with the query
+//   0-2  how much of the query the title, artists and album cover
+//        (word_similarity)
+//   0-1  the share of query words that are whole words of the title, artists
+//        or album ("queen" in "Queen", not in "McQueen")
+//   +0.3 word-synced lyrics, +0.2 line-synced, +0.1 plain; -1 none
+//   0-0.8 Deezer rank: decides between equal matches ("Love Story" has many),
+//        too small to lift a weaker match over a better one
+function searchScore(norm: string, words: string[]): SQL<number> {
+  const title = tracks.searchTitle;
+  const spaced = sql`(' ' || ${tracks.searchText} || ' ')`;
+  const wholeWords = sql.join(
+    words.map((w) => sql`(${spaced} like ${`% ${w} %`})::int`),
+    sql` + `,
+  );
+  return sql<number>`(
+    case
+      when ${title} = ${norm} then 3
+      when starts_with(${norm}, ${title} || ' ')
+        or right(${norm}, length(${title}) + 1) = ' ' || ${title} then 2.5
+      when starts_with(${title}, ${norm}) then 1.5
+      else 0
+    end
+    + 2 * word_similarity(${norm}, ${tracks.searchText})
+    + (${wholeWords})::float8 / ${words.length}
+    + case
+        when not ${HAS_LYRICS} then -1
+        when ${tracks.lyricsType} = 'word' then 0.3
+        when ${tracks.lyricsType} = 'line' then 0.2
+        else 0.1
+      end
+    + 0.8 * least(coalesce(${tracks.deezerRank}, 0), ${DEEZER_RANK_SCALE})::float8 / ${DEEZER_RANK_SCALE}
+  )`;
+}
 
 // Reads and flags tracks that are already stored
 @Injectable()
@@ -98,46 +161,128 @@ export class TrackLookupService {
     return { prev: prev[0]?.id ?? null, next: next[0]?.id ?? null };
   }
 
-  // Search tracks by title or artist in database (fast cache -> 60 RPM per IP)
+  // Search tracks by title, artist or album in database, best match first
+  // (fast cache -> 60 RPM per IP)
   async search(
     query: string,
     limit = 20,
     clientIp = "127.0.0.1",
+    options: TrackSearchOptions = {},
   ): Promise<Array<SanitizedTrack<Track>>> {
-    const results = await this.searchRows(query, limit, clientIp);
+    const results = await this.searchRows(query, limit, clientIp, options);
     return results.map((t) => this.trackLyrics.sanitizeTrack(t));
   }
 
-  // The stored rows behind search()
+  // The stored rows behind search(), best match first.
+  //
+  // The query and the stored text are compared in one normalized form
+  // (tracks.search_title / search_text, from lyricsdb_search_norm in
+  // migration 0003): lowercase, no accents, no
+  // apostrophes, other punctuation as spaces. A track matches when each word
+  // of the query is somewhere in its title, artists or album, in any order, so
+  // "taylor swift love story" finds "Love Story" by Taylor Swift. When no track
+  // has every word (a typo, or CJK typed without spaces), the closest ones by
+  // trigram word similarity are used instead, except withLyricsOnly. A query
+  // whose words are all one or two characters long ("u2", "晴天") is too short
+  // for the trigram index as substrings, so it matches whole words only.
+  //
+  // Ranking (see SEARCH_SCORE): the title being the query, or the query being
+  // the title plus artist, counts most; then how much of the query the title
+  // and artists cover, whether the track has lyrics, and its Deezer rank as a
+  // tie-breaker. Versions the query didn't ask for (karaoke, live, remix...)
+  // drop below the original (versionPenalty), applied to a few times more rows
+  // than asked for so the cut doesn't keep a penalized one over a better one.
   async searchRows(
     query: string,
     limit = 20,
     clientIp = "127.0.0.1",
+    { withLyricsOnly = false }: TrackSearchOptions = {},
   ): Promise<Track[]> {
     if (!query || query.trim().length === 0) {
       return [];
     }
 
     this.ipRateLimiter.consume(clientIp, "cached");
-    // Each search scans the table, so a caller can't ask for a huge page
     const pageSize = Math.min(Math.max(Math.trunc(limit) || 20, 1), 50);
 
-    // Escape SQL LIKE wildcards (%, _, \) to prevent pattern injection and excessive table scans
-    const escapedQuery = query.trim().replace(/[%_\\]/g, "\\$&");
-    const searchTerm = `%${escapedQuery}%`;
-    // Served by the trigram indexes (idx_tracks_*_trgm). Results never carry
-    // their lyrics, so those aren't fetched.
-    return this.db
-      .select(trackColumnsWithoutLyrics)
-      .from(tracks)
-      .where(
+    // Normalized by Postgres itself, so the words are exactly what the index holds
+    const [normalized] = await this.db.execute<{ norm: string | null }>(
+      sql`select lyricsdb_search_norm(${query.slice(0, MAX_QUERY_LENGTH)}) as norm`,
+    );
+    const norm = normalized?.norm ?? "";
+    // Only punctuation: nothing in the index to look for
+    if (!norm) return [];
+    const words = [...new Set(norm.split(" "))].slice(0, MAX_QUERY_WORDS);
+    const indexable = words.some((w) => [...w].length >= 3);
+
+    const searchText = tracks.searchText;
+    const lyricsFilter = withLyricsOnly ? HAS_LYRICS : undefined;
+    const run = (match: SQL) => {
+      // Scoring is the costly part, so a query matching a large share of the
+      // table ("a", "the") scores only its exact titles and most popular
+      // tracks. Most queries match far fewer than this and lose nothing.
+      const candidates = this.db
+        .select({ id: tracks.id })
+        .from(tracks)
+        .where(and(match, lyricsFilter))
+        .orderBy(
+          sql`(${tracks.searchTitle} = ${norm}) desc`,
+          sql`${tracks.deezerRank} desc nulls last`,
+        )
+        .limit(MAX_SCORED_ROWS);
+      return this.db
+        .select({
+          track: trackColumnsWithoutLyrics,
+          searchScore: searchScore(norm, words).mapWith(Number).as("search_score"),
+        })
+        .from(tracks)
+        .where(inArray(tracks.id, candidates))
+        .orderBy(
+          sql`search_score desc`,
+          sql`${tracks.deezerRank} desc nulls last`,
+          asc(tracks.id),
+        )
+        .limit(Math.min(pageSize * CANDIDATES_PER_RESULT, 150));
+    };
+
+    let rows;
+    if (indexable) {
+      // Each word is letters and digits only, so it can't be a LIKE wildcard
+      rows = await run(
+        and(...words.map((w) => sql`${searchText} like ${`%${w}%`}`))!,
+      );
+      // Not for a single answer (withLyricsOnly): for a song that isn't stored,
+      // the closest by spelling is often another song ("adele hello again" ->
+      // Neil Diamond's "Hello Again"), as likely as a typo's right one
+      if (rows.length === 0 && !withLyricsOnly) {
+        // word_similarity(norm, text) over pg_trgm's threshold (0.6), in the
+        // form (%>) the index serves
+        rows = await run(sql`${searchText} %> ${norm}`);
+      }
+    } else {
+      // Too short for the trigram index as substrings, but whole words are
+      // indexable: the query as a title, or as a phrase among the words of
+      // the title, artists or album ("u2", "iu", "ac/dc", "王菲")
+      rows = await run(
         or(
-          ilike(tracks.title, searchTerm),
-          sql`${tracks.artists}::text ILIKE ${searchTerm}`,
-          ilike(tracks.album, searchTerm),
-        ),
-      )
-      .limit(pageSize);
+          eq(tracks.searchTitle, norm),
+          eq(searchText, norm),
+          like(searchText, `${norm} %`),
+          like(searchText, `% ${norm}`),
+          like(searchText, `% ${norm} %`),
+        )!,
+      );
+    }
+
+    const asked = askedVersion(query);
+    return rows
+      .map(({ track, searchScore }) => ({
+        track: track as Track,
+        score: searchScore - versionPenalty(asked, track.title),
+      }))
+      .sort((a, b) => b.score - a.score)
+      .slice(0, pageSize)
+      .map(({ track }) => track);
   }
 
   // Flag a track's metadata and lyrics as confirmed correct (admin only), or
