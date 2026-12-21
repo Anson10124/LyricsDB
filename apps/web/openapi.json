@@ -4689,6 +4689,370 @@
         ]
       }
     },
+    "/api/artists": {
+      "get": {
+        "description": "Looks up a stored artist by their ID or page on Spotify, Apple Music, Deezer, NetEase or QQ Music, with their pages on the others (60 RPM/IP). Artists are added along with their songs.",
+        "operationId": "ArtistsController_findArtist[0]",
+        "parameters": [
+          {
+            "name": "platform",
+            "required": false,
+            "in": "query",
+            "description": "Platform name (spotify, apple, deezer, netease, qq)",
+            "schema": {
+              "example": "spotify",
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": false,
+            "in": "query",
+            "description": "The artist's ID on that platform",
+            "schema": {
+              "example": "0gxyHStUsqpMadRV0Di1Qt",
+              "type": "string"
+            }
+          },
+          {
+            "name": "url",
+            "required": false,
+            "in": "query",
+            "description": "Link to the artist's page on one of those platforms",
+            "schema": {
+              "example": "https://open.spotify.com/artist/0gxyHStUsqpMadRV0Di1Qt",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The artist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtistDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing url or platform + id, or not an artist link",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No stored artist has this ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Find an artist by platform ID or link",
+        "tags": [
+          "Artists"
+        ]
+      }
+    },
+    "/artists": {
+      "get": {
+        "description": "Looks up a stored artist by their ID or page on Spotify, Apple Music, Deezer, NetEase or QQ Music, with their pages on the others (60 RPM/IP). Artists are added along with their songs.",
+        "operationId": "ArtistsController_findArtist[1]",
+        "parameters": [
+          {
+            "name": "platform",
+            "required": false,
+            "in": "query",
+            "description": "Platform name (spotify, apple, deezer, netease, qq)",
+            "schema": {
+              "example": "spotify",
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": false,
+            "in": "query",
+            "description": "The artist's ID on that platform",
+            "schema": {
+              "example": "0gxyHStUsqpMadRV0Di1Qt",
+              "type": "string"
+            }
+          },
+          {
+            "name": "url",
+            "required": false,
+            "in": "query",
+            "description": "Link to the artist's page on one of those platforms",
+            "schema": {
+              "example": "https://open.spotify.com/artist/0gxyHStUsqpMadRV0Di1Qt",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The artist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtistDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing url or platform + id, or not an artist link",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No stored artist has this ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Find an artist by platform ID or link",
+        "tags": [
+          "Artists"
+        ]
+      }
+    },
+    "/api/artists/{id}": {
+      "get": {
+        "description": "A stored artist with their pages on every platform (60 RPM/IP).",
+        "operationId": "ArtistsController_getById[0]",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Artist internal database UUID v4",
+            "schema": {
+              "example": "5b1f6d0e-3c55-4a52-9d0f-0b9f6f3f3c11",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The artist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtistDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Artist ID not found in database",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get an artist by internal database ID",
+        "tags": [
+          "Artists"
+        ]
+      }
+    },
+    "/artists/{id}": {
+      "get": {
+        "description": "A stored artist with their pages on every platform (60 RPM/IP).",
+        "operationId": "ArtistsController_getById[1]",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Artist internal database UUID v4",
+            "schema": {
+              "example": "5b1f6d0e-3c55-4a52-9d0f-0b9f6f3f3c11",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The artist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtistDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Artist ID not found in database",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get an artist by internal database ID",
+        "tags": [
+          "Artists"
+        ]
+      }
+    },
+    "/api/artists/{id}/tracks": {
+      "get": {
+        "description": "The stored tracks an artist is credited on, featured or not, the most popular first (60 RPM/IP).",
+        "operationId": "ArtistsController_listTracks[0]",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Artist internal database UUID v4",
+            "schema": {
+              "example": "5b1f6d0e-3c55-4a52-9d0f-0b9f6f3f3c11",
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Maximum number of tracks to return (default: 20, max: 50)",
+            "schema": {
+              "example": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "offset",
+            "required": false,
+            "in": "query",
+            "description": "How many tracks to skip, for the next page (default: 0)",
+            "schema": {
+              "example": 0,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of tracks",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtistTracksDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Artist ID not found in database",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "List an artist's tracks",
+        "tags": [
+          "Artists"
+        ]
+      }
+    },
+    "/artists/{id}/tracks": {
+      "get": {
+        "description": "The stored tracks an artist is credited on, featured or not, the most popular first (60 RPM/IP).",
+        "operationId": "ArtistsController_listTracks[1]",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Artist internal database UUID v4",
+            "schema": {
+              "example": "5b1f6d0e-3c55-4a52-9d0f-0b9f6f3f3c11",
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Maximum number of tracks to return (default: 20, max: 50)",
+            "schema": {
+              "example": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "offset",
+            "required": false,
+            "in": "query",
+            "description": "How many tracks to skip, for the next page (default: 0)",
+            "schema": {
+              "example": 0,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of tracks",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtistTracksDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Artist ID not found in database",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "List an artist's tracks",
+        "tags": [
+          "Artists"
+        ]
+      }
+    },
     "/api/stats": {
       "get": {
         "description": "Returns aggregate counts over the cached track library: lyrics sync types (word, line, plain, none), per-provider breakdown, translation and romaji coverage, platform ID coverage, tracks added per day over the last 30 days, the 12 most recently added tracks, and lyrics, translation and pronunciation languages. Results are cached for up to 60 seconds (the language counts for up to 10 minutes).",
@@ -5078,6 +5442,10 @@
     {
       "name": "Lyrics",
       "description": "Synchronized multi-format lyrics extraction and real-time SSE streaming"
+    },
+    {
+      "name": "Artists",
+      "description": "Artists of the stored tracks, with their pages on every platform"
     },
     {
       "name": "Resolver",
@@ -6513,6 +6881,113 @@
         },
         "required": [
           "siteKey"
+        ]
+      },
+      "ArtistPlatformDto": {
+        "type": "object",
+        "properties": {
+          "platform": {
+            "type": "string",
+            "example": "deezer",
+            "enum": [
+              "deezer",
+              "spotify",
+              "apple",
+              "netease",
+              "qq"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "example": "6160",
+            "description": "The artist's ID on this platform"
+          },
+          "url": {
+            "type": "string",
+            "example": "https://www.deezer.com/artist/6160"
+          },
+          "name": {
+            "type": "string",
+            "example": "Rick Astley",
+            "description": "The name as this platform spells it"
+          },
+          "isMain": {
+            "type": "boolean",
+            "example": true,
+            "description": "Platforms sometimes give one artist several pages; this marks the one most of their songs use"
+          },
+          "trackCount": {
+            "type": "number",
+            "example": 24,
+            "description": "How many of the artist's stored tracks credit this page"
+          }
+        },
+        "required": [
+          "platform",
+          "id",
+          "url",
+          "name",
+          "isMain",
+          "trackCount"
+        ]
+      },
+      "ArtistDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "5b1f6d0e-3c55-4a52-9d0f-0b9f6f3f3c11",
+            "description": "LyricsDB's own ID of the artist (a UUID)"
+          },
+          "name": {
+            "type": "string",
+            "example": "Rick Astley"
+          },
+          "imageUrl": {
+            "type": "string",
+            "example": "https://cdn-images.dzcdn.net/images/artist/abc/1000x1000-000000-80-0-0.jpg",
+            "description": "A picture of the artist, when there is one",
+            "nullable": true
+          },
+          "trackCount": {
+            "type": "number",
+            "example": 24,
+            "description": "Stored tracks the artist is credited on"
+          },
+          "platforms": {
+            "description": "The artist's pages on each platform, the main one first",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArtistPlatformDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "trackCount",
+          "platforms"
+        ]
+      },
+      "ArtistTracksDto": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "number",
+            "example": 24,
+            "description": "How many stored tracks the artist has in all"
+          },
+          "tracks": {
+            "description": "This page of them, the most popular first",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrackMetadataDto"
+            }
+          }
+        },
+        "required": [
+          "total",
+          "tracks"
         ]
       },
       "LibraryStatsTotalsDto": {

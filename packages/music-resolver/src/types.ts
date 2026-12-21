@@ -6,6 +6,7 @@ export type {
   MetadataType,
   MusicAdapter,
   MusicParser,
+  PlatformArtist,
   PlatformId,
   PlatformIdKind,
   ResolveOptions,

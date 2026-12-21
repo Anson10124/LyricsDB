@@ -1,5 +1,6 @@
 import type { MetadataType, ResolveOptions, TrackMetadata } from "../types.js";
 import { HttpClient } from "../utils/http.js";
+import { toPlatformArtists } from "../utils/platform-artists.js";
 import { normalizeSongTitle, withVersionLabels } from "../utils/query.js";
 import { getCheerioDoc, metaTagContent } from "../utils/scraper.js";
 import { BaseMusicParser } from "./base.js";
@@ -198,6 +199,9 @@ export class QQMusicParser extends BaseMusicParser {
             type: itemType,
             image,
             durationMs,
+            platformArtists: toPlatformArtists(
+              song.singer?.map((s) => ({ id: s.mid, name: s.name || s.title })),
+            ),
           };
         }
       } catch {

@@ -52,6 +52,15 @@ export type MetadataType =
 import type { ArtworkMetadata, PlatformIdKind, TrackSource } from "./track.js";
 
 
+// An artist credited on a song, as one platform knows them
+export interface PlatformArtist {
+  id: string;
+  name: string;
+  // Only from platforms that say (Deezer)
+  role?: "main" | "featured";
+  imageUrl?: string;
+}
+
 export interface ResolverTrackMetadata {
   id: string;
   title: string;
@@ -72,6 +81,9 @@ export interface ResolverTrackMetadata {
   kind?: PlatformIdKind;
   // Deezer's track rank (popularity), when this was read from Deezer
   deezerRank?: number;
+  // The song's artists with their IDs on the platform this was read from. A
+  // resolve moves them to that platform's link.
+  platformArtists?: PlatformArtist[];
 }
 
 // Alias for resolver-specific metadata
@@ -89,6 +101,8 @@ export interface MatchCandidate {
   id?: string;
   // Cover art for showing the candidate to a person; not used for scoring
   artworkUrl?: string;
+  // Its artists with their IDs on this platform; not used for scoring
+  platformArtists?: PlatformArtist[];
   raw?: Record<string, unknown>;
 }
 
@@ -112,6 +126,9 @@ export interface ResolvedLink {
   breakdown?: ScoreBreakdown;
   // The catalog entry a search matched, so callers can check it is the same recording
   matched?: MatchedRecording;
+  // The song's artists with their IDs on this platform. For linking a saved
+  // track to its artists; the public resolver API leaves them out.
+  platformArtists?: PlatformArtist[];
   raw?: Record<string, unknown>;
 }
 

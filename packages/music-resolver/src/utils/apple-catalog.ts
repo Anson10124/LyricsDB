@@ -1,5 +1,6 @@
-import type { ResolveOptions } from "../types.js";
+import type { PlatformArtist, ResolveOptions } from "../types.js";
 import { HttpClient, HttpError } from "./http.js";
+import { toPlatformArtists } from "./platform-artists.js";
 
 // A song as the Apple Music catalog API describes it
 export interface AppleCatalogSong {
@@ -11,6 +12,7 @@ export interface AppleCatalogSong {
   isrc?: string;
   url?: string;
   artworkUrl?: string;
+  artists?: PlatformArtist[];
 }
 
 interface AmpSongsResponse {
@@ -25,6 +27,11 @@ interface AmpSongsResponse {
       isrc?: string;
       url?: string;
       artwork?: { url?: string };
+    };
+    relationships?: {
+      artists?: {
+        data?: Array<{ id?: string; attributes?: { name?: string } }>;
+      };
     };
   }>;
 }
@@ -66,6 +73,12 @@ function toSong(item: NonNullable<AmpSongsResponse["data"]>[number]): AppleCatal
       .replace("{h}", "400")
       .replace("{c}", "bb")
       .replace("{f}", "jpg"),
+    artists: toPlatformArtists(
+      item.relationships?.artists?.data?.map((artist) => ({
+        id: artist.id,
+        name: artist.attributes?.name,
+      })),
+    ),
   };
 }
 
@@ -93,7 +106,9 @@ export async function fetchAppleSongsByIsrc(
   const baseUrl = options.apiUrl || "https://amp-api.music.apple.com";
   const url =
     `${baseUrl}/v1/catalog/${encodeURIComponent(country)}/songs` +
-    `?filter[isrc]=${wanted.map(encodeURIComponent).join(",")}`;
+    `?filter[isrc]=${wanted.map(encodeURIComponent).join(",")}` +
+    // Without this the artists come as bare IDs, with no names to match by
+    "&include=artists";
 
   const get = async (token: string) =>
     HttpClient.get<AmpSongsResponse>(url, {

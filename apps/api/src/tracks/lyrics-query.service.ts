@@ -629,6 +629,7 @@ export class LyricsQueryService {
         resolved.source,
       );
       await this.trackSync.saveLayers(finalTrack, lyricsData);
+      await this.trackSync.linkArtists(finalTrack, resolved, validIds);
       const sanitized = this.presentTrack(finalTrack);
       const source = await this.platformIds.describeSource(options, finalTrack);
       let formattedLyrics: FormattedWithLayers | undefined;

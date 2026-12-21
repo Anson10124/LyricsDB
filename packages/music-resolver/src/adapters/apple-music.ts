@@ -10,6 +10,7 @@ import {
   fetchAppleSongsByIsrc,
   type AppleCatalogTokenGetter,
 } from "../utils/apple-catalog.js";
+import { toPlatformArtists } from "../utils/platform-artists.js";
 import { isSameRecording } from "../utils/query.js";
 import { findBestMatch, scoreCandidate } from "../utils/string-similarity.js";
 
@@ -53,6 +54,12 @@ function cleanAppleUrl(url?: string): string {
 // The search API returns 100px covers; the same path serves any size
 function largerArtwork(url?: string): string | undefined {
   return url?.replace(/\/\d+x\d+(bb)?\.(jpg|png|webp)$/i, "/400x400bb.$2") || undefined;
+}
+
+// iTunes gives one artist ID beside the whole credit ("Martin Garrix & Aitana"),
+// so the ID is only matched to an artist when the credit is that one artist
+function iTunesArtist(item: ITunesSearchResultItem) {
+  return toPlatformArtists([{ id: item.artistId, name: item.artistName }]);
 }
 
 export class AppleMusicAdapter implements MusicAdapter {
@@ -155,6 +162,7 @@ export class AppleMusicAdapter implements MusicAdapter {
           url: song.url!,
           id: song.id,
           artworkUrl: song.artworkUrl,
+          platformArtists: song.artists,
           raw: { album: song.albumName, isrc: song.isrc },
         }));
       const closeness = (candidate: MatchCandidate) =>
@@ -260,6 +268,7 @@ export class AppleMusicAdapter implements MusicAdapter {
             url: itemUrl,
             id: itemId,
             artworkUrl: largerArtwork(item.artworkUrl100),
+            platformArtists: iTunesArtist(item),
             raw: { album: item.collectionName, isrc: item.isrc },
           });
         }

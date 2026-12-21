@@ -1,6 +1,7 @@
 import type { MetadataType, ResolveOptions, TrackMetadata } from "../types.js";
 import { HttpClient } from "../utils/http.js";
 import { weapiEncrypt } from "../utils/netease-crypto.js";
+import { toPlatformArtists } from "../utils/platform-artists.js";
 import { normalizeSongTitle, withVersionLabels } from "../utils/query.js";
 import { BaseMusicParser } from "./base.js";
 
@@ -58,7 +59,12 @@ export class NeteaseParser extends BaseMusicParser {
         songs?: Array<{
           id: number;
           name: string;
-          ar?: Array<{ name: string; tns?: string[]; alias?: string[] }>;
+          ar?: Array<{
+            id?: number;
+            name: string;
+            tns?: string[];
+            alias?: string[];
+          }>;
           al?: { name: string; picUrl?: string; tns?: string[] };
           dt?: number;
           alia?: string[];
@@ -93,6 +99,7 @@ export class NeteaseParser extends BaseMusicParser {
           type: itemType,
           image: song.al?.picUrl,
           durationMs: song.dt,
+          platformArtists: toPlatformArtists(song.ar),
         };
       }
     } catch {

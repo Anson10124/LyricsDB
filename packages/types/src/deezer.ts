@@ -61,6 +61,8 @@ export interface DeezerTrackLookupResponse {
   isrc?: string;
   rank?: number;
   artist?: DeezerArtist;
+  // Everyone credited, featured artists included
+  contributors?: Array<DeezerArtist & { role?: string }>;
   album?: DeezerAlbum;
   error?: { type: string; message: string; code: number };
 }

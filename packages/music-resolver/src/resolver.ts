@@ -331,6 +331,9 @@ export class MusicResolver {
     const metadataStartedAt = Date.now();
     const rawMetadata = await parser.fetchMetadata(sourceId, url, resolveOpts);
     let metadata = this.normalizeMetadata(rawMetadata);
+    // The source's artists belong with its link, like every other platform's
+    const { platformArtists } = metadata;
+    delete metadata.platformArtists;
 
     // For the source platform itself, set the direct link as verified
     let sourceLink: ResolvedLink | null = {
@@ -340,6 +343,7 @@ export class MusicResolver {
       isVerified: true,
       score: 1,
       matchReason: "direct",
+      ...(platformArtists ? { platformArtists } : {}),
     };
 
     // A music video is not the recording, so it is never the platform's link: that

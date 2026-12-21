@@ -15,6 +15,7 @@
     "rate-limits",
     "tracks",
     "lyrics",
+    "artists",
     "resolver",
     "library",
     "system",

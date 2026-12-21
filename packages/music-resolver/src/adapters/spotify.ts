@@ -6,6 +6,7 @@ import type {
   TrackMetadata,
 } from "../types.js";
 import { HttpClient } from "../utils/http.js";
+import { spotifyArtistId, toPlatformArtists } from "../utils/platform-artists.js";
 import { findBestMatch } from "../utils/string-similarity.js";
 import {
   DEFAULT_SPOTIFY_SECRET,
@@ -111,6 +112,15 @@ function extractArtistNames(artists?: {
   return artists.items
     .map((a) => a.profile?.name || a.name || "")
     .filter((n): n is string => Boolean(n.trim()));
+}
+
+function platformArtists(artists?: { items: SpotifyArtistItem[] }) {
+  return toPlatformArtists(
+    artists?.items?.map((a) => ({
+      id: spotifyArtistId(a.uri),
+      name: a.profile?.name || a.name,
+    })),
+  );
 }
 
 // The cover closest to 300px wide, from whichever album field the response filled
@@ -302,6 +312,7 @@ export class SpotifyAdapter implements MusicAdapter {
           url: trackUrl,
           id,
           artworkUrl: coverUrl(track),
+          platformArtists: platformArtists(track.artists),
           raw: { album: track.album?.name },
         });
       }
@@ -324,6 +335,7 @@ export class SpotifyAdapter implements MusicAdapter {
             url: trackUrl,
             id,
             artworkUrl: coverUrl(item),
+            platformArtists: platformArtists(item.artists),
             raw: { album: item.album?.name },
           });
         }

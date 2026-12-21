@@ -384,6 +384,9 @@ export function toResolvedLink(
       album: candidate.album,
       durationMs: candidate.durationMs,
     },
+    ...(candidate.platformArtists
+      ? { platformArtists: candidate.platformArtists }
+      : {}),
     raw: candidate.raw,
   };
 }

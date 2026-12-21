@@ -8,6 +8,7 @@ import type {
   TrackMetadata,
 } from "@repo/types";
 import { HttpClient } from "../utils/http.js";
+import { deezerPlatformArtists } from "../utils/platform-artists.js";
 import { findBestMatch } from "../utils/string-similarity.js";
 
 
@@ -46,6 +47,7 @@ export class DeezerAdapter implements MusicAdapter {
               isVerified: true,
               score: 1.0,
               matchReason: "isrc",
+              platformArtists: deezerPlatformArtists(isrcRes),
               raw: deezerRaw(isrcRes),
             };
           }
@@ -131,6 +133,7 @@ export class DeezerAdapter implements MusicAdapter {
       url: item.link ?? "",
       id: String(item.id),
       artworkUrl: item.album?.cover_medium || item.album?.cover_big || undefined,
+      platformArtists: deezerPlatformArtists(item),
       raw: deezerRaw(item),
     };
   }

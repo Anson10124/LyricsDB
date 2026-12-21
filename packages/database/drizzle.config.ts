@@ -20,6 +20,7 @@ for (const envPath of candidates) {
 export default defineConfig({
   schema: [
     "./src/schema/tracks.ts",
+    "./src/schema/artists.ts",
     "./src/schema/jwt.ts",
     "./src/schema/requests.ts",
   ],

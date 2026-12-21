@@ -1,5 +1,6 @@
 import type { MetadataType, ResolveOptions, TrackMetadata } from "../types.js";
 import { HttpClient } from "../utils/http.js";
+import { spotifyArtistId, toPlatformArtists } from "../utils/platform-artists.js";
 import { normalizeSongTitle } from "../utils/query.js";
 import { getCheerioDoc, metaTagContent } from "../utils/scraper.js";
 import { BaseMusicParser } from "./base.js";
@@ -170,6 +171,12 @@ export class SpotifyParser extends BaseMusicParser {
             image,
             audio,
             durationMs,
+            platformArtists: toPlatformArtists(
+              entity.artists?.map((a) => ({
+                id: spotifyArtistId(a.uri),
+                name: a.name,
+              })),
+            ),
           };
         }
       }

@@ -1,5 +1,6 @@
 import type { MetadataType, ResolveOptions, TrackMetadata } from "../types.js";
 import { HttpClient } from "../utils/http.js";
+import { deezerPlatformArtists } from "../utils/platform-artists.js";
 import { normalizeSongTitle } from "../utils/query.js";
 import { getCheerioDoc, metaTagContent } from "../utils/scraper.js";
 import { BaseMusicParser } from "./base.js";
@@ -21,7 +22,13 @@ interface DeezerApiTrack {
   isrc?: string;
   duration?: number;
   artist?: { id: number; name: string };
-  contributors?: Array<{ id: number; name: string; role?: string }>;
+  contributors?: Array<{
+    id: number;
+    name: string;
+    role?: string;
+    picture_big?: string;
+    picture_xl?: string;
+  }>;
   album?: { id: number; title: string; cover_big?: string; cover_xl?: string };
   preview?: string;
   rank?: number;
@@ -120,6 +127,7 @@ export class DeezerParser extends BaseMusicParser {
               durationMs: track.duration ? track.duration * 1000 : undefined,
               isrc: track.isrc,
               deezerRank: typeof track.rank === "number" ? track.rank : undefined,
+              platformArtists: deezerPlatformArtists(track),
             };
           }
         } else if (itemType === "album") {

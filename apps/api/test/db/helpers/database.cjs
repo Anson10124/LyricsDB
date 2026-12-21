@@ -29,7 +29,7 @@ function connectTestDatabase() {
   return db;
 }
 
-// Empties the tables the tests write to. All four are named, rather than
+// Empties the tables the tests write to. All of them are named, rather than
 // cascading from tracks, so Postgres has no notice to print for each
 async function emptyTables(db) {
   const [{ tracks }] = await db.execute(
@@ -42,7 +42,7 @@ async function emptyTables(db) {
     );
   }
   await db.execute(
-    sql`truncate table track_lyric_layers, track_revisions, track_rejected_platform_ids, track_platform_ids, tracks`,
+    sql`truncate table track_artists, artist_platform_ids, artists, track_lyric_layers, track_revisions, track_rejected_platform_ids, track_platform_ids, tracks`,
   );
 }
 

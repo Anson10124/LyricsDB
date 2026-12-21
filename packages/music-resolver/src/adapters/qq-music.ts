@@ -8,6 +8,7 @@ import type {
 import { createHash } from "node:crypto";
 import { currentAbortSignal } from "../utils/abort-context.js";
 import { HttpClient } from "../utils/http.js";
+import { toPlatformArtists } from "../utils/platform-artists.js";
 import { findBestMatch } from "../utils/string-similarity.js";
 
 export enum QQMusicSearchType {
@@ -333,6 +334,7 @@ export class QQMusicAdapter implements MusicAdapter {
             url: `https://y.qq.com/n/ryqq/songDetail/${songMid}`,
             id: songMid,
             artworkUrl: songArtworkUrl(song.albummid),
+            platformArtists: singerArtists(song.singer),
           });
         }
       }
@@ -350,6 +352,16 @@ function songArtworkUrl(albumMid?: string): string | undefined {
   return albumMid
     ? `https://y.gtimg.cn/music/photo_new/T002R300x300M000${albumMid}.jpg`
     : undefined;
+}
+
+// Singers are known by mid, as in their page's URL
+function singerArtists(singers?: QQMusicSinger[]) {
+  return toPlatformArtists(
+    singers?.map((s) => ({
+      id: s.mid,
+      name: s.name || stripHighlight(s.name_hilight),
+    })),
+  );
 }
 
 function signedSongCandidate(
@@ -371,6 +383,7 @@ function signedSongCandidate(
     url: `https://y.qq.com/n/ryqq/songDetail/${songMid}`,
     id: songMid,
     artworkUrl: songArtworkUrl(song.album?.mid),
+    platformArtists: singerArtists(song.singer),
   };
 }
 

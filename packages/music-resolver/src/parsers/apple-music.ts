@@ -5,6 +5,7 @@ import type {
   TrackMetadata,
 } from "../types.js";
 import { HttpClient } from "../utils/http.js";
+import { toPlatformArtists } from "../utils/platform-artists.js";
 import { normalizeSongTitle } from "../utils/query.js";
 import { getCheerioDoc, metaTagContent } from "../utils/scraper.js";
 import { fetchAppleArtworkMetadata } from "../utils/apple-animated-artwork.js";
@@ -240,6 +241,10 @@ export class AppleMusicParser extends BaseMusicParser {
             durationMs,
             isrc,
             artwork,
+            // One ID beside the whole credit, as in the search (see the adapter)
+            platformArtists: isTrack
+              ? toPlatformArtists([{ id: item.artistId, name: artist }])
+              : undefined,
           };
         }
       } catch {

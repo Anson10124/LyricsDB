@@ -81,7 +81,7 @@ describe("AppleMusicAdapter ISRC lookup", () => {
     assert.equal(link?.matchReason, "isrc");
     assert.equal(link?.isVerified, true);
     assert.equal(calls.length, 1);
-    assert.match(calls[0]!.url, /\/v1\/catalog\/us\/songs\?filter\[isrc\]=FR6F30900140$/);
+    assert.match(calls[0]!.url, /\/v1\/catalog\/us\/songs\?filter\[isrc\]=FR6F30900140&include=artists$/);
     assert.equal(calls[0]!.auth, "Bearer dev-token");
   });
 
@@ -214,7 +214,7 @@ describe("fetchAppleSongsByIsrc", () => {
     assert.equal(found.has("USZZZ2500009"), false);
     assert.match(
       calls[0]!.url,
-      /\/catalog\/fr\/songs\?filter\[isrc\]=USAAA2500001,USAAA2500002,USAAA2500003$/,
+      /\/catalog\/fr\/songs\?filter\[isrc\]=USAAA2500001,USAAA2500002,USAAA2500003&include=artists$/,
     );
   });
 

@@ -8,6 +8,7 @@ import {
   ApiTags,
 } from "@nestjs/swagger";
 import { Throttle } from "@nestjs/throttler";
+import type { ResolveResult } from "@repo/music-resolver";
 import { ResolverService } from "./resolver.service";
 import { ResolveResultDto } from "./dto/resolver-response.dto";
 import { ErrorResponseDto } from "../common/dto/error-response.dto";
@@ -16,6 +17,22 @@ import { ClientIp } from "../common/decorators/client-ip.decorator";
 import { CDN_POLICIES, CdnCache } from "../common/cdn-cache/cdn-cache.service";
 
 export { ResolveDto };
+
+// A resolve as the public API sends it: without the platforms' artist IDs on
+// each link, which are for linking saved tracks (see ArtistLinksService)
+export function publicResolveResult(result: ResolveResult): ResolveResult {
+  return {
+    ...result,
+    links: Object.fromEntries(
+      Object.entries(result.links).map(([platform, link]) => {
+        if (!link?.platformArtists) return [platform, link];
+        const shown = { ...link };
+        delete shown.platformArtists;
+        return [platform, shown];
+      }),
+    ),
+  };
+}
 
 @ApiTags("Resolver")
 @Controller(["api/resolver", "resolver"])
@@ -50,11 +67,13 @@ export class ResolverController {
     @Query() query: ResolveQueryDto,
     @ClientIp() clientIp: string,
   ) {
-    return this.resolverService.resolveUrl(
-      query.url,
-      undefined,
-      undefined,
-      clientIp,
+    return publicResolveResult(
+      await this.resolverService.resolveUrl(
+        query.url,
+        undefined,
+        undefined,
+        clientIp,
+      ),
     );
   }
 
@@ -80,11 +99,13 @@ export class ResolverController {
     @Body() dto: ResolveDto,
     @ClientIp() clientIp: string,
   ) {
-    return this.resolverService.resolveUrl(
-      dto.url,
-      dto.targetPlatforms,
-      undefined,
-      clientIp,
+    return publicResolveResult(
+      await this.resolverService.resolveUrl(
+        dto.url,
+        dto.targetPlatforms,
+        undefined,
+        clientIp,
+      ),
     );
   }
 
@@ -101,6 +122,8 @@ export class ResolverController {
   @CdnCache(CDN_POLICIES.resolveSample)
   @Get("sample")
   async getSample(@ClientIp() clientIp: string) {
-    return this.resolverService.resolveSample(clientIp);
+    return publicResolveResult(
+      await this.resolverService.resolveSample(clientIp),
+    );
   }
 }

@@ -1,0 +1,8 @@
+{
+  "title": "Artists",
+  "pages": [
+    "findArtist",
+    "getArtistById",
+    "listArtistTracks"
+  ]
+}

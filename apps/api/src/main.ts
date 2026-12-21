@@ -148,6 +148,10 @@ async function bootstrap() {
       "Lyrics",
       "Synchronized multi-format lyrics extraction and real-time SSE streaming",
     )
+    .addTag(
+      "Artists",
+      "Artists of the stored tracks, with their pages on every platform",
+    )
     .addTag("Resolver", "Cross-platform track link resolution and matching")
     .addTag(
       "Activity",

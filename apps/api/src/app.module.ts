@@ -8,6 +8,7 @@ import { ResolverModule } from "./resolver/resolver.module";
 import { StorageModule } from "./storage/storage.module";
 import { SystemController } from "./system/system.controller";
 import { TracksModule } from "./tracks/tracks.module";
+import { ArtistsModule } from "./artists/artists.module";
 import { CustomThrottlerGuard } from "./common/guards/throttler.guard";
 import { RateLimiterModule } from "./common/rate-limiter/rate-limiter.module";
 import { CdnCacheModule } from "./common/cdn-cache/cdn-cache.module";
@@ -36,6 +37,7 @@ import { StatsModule } from "./stats/stats.module";
     ResolverModule,
     StorageModule,
     TracksModule,
+    ArtistsModule,
     ActivityModule,
     StatsModule,
     MatchModule,

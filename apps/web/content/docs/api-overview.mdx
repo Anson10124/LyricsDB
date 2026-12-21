@@ -51,6 +51,16 @@ Every route also answers without the `/api` prefix when you call the API contain
 | `GET /api/tracks/{id}/layers/{layerId}` | [Get a translation](/docs/lyrics/getLayer) | One translation or pronunciation, line by line (or as LRC). |
 | `POST /api/match` | [Identify a song](/docs/lyrics/matchAudio) | Recognise a song from an audio fingerprint (the [Listen](/listen) page). |
 
+### Artists
+
+| Method & path | Reference | What it does |
+| :--- | :--- | :--- |
+| `GET /api/artists` | [Find an artist](/docs/artists/findArtist) | A stored artist by `url` or `platform` + `id`, with their pages on Spotify, Apple Music, Deezer, NetEase and QQ Music. |
+| `GET /api/artists/{id}` | [Get artist by ID](/docs/artists/getArtistById) | The same by the artist's LyricsDB ID. |
+| `GET /api/artists/{id}/tracks` | [List an artist's tracks](/docs/artists/listArtistTracks) | The stored tracks they're credited on, most popular first (`limit` up to 50, `offset`). |
+
+Artists are added along with their songs, so an artist with no stored songs answers `404`.
+
 ### Resolver
 
 | Method & path | Reference | What it does |
@@ -243,6 +253,7 @@ The API caches in three places, so repeat requests are cheap:
 | :--- | :--- |
 | `GET /api/tracks/{id}`, `GET /api/tracks/{id}/lyrics`, `GET /api/tracks/{id}/layers`, `GET /api/tracks?platform=…&id=…` (or `url=`), `GET /api/lyrics?platform=…&id=…` (or `url=`) | `public, max-age=0, s-maxage=3600, stale-while-revalidate=60` when the server purges a track from the CDN as soon as it's edited, reverted, verified or refreshed ([how to set that up](/docs/self-hosting#cache-rules)). Without purging, `s-maxage=60`. Lyrics where a requested language [wasn't available](#translations-and-pronunciations), and a layer list that is empty, always get `s-maxage=60`. |
 | `GET /api/tracks/search`, `GET /api/lyrics?q=…`, `GET /api/lyrics/fuzzy` | `public, max-age=0, s-maxage=60, stale-while-revalidate=60` (a fuzzy lookup that just saved a new track isn't cached) |
+| `GET /api/artists`, `GET /api/artists/{id}`, `GET /api/artists/{id}/tracks` | `public, max-age=0, s-maxage=60, stale-while-revalidate=60` |
 | `GET /api/tracks/{id}/neighbors` | `public, max-age=0, s-maxage=300, stale-while-revalidate=300` |
 | `GET /api/tracks/{id}/preview` | `public, max-age=3600, s-maxage=86400` (`max-age=600, s-maxage=600` for a `204` with no preview) |
 | `GET /api/resolver?url=…` | `public, max-age=0, s-maxage=600, stale-while-revalidate=600` |

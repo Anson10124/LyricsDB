@@ -54,6 +54,7 @@ import { PlatformIdService, toPlatformIdRef } from "./platform-id.service";
 import { TrackLyricsService } from "./track-lyrics.service";
 import { CanvasService } from "./canvas.service";
 import { LyricLayersService, lyricsLanguageOf } from "./lyric-layers.service";
+import { ArtistLinksService } from "./artist-links.service";
 
 // The Deezer rank (popularity) of the track's saved Deezer ID, as this resolve
 // read it: from the source when it was that Deezer track, else from the Deezer
@@ -125,6 +126,7 @@ export class TrackSyncService {
     private readonly canvas: CanvasService,
     @Optional() private readonly cdnCache?: CdnCacheService,
     @Optional() private readonly lyricLayers?: LyricLayersService,
+    @Optional() private readonly artistLinks?: ArtistLinksService,
   ) {
     this.lyricsEngine = createLyricsEngine(db);
   }
@@ -361,7 +363,18 @@ export class TrackSyncService {
       resolved.source,
     );
     await this.saveLayers(saved, lyricsData);
+    await this.linkArtists(saved, resolved, validIds);
     return saved;
+  }
+
+  // Links a saved track to its artists by the artist IDs its resolve came with.
+  // Best-effort: a failure is logged and the track stays saved.
+  async linkArtists(
+    track: Track,
+    resolved: Pick<ResolveResult, "links">,
+    validIds: VerifiedPlatformIds,
+  ): Promise<void> {
+    await this.artistLinks?.linkResolved(track, resolved.links, validIds);
   }
 
   // Stores the translation and pronunciation layers a fresh lyrics resolve found

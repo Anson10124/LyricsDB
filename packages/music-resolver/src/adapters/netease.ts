@@ -7,6 +7,7 @@ import type {
 } from "../types.js";
 import { HttpClient } from "../utils/http.js";
 import { weapiEncrypt } from "../utils/netease-crypto.js";
+import { toPlatformArtists } from "../utils/platform-artists.js";
 import { withVersionLabels } from "../utils/query.js";
 import { findBestMatch } from "../utils/string-similarity.js";
 
@@ -164,6 +165,7 @@ export class NeteaseAdapter implements MusicAdapter {
           id: String(song.id),
           // Covers often come back as http://, which browsers block as mixed content
           artworkUrl: song.al?.picUrl?.replace(/^http:\/\//, "https://"),
+          platformArtists: toPlatformArtists(song.ar),
         });
       }
     } else if (

@@ -22,6 +22,7 @@ export * from "./utils/audio-match-rank.js";
 export * from "./utils/scraper.js";
 export * from "./utils/string-similarity.js";
 export * from "./utils/platforms.js";
+export * from "./utils/platform-artists.js";
 export * from "./utils/totp.js";
 export * from "./utils/spotify-canvas.js";
 export * from "./utils/netease-crypto.js";
