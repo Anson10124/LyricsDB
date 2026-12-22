@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict");
 const { beforeEach, test } = require("node:test");
 const { eq, trackLyricLayers, tracks } = require("@repo/database");
-const { LyricLayersService } = require("../../dist/tracks/lyric-layers.service.js");
+const { applyLayerRequest, LyricLayersService } = require("../../dist/tracks/lyric-layers.service.js");
 const { TrackEditService } = require("../../dist/tracks/track-edit.service.js");
 const { connectTestDatabase, emptyTables, stubs } = require("./helpers/database.cjs");
 
@@ -284,7 +284,8 @@ test("an edit of the inline translation is saved in its language, and lines foll
   assert.deepEqual(await communityOf(track.id), ["translation zh-Hans: 一行|二行|三行"]);
   // It's chosen first for its language
   const [stored] = await db.select().from(tracks).where(eq(tracks.id, track.id));
-  const served = await layers.apply(stored, withTranslation(["一行", "二行", "三行"]), { translation: ["zh"] });
+  const edited = withTranslation(["一行", "二行", "三行"]);
+  const served = applyLayerRequest(edited, await layers.forLyrics(stored, edited), { translation: ["zh"] });
   assert.equal(served.choices[0].source, "community");
 
   // Lines must match the lyrics the edit ends with

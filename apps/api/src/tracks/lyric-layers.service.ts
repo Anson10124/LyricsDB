@@ -281,7 +281,6 @@ export class LyricLayersService {
   async forLyrics(
     track: LayerTrack,
     lyrics: SyncedLyricsPayload,
-    { includeAbsent = false } = {},
   ): Promise<TrackLayer[]> {
     const rows = await this.db
       .select({
@@ -307,7 +306,7 @@ export class LyricLayersService {
     for (const row of rows) {
       // Who sings each line isn't a translation or pronunciation to serve
       if (row.kind === SINGERS_LAYER_KIND) continue;
-      if (row.status !== "ok" && !includeAbsent) continue;
+      if (row.status !== "ok") continue;
       let { lines, coverage } = row;
       if (row.status === "ok" && row.baseHash !== baseHash) {
         stale = true;
@@ -438,15 +437,6 @@ export class LyricLayersService {
       );
       return others;
     }
-  }
-
-  // Applies a request's translation and pronunciation choices to a track's lyrics
-  async apply(
-    track: LayerTrack,
-    lyrics: SyncedLyricsPayload,
-    request: LyricLayerRequest,
-  ): Promise<AppliedLayers> {
-    return applyLayerRequest(lyrics, await this.forLyrics(track, lyrics), request);
   }
 
   // Projects every stored layer that was matched to other lyrics onto these
