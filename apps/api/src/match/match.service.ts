@@ -9,7 +9,12 @@ import {
   ServiceUnavailableException,
 } from "@nestjs/common";
 import { decodeShazamSignature, SHAZAM_SAMPLE_RATE } from "@repo/audio-fingerprint";
-import { DatabaseClient, type Track, tracks } from "@repo/database";
+import {
+  DatabaseClient,
+  type Track,
+  trackColumnsWithoutLyrics,
+  tracks,
+} from "@repo/database";
 import {
   AUDIO_MATCH_EXPECTED_TOLERANCE_MS,
   AUDIO_MATCH_OFFSET_TOLERANCE_MS,
@@ -461,7 +466,9 @@ export class MatchService {
 
   // Indexed tracks with lyrics that are this recording (same name, same length,
   // no cover or version tags), best catalogued first. Groups of one song share
-  // a title, so the search runs once per title and length per request.
+  // a title, so the search runs once per title and length per request. The rows
+  // come without their lyrics (up to 50 songs' worth): lyricsFor() loads the
+  // chosen track's.
   private async indexedCopies(
     group: AudioMatchGroup,
     lookups: Map<string, Promise<Track[]>>,
@@ -475,7 +482,7 @@ export class MatchService {
       const lookup = storedTitleLookup(title, { durationMs: group.durationMs });
       search = Promise.resolve(
         this.db
-          .select()
+          .select(trackColumnsWithoutLyrics)
           .from(tracks)
           .where(lookup.where)
           .orderBy(...lookup.orderBy)

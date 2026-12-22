@@ -6,6 +6,7 @@ const {
   NotFoundException,
   ServiceUnavailableException,
 } = require("@nestjs/common");
+const { trackColumnsWithoutLyrics } = require("@repo/database");
 const { ProviderRateLimitedError } = require("@repo/music-resolver");
 const { MatchService } = require("../dist/match/match.service.js");
 const {
@@ -103,7 +104,12 @@ function fakeDb(rows) {
     orderBy: () => q,
     limit: async () => rows,
   };
-  return { calls, select: () => (calls.push("select"), q) };
+  const columns = [];
+  return {
+    calls,
+    columns,
+    select: (selected) => (calls.push("select"), columns.push(selected), q),
+  };
 }
 
 function fakeTracks({ stored = {}, synced = {}, byId = {} } = {}) {
@@ -178,6 +184,18 @@ test("finds the original release behind the covers NetEase heard", async () => {
   );
   assert.deepEqual(tracksService.calls.sync, []);
   assert.equal(src.calls.deezer, 0);
+});
+
+test("searches titles without loading every match's lyrics", async () => {
+  const db = fakeDb([CANTONESE, { ...ORIGINAL, lyrics: "[lyrics omitted]" }]);
+  const service = new MatchService(db, fakeTracks(), sources());
+
+  const res = await service.match(DTO, "1.2.3.4");
+
+  assert.deepEqual(db.columns, [trackColumnsWithoutLyrics]);
+  // The chosen track's lyrics are still the real ones
+  assert.equal(res.track.hasLyrics, true);
+  assert.deepEqual(res.lyrics, [{ t: 1601, x: `lyrics of ${ORIGINAL.id}` }]);
 });
 
 test("picks the original when an intro matches several edits at once", async () => {
