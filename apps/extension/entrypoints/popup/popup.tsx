@@ -69,6 +69,9 @@ function LanguageSelect({
 export function Popup() {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [serverDraft, setServerDraft] = useState("");
+  // The offset as it is being typed: "-" isn't a number yet, and a field bound to
+  // the saved number would turn it into 0
+  const [offsetDraft, setOffsetDraft] = useState<string | null>(null);
 
   useEffect(() => {
     void loadSettings().then((loaded) => {
@@ -127,10 +130,12 @@ export function Popup() {
               step={50}
               min={-10000}
               max={10000}
-              value={settings.offsetMs}
+              value={offsetDraft ?? String(settings.offsetMs)}
+              onBlur={() => setOffsetDraft(null)}
               onChange={(event) => {
+                setOffsetDraft(event.target.value);
                 const value = Number(event.target.value);
-                if (Number.isFinite(value)) {
+                if (event.target.value && Number.isFinite(value)) {
                   save({ offsetMs: Math.max(-10_000, Math.min(10_000, value)) });
                 }
               }}
