@@ -31,6 +31,8 @@ export function InputBar({
   const [isOpen, setIsOpen] = useState(false);
   const [isSearching, setIsSearching] = useState(false);
   const [results, setResults] = useState<DeezerTrack[]>([]);
+  // The last search never got an answer, which isn't the same as no matches
+  const [searchFailed, setSearchFailed] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState<number>(-1);
 
   const containerRef = useRef<HTMLDivElement>(null);
@@ -66,6 +68,7 @@ export function InputBar({
     }
 
     setIsSearching(true);
+    setSearchFailed(false);
 
     searchDebounceRef.current = setTimeout(async () => {
       try {
@@ -79,6 +82,7 @@ export function InputBar({
         console.error("Failed to search tracks:", err);
         if (currentQueryRef.current.trim() === trimmed) {
           setResults([]);
+          setSearchFailed(true);
         }
       } finally {
         if (currentQueryRef.current.trim() === trimmed) {
@@ -160,6 +164,12 @@ export function InputBar({
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "Escape" && isOpen) {
+      e.preventDefault();
+      setIsOpen(false);
+      return;
+    }
+
     if (!isOpen || results.length === 0) {
       if (e.key === "Enter") {
         handleSubmit();
@@ -167,20 +177,22 @@ export function InputBar({
       return;
     }
 
+    // The list is taller than its box: keep the picked row in sight
+    const moveTo = (index: number) => {
+      e.preventDefault();
+      setSelectedIndex(index);
+      coverRefs.current[index]
+        ?.closest("[data-result]")
+        ?.scrollIntoView({ block: "nearest" });
+    };
+
     if (e.key === "ArrowDown") {
-      e.preventDefault();
-      setSelectedIndex((prev) => (prev + 1 >= results.length ? 0 : prev + 1));
+      moveTo(selectedIndex + 1 >= results.length ? 0 : selectedIndex + 1);
     } else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      setSelectedIndex((prev) =>
-        prev <= 0 ? results.length - 1 : prev - 1,
-      );
+      moveTo(selectedIndex <= 0 ? results.length - 1 : selectedIndex - 1);
     } else if (e.key === "Enter") {
       e.preventDefault();
       handleSubmit();
-    } else if (e.key === "Escape") {
-      e.preventDefault();
-      setIsOpen(false);
     }
   };
 
@@ -317,10 +329,13 @@ export function InputBar({
               {!isSearching && results.length === 0 && (
                 <div className="flex flex-col items-center justify-center gap-2 py-10 text-center">
                   <Music2 className="size-9 text-allo-pink" strokeWidth={2.25} />
-                  <p className="text-base font-bold text-foreground">No songs found</p>
+                  <p className="text-base font-bold text-foreground">
+                    {searchFailed ? "Search didn't answer" : "No songs found"}
+                  </p>
                   <p className="max-w-xs text-sm text-muted-foreground">
-                    Try the title and the artist, or paste a Spotify, Apple Music,
-                    Deezer or YouTube link.
+                    {searchFailed
+                      ? "Check your connection or ad blocker and try again, or paste a link to the song."
+                      : "Try the title and the artist, or paste a Spotify, Apple Music, Deezer or YouTube link."}
                   </p>
                 </div>
               )}
@@ -341,6 +356,9 @@ export function InputBar({
                     onClick={() => handlePickTrack(track, idx)}
                     onMouseEnter={() => setSelectedIndex(idx)}
                     whileTap={{ scale: 0.98 }}
+                    // Picked with the arrow keys and Enter, not a tab stop each
+                    tabIndex={-1}
+                    data-result
                     className={cn(
                       "group flex cursor-pointer items-center justify-between gap-3 rounded-(--site-row-r) p-(--site-gutter) text-left transition-colors",
                       isSelected ? "bg-white/8" : "hover:bg-white/5",
