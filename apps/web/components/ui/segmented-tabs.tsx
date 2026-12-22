@@ -49,7 +49,7 @@ export function SegmentedTabs<K extends string>({
       role="tablist"
       aria-label={label}
       className={cn(
-        "flex w-fit max-w-full gap-1 overflow-x-auto rounded-full p-1",
+        "flex w-fit max-w-full gap-1 overflow-x-auto rounded-full p-1 [scrollbar-width:none]",
         tone === "glass"
           ? "bg-white/10 ring-1 ring-white/15 backdrop-blur-xl"
           : "bg-card ring-1 ring-white/8",

@@ -27,11 +27,12 @@ function StatsLine({ stats }: { stats: LibraryStats }) {
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       transition={{ ...fade, delay: 0.8 }}
-      className="flex flex-wrap items-baseline justify-center gap-x-2 gap-y-1 text-sm font-medium text-muted-foreground"
+      className="flex flex-wrap items-baseline justify-center gap-x-2 gap-y-1 text-sm phone:gap-x-4 font-medium text-muted-foreground"
     >
       {items.map((item, i) => (
         <span key={item.label} className="inline-flex items-baseline gap-1.5">
-          {i > 0 && <span aria-hidden className="text-white/20">·</span>}
+          {/* Not on phones, where the line wraps and one would start the second row */}
+          {i > 0 && <span aria-hidden className="text-white/20 phone:hidden">·</span>}
           {/* An invisible copy of the final number holds the width while it counts up */}
           <span className="inline-grid justify-items-end font-bold text-foreground tabular-nums">
             <span aria-hidden="true" className="invisible [grid-area:1/1]">
