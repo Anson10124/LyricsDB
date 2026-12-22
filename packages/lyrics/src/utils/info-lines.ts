@@ -316,6 +316,20 @@ export function readLyricFileTags(text: string): {
   return { fileTitle: tag("ti"), fileArtist: tag("ar") };
 }
 
+// An English credit is a label before the colon, a few capitalised words with the
+// keyword among them: "Vocal Producer: X", "Mixed and Mastered by: X". Not a sung
+// sentence with the word in it: "I told the producer: turn it up".
+function isEnglishCredit(str: string, keyword: string): boolean {
+  const label = str.slice(0, Math.max(0, str.indexOf(":"))).trim();
+  const words = label.match(/[\p{L}\p{N}.'’]+/gu) ?? [];
+  if (words.length === 0 || words.length > 6) return false;
+  if (!words.some((word) => word.toLowerCase().replace(/s$/, "") === keyword.replace(/s$/, ""))) return false;
+  return (
+    words.length === 1 ||
+    words.every((word) => /^(?:\p{Lu}|\p{Lo}|\d|(?:by|and|at|of|the|in|for)$)/u.test(word))
+  );
+}
+
 export function isCreditOrInfoLine(
   text: string,
   title?: string,
@@ -388,6 +402,7 @@ export function isCreditOrInfoLine(
   const hasColon = str.includes(":");
   const hitKeyword = CREDIT_KEYWORDS.some((kw) => {
     const lkw = kw.toLowerCase();
+    if (/^[a-z]/.test(lkw)) return isEnglishCredit(str, lkw);
     return lowerStr.includes(lkw);
   });
 
