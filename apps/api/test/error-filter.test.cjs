@@ -64,3 +64,44 @@ test("other errors don't gain rate limit fields", () => {
   assert.deepEqual(sent.body, { statusCode: 400, message: "nope", error: "Bad Request" });
   assert.equal(sent.headers["retry-after"], undefined);
 });
+
+test("a cooling provider is a 429 and a blocked address a 400, not server errors", () => {
+  const named = (name, message) => Object.assign(new Error(message), { name });
+
+  const cooling = capture(named("ProviderRateLimitedError", 'Provider "deezer" is in cooldown.'));
+  assert.equal(cooling.status, 429);
+  assert.deepEqual(cooling.body, {
+    statusCode: 429,
+    message: 'Provider "deezer" is in cooldown.',
+    error: "Too Many Requests",
+  });
+
+  const blocked = capture(named("SsrfError", "Outbound request blocked"));
+  assert.equal(blocked.status, 400);
+  assert.equal(blocked.body.message, "Outbound request blocked");
+});
+
+test("an unexpected error is a 500 that says nothing about its cause in production", () => {
+  const before = process.env.NODE_ENV;
+  process.env.NODE_ENV = "production";
+  try {
+    const sent = capture(new Error('relation "tracks" does not exist'));
+    assert.deepEqual(sent.body, {
+      statusCode: 500,
+      message: "An internal server error occurred.",
+      error: "Internal Server Error",
+    });
+  } finally {
+    if (before === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = before;
+  }
+});
+
+test("every validation message is sent, and the track that holds a taken ID", () => {
+  const invalid = capture(new HttpException({ message: ["first", "second"], error: "Bad Request" }, 400));
+  assert.equal(invalid.body.message, "first; second");
+
+  // The editor links to this track
+  const taken = capture(new HttpException({ message: "taken", error: "Conflict", trackId: "t1" }, 409));
+  assert.equal(taken.body.trackId, "t1");
+});
