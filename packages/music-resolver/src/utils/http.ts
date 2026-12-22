@@ -131,13 +131,25 @@ export class HttpClient {
     return HttpClient.request<T>("POST", url, { ...options, payload });
   }
 
-  static async resolveRedirect(url: string, maxRedirects = 5): Promise<string> {
+  // Where a link leads, or the link itself when it can't be followed in time
+  static async resolveRedirect(
+    url: string,
+    maxRedirects = 5,
+    timeout = DEFAULT_TIMEOUT,
+  ): Promise<string> {
+    const callerSignal = currentAbortSignal();
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), timeout);
+    const signal = callerSignal
+      ? AbortSignal.any([controller.signal, callerSignal])
+      : controller.signal;
     try {
       let currentUrl = url;
       for (let i = 0; i < maxRedirects; i++) {
-        await assertSafeResolvedUrl(currentUrl);
+        await assertSafeResolvedUrl(currentUrl, undefined, signal);
         const response = await fetch(currentUrl, {
           method: "HEAD",
+          signal,
           redirect: "manual",
           headers: { "User-Agent": DEFAULT_USER_AGENT },
         });
@@ -154,6 +166,8 @@ export class HttpClient {
       return currentUrl;
     } catch {
       return url;
+    } finally {
+      clearTimeout(timeoutId);
     }
   }
 
@@ -192,7 +206,7 @@ export class HttpClient {
     for (let attempt = 0; attempt <= retries; attempt++) {
       callerSignal?.throwIfAborted();
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), timeout);
+      let timeoutId = setTimeout(() => controller.abort(), timeout);
       const signal = callerSignal
         ? AbortSignal.any([controller.signal, callerSignal])
         : controller.signal;
@@ -242,7 +256,10 @@ export class HttpClient {
           throw httpError;
         }
 
+        // As long again for the answer itself: a server can also stall halfway
+        timeoutId = setTimeout(() => controller.abort(), timeout);
         const text = await response.text();
+        clearTimeout(timeoutId);
         const trimmed = text.trim();
         const contentType = response.headers.get("content-type") ?? "";
         if (
