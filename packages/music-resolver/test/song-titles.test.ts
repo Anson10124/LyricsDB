@@ -42,6 +42,34 @@ describe("normalizeSongTitle", () => {
   });
 });
 
+describe("soundtrack notes in a title", () => {
+  it("are left out, with or without quotation marks", () => {
+    for (const [title, clean] of [
+      ["Lift Me Up (From Black Panther: Wakanda Forever - Music From and Inspired By)", "Lift Me Up"],
+      ['Skyfall (From "Skyfall")', "Skyfall"],
+      ["Shallow (From A Star Is Born Soundtrack)", "Shallow"],
+      ['What Was I Made For? [From The Motion Picture "Barbie"]', "What Was I Made For?"],
+      ['Let It Go - From "Frozen"/Soundtrack Version', "Let It Go"],
+      ["Flower (feat. Tame Impala) [from GTAVI]", "Flower"],
+      ['How Long (From"Euphoria" An HBO Original Series)', "How Long"],
+    ] as const) {
+      assert.equal(normalizeSongTitle(title).cleanTitle, clean, title);
+    }
+  });
+
+  it("stay when they name another recording, or are the song's own name", () => {
+    for (const title of [
+      "Love for a Child (From the Casa Nova Sessions)",
+      "Yellow (From the Live 2003 Concert)",
+      "From the Start",
+      "Letter From Home",
+      "Far From Any Road",
+    ]) {
+      assert.equal(normalizeSongTitle(title).cleanTitle, title);
+    }
+  });
+});
+
 describe("matching songs named with, ft or feat", () => {
   const song = (title: string, artist: string) => ({
     title,

@@ -108,9 +108,15 @@ export function normalizeSongTitle(rawTitle: string): TitleNormalizationResult {
     "",
   );
 
-  // - Soundtrack tags: (From "Movie Title" Soundtrack)
+  // - Soundtrack tags: (From "Movie Title" Soundtrack), (From Movie Title),
+  // - From "Movie Title". Not where it says the recording is another one, such as
+  // (From the Casa Nova Sessions)
   title = title.replace(
-    /[([](?:from\s+["'].*?["'](?:\s+soundtrack)?|original\s+motion\s+picture\s+soundtrack|ost)[)\]]/gi,
+    /[([]\s*(?:from\b(?![^)\]]*\b(?:live|sessions?|concert|unplugged)\b)[^)\]]*|original\s+motion\s+picture\s+soundtrack|ost)[)\]]/gi,
+    "",
+  );
+  title = title.replace(
+    /\s+-\s+from\b(?!.*\b(?:live|sessions?|concert|unplugged)\b).*$/i,
     "",
   );
 
