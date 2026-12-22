@@ -31,6 +31,12 @@ export type AnnotationField = "translation" | "romaji";
 export const EDIT_LIMITS = {
   maxLines: 2000,
   maxWordsPerLine: 500,
+  // In the whole song. The longest of 110,000 stored songs had 2,869; writing
+  // 80,000 out as TTML held the API up for two seconds on every request.
+  maxWords: 10_000,
+  // Characters in the whole song, its translation and romaji included, and in each
+  // language sent along. Every edit also keeps a copy of what it replaces.
+  maxTextLength: 100_000,
   maxWordTextLength: 500,
   maxAnnotationLength: 1000,
   // Two hours; no real track is longer
@@ -368,6 +374,8 @@ export function validateEditedLyrics(payload: unknown): string | null {
   }
 
   let hasText = false;
+  let totalWords = 0;
+  let textLength = 0;
   for (let i = 0; i < payload.length; i++) {
     const line: unknown = payload[i];
     const where = `Line ${i + 1}`;
@@ -389,11 +397,13 @@ export function validateEditedLyrics(payload: unknown): string | null {
           return `${where} has invalid text.`;
         }
         if (text.trim()) hasText = true;
+        textLength += text.length;
         words++;
       } else if (typeof item === "string") {
         if (item.length > EDIT_LIMITS.maxAnnotationLength) {
           return `${where}: translation or romaji is too long.`;
         }
+        textLength += item.length;
         strings++;
       } else {
         return `${where} has an invalid entry.`;
@@ -402,6 +412,13 @@ export function validateEditedLyrics(payload: unknown): string | null {
 
     if (words === 0) return `${where} has no words.`;
     if (words > EDIT_LIMITS.maxWordsPerLine) return `${where} has too many words.`;
+    totalWords += words;
+    if (totalWords > EDIT_LIMITS.maxWords) {
+      return `Lyrics can have at most ${EDIT_LIMITS.maxWords} words.`;
+    }
+    if (textLength > EDIT_LIMITS.maxTextLength) {
+      return `Lyrics can have at most ${EDIT_LIMITS.maxTextLength} characters.`;
+    }
     if (strings > 2) return `${where} has more than a translation and romaji.`;
   }
 

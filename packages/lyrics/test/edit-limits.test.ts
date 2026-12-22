@@ -11,6 +11,19 @@ describe("the size of an edit", () => {
   const limits: Array<[string, number, (size: number) => unknown, RegExp]> = [
     ["lines", 2000, (n) => many(n, [word()]), /at most 2000 lines/],
     ["words in a line", 500, (n) => [many(n, word())], /too many words/],
+    [
+      "words in a song",
+      10_000,
+      (n) => Array.from({ length: Math.ceil(n / 400) }, (_, i) => many(Math.min(400, n - i * 400), word())),
+      /at most 10000 words/,
+    ],
+    [
+      "characters in a song",
+      100_000,
+      // 99 lines of 1,000 characters, and one that makes up the rest
+      (n) => [...many(99, [word("a"), "b".repeat(999)]), [word("a"), "b".repeat(500), "c".repeat(n - 99_501)]],
+      /at most 100000 characters/,
+    ],
     ["characters in a word", 500, (n) => [[word("a".repeat(n))]], /invalid text/],
     ["characters in a translation", 1000, (n) => [[word(), "a".repeat(n)]], /too long/],
     ["milliseconds into the song", 7_200_000, (n) => [[word("Zorb ", n)]], /invalid time/],

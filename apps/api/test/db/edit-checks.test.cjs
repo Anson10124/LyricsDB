@@ -56,6 +56,17 @@ test("one edit changes at most ten languages", async () => {
   assert.equal(saved.id, track.id);
 });
 
+test("a translation sent along can't be larger than a song's text", async () => {
+  const lines = Array.from({ length: 101 }, (_, i) => [[1, i * 1000, 350, "Zorb"]]);
+  const track = await storedTrack({ lyrics: lines });
+  const layer = (length) => [{ kind: "translation", lang: "en", lines: lines.map(() => "a".repeat(length)) }];
+  await assert.rejects(
+    edits.editTrack(track.id, { layers: layer(1000) }),
+    (err) => err.getStatus() === 400 && /at most 100000 characters/.test(err.message),
+  );
+  assert.equal((await edits.editTrack(track.id, { layers: layer(900) })).id, track.id);
+});
+
 test("an imported song's placeholder length doesn't refuse its edits", async () => {
   // Its real length is only known once a platform has been asked
   const late = [[[1, 90000, 350, "Quin "], [1, 90400, 350, "sala"]]];

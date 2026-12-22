@@ -311,6 +311,12 @@ export class TrackEditService {
           );
         }
       }
+      const textLength = lines.reduce((sum: number, line: string | null) => sum + (line?.length ?? 0), 0);
+      if (textLength > EDIT_LIMITS.maxTextLength) {
+        throw new BadRequestException(
+          `A ${kind} can have at most ${EDIT_LIMITS.maxTextLength} characters.`,
+        );
+      }
       if (edits.some((e) => e.kind === kind && e.lang === lang)) {
         throw new BadRequestException(`${lang} ${kind} is sent twice.`);
       }
