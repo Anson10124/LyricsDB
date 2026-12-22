@@ -22,6 +22,7 @@ someone repairs them:
 | Capitals inside words: "CanciÓn", "ngườI" | `fix(lyrics): handle capitals in every language` |
 | Sung lines removed as credits | `fix(lyrics): keep sung lines that mention...` |
 | `&apos;` in lyrics from QQ Music | `fix(lyrics): decode HTML entities` |
+| Translations cut in half, or missing from the menu | `fix(lyrics): keep translations whole`, `offer translations of songs...` |
 | Artist names without accents, band names cut up | `fix(resolver): keep the spelling...`, `keep band names...` |
 | Spotify or Deezer IDs that are short-link codes | `fix(resolver): open short links...` |
 | Missing or wrong IDs for titles with "with", "ft", "feat" | `fix(resolver): don't cut song titles` |
@@ -34,7 +35,9 @@ select count(*) from tracks
 where spotify_id !~ '^[A-Za-z0-9]{22}$' or deezer_id !~ '^[0-9]+$';
 ```
 
-I'd count each kind first, then repair the common ones with a dry run.
+I'd count each kind first, then repair the common ones with a dry run. The cut
+translations can be repaired without asking any music service, because their full
+text is still stored.
 
 ### 2. Drop three indexes that nothing uses?
 
@@ -53,7 +56,6 @@ Proven unused in this repository, but left alone for the reason given:
 | Unread fields in the unmasking matcher (`matcher.ts`) | They are part of what an exported function returns |
 | Five development dependencies of the API: `source-map-support`, `ts-loader`, `ts-node`, `tsconfig-paths`, `@nestjs/testing` | Changes the lockfile; I didn't test a Docker build |
 | Unused parts of the card, chart and button components, and two accent colours | They look like a design kit you may want to keep whole |
-| Smaller leftovers in the API, resolver, lyrics package, settings and docs | Ran out of time; proven unused, ready to remove |
 | Unused exports of the shared packages, such as `resolveQQNumericSongId` and `tryAdvanceStartTime` | Scripts outside the repository may import them |
 
 ### 4. Change how the API answers?
@@ -64,6 +66,10 @@ These are part of the public API, so I didn't touch them:
   own error message. A 502 would say better whose fault it is.
 - An ISRC that isn't stored answers 400 "Cannot build URL for platform: isrc"
   instead of 404.
+- A lookup by title and artist can answer with a remix or a sped-up version when the
+  original isn't stored. Its timing is then wrong. Live versions are refused already.
+  Refusing these too means some players get "not found" where they get lyrics today.
+- Unsynced lyrics asked for as TTML come back as plain text labelled as XML.
 
 ### 5. Smaller things
 
@@ -88,6 +94,8 @@ These are part of the public API, so I didn't touch them:
   so other songs' lyrics were served.
 - Artist names lost their accents, and band names with a comma were cut up.
 - Lyrics got spaces or capitals inside words, lost sung lines, or kept HTML codes.
+- A translation was cut in half when the next line had none, and translations of songs
+  that are partly in English weren't offered.
 - Merged songs could end up with the wrong lyrics language.
 - In the editor, a translation typed after switching to other lyrics wasn't saved,
   although the page said it was.
@@ -97,6 +105,7 @@ These are part of the public API, so I didn't touch them:
 - Lookups by title missed common titles and most Korean, Japanese and accented ones.
 - NetEase links from the phone app, and ISRCs in small letters, weren't recognised.
 - Song recognition gave up although the second service knew the song.
+- Closing the page during a search put that song's next search off by an hour.
 - `/api/resolver` ignored the platform names "apple" and "qq".
 
 ### Speed and stability
@@ -118,6 +127,8 @@ instead of taking 50 at random. For one- and two-letter titles that takes about
 
 ### Website
 
+- **The microphone could turn on after you left the listen page**, if you allowed it
+  only then. It recorded and sent a sample for recognition.
 - TTML files downloaded from the website were invalid: strict readers found no
   lines in them. The API's files were fine.
 - A refused lookup left the home page on "Finding the lyrics" forever.
@@ -125,6 +136,7 @@ instead of taking 50 at random. For one- and two-letter titles that takes about
 - A search that got no answer said "No songs found".
 - The keyboard left open dialogs for the page behind them, header links took two
   Tab presses, and the selected search result could scroll out of view.
+- In the extension, a negative timing offset couldn't be typed.
 - Two small phone details: a stray dot in the home page's numbers, and a scrollbar
   across the format tabs.
 
@@ -143,7 +155,8 @@ simulated slow phone (processor slowed 4×):
 New tests cover what a re-sync must keep, reverting edits, verifying, object
 storage, rate limits, error answers, export formats, provider budgets, and the API
 started the way it is deployed. Each one was seen to fail when the code it guards
-was broken on purpose. The website fixes have no tests, see above.
+was broken on purpose. A few
+repeat what older tests already caught. The website fixes have no tests, see above.
 
 Two problems with the tests themselves are fixed too: one test called live lyrics
 services, and the first test placed in a subfolder would have silently switched
@@ -168,9 +181,8 @@ off all the others.
 
 - Real phones, Safari and Firefox. The website was checked in Chrome only.
 - Real songs: the visual checks used invented songs and covers.
-- YouTube playback, the microphone, the floating lyrics window and the extension's
-  pages.
+- YouTube playback, the floating lyrics window and the extension were read, but not
+  tried in a browser.
 - Answers of the live music services, since the tests never contact them.
-- A second bug pass over the translation matcher, song recognition, the YouTube player
-  and the extension was planned but not done.
+- Not read closely: audio fingerprinting, the fullscreen player and version history.
 - Docker image builds, and scripts that aren't in this repository.
