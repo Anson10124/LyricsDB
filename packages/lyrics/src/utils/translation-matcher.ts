@@ -857,7 +857,13 @@ export function splitRomajiText(
   return result;
 }
 
-export function distributeMultiLineTranslations(lines: LyricLine[]): void {
+// `ownText` are lines whose translation (or romaji) is known to be for that line
+// alone: written there, or matched by its original text. Those stay whole; an empty
+// line after them just has none.
+export function distributeMultiLineTranslations(
+  lines: LyricLine[],
+  ownText: { translation?: ReadonlySet<LyricLine>; romaji?: ReadonlySet<LyricLine> } = {},
+): void {
   for (let i = 0; i < lines.length; i++) {
     const curLine = lines[i]!;
     if (!curLine.translatedLyric && !curLine.romanLyric) continue;
@@ -889,7 +895,7 @@ export function distributeMultiLineTranslations(lines: LyricLine[]): void {
     if (candidateLines.length <= 1) continue;
 
     // 1. Distribute translatedLyric
-    if (curLine.translatedLyric) {
+    if (curLine.translatedLyric && !ownText.translation?.has(curLine)) {
       const transText = curLine.translatedLyric.trim();
       const parts = alignTranslationToLines(transText, candidateLines);
 
@@ -905,7 +911,7 @@ export function distributeMultiLineTranslations(lines: LyricLine[]): void {
     }
 
     // 2. Distribute romanLyric
-    if (curLine.romanLyric) {
+    if (curLine.romanLyric && !ownText.romaji?.has(curLine)) {
       const romajiText = curLine.romanLyric.trim();
       const targetTexts = candidateLines.map((l) =>
         l.words.map((w) => w.word).join("").trim(),
@@ -1199,6 +1205,29 @@ function alignSequenceDP<
   }
 }
 
+// A translation's bracketed parts go to the background lines after its line. A lead
+// line there may have a translation of its own, so it only takes one once every line
+// has been matched, if it is still empty and the original has brackets there too.
+function placeBracketedTexts(
+  bgTexts: string[],
+  candidate: { originalText?: string },
+  followingLines: LyricLine[],
+  field: "translatedLyric" | "romanLyric",
+  later: Array<() => void>,
+): void {
+  bgTexts.forEach((text, k) => {
+    const target = followingLines[k];
+    if (!target) return;
+    if (target.isBG) {
+      target[field] = text;
+    } else if (!candidate.originalText || hasOpeningBracket(candidate.originalText)) {
+      later.push(() => {
+        if (!target[field]) target[field] = text;
+      });
+    }
+  });
+}
+
 export function alignTranslationsAndRomaji(
   baseLines: LyricLine[],
   sources: TranslationSourceOptions,
@@ -1213,6 +1242,9 @@ export function alignTranslationsAndRomaji(
     translatedLyric: line.translatedLyric || "",
     romanLyric: line.romanLyric || "",
   }));
+  const ownTranslation = new Set(result.filter((line) => line.translatedLyric));
+  const ownRomaji = new Set(result.filter((line) => line.romanLyric));
+  const later: Array<() => void> = [];
 
   // 1. Align Chinese Translation
   if (
@@ -1233,6 +1265,7 @@ export function alignTranslationsAndRomaji(
         "translation",
         (line, cand, baseIdx, allLines) => {
           if (!line.translatedLyric) {
+            if (cand.originalText) ownTranslation.add(line);
             if (line.isBG) {
               line.translatedLyric = cleanEnclosingBrackets(cand.text);
             } else if (
@@ -1242,16 +1275,13 @@ export function alignTranslationsAndRomaji(
               const split = extractBracketedTextSegments(cand.text);
               line.translatedLyric = split.leadText || cand.text;
 
-              // Assign extracted bracketed background translation to attached background lines
-              for (let k = 0; k < split.bgTexts.length; k++) {
-                const targetBgLine = allLines[baseIdx + 1 + k];
-                if (
-                  targetBgLine &&
-                  (targetBgLine.isBG || !targetBgLine.translatedLyric)
-                ) {
-                  targetBgLine.translatedLyric = split.bgTexts[k]!;
-                }
-              }
+              placeBracketedTexts(
+                split.bgTexts,
+                cand,
+                allLines.slice(baseIdx + 1),
+                "translatedLyric",
+                later,
+              );
             } else {
               line.translatedLyric = cand.text;
             }
@@ -1281,6 +1311,7 @@ export function alignTranslationsAndRomaji(
         "romaji",
         (line, cand, baseIdx, allLines) => {
           if (!line.romanLyric) {
+            if (cand.originalText) ownRomaji.add(line);
             if (line.isBG) {
               line.romanLyric = cleanEnclosingBrackets(cand.text);
             } else if (
@@ -1290,16 +1321,13 @@ export function alignTranslationsAndRomaji(
               const split = extractBracketedTextSegments(cand.text);
               line.romanLyric = split.leadText || cand.text;
 
-              // Assign extracted bracketed background romaji to attached background lines
-              for (let k = 0; k < split.bgTexts.length; k++) {
-                const targetBgLine = allLines[baseIdx + 1 + k];
-                if (
-                  targetBgLine &&
-                  (targetBgLine.isBG || !targetBgLine.romanLyric)
-                ) {
-                  targetBgLine.romanLyric = split.bgTexts[k]!;
-                }
-              }
+              placeBracketedTexts(
+                split.bgTexts,
+                cand,
+                allLines.slice(baseIdx + 1),
+                "romanLyric",
+                later,
+              );
             } else {
               line.romanLyric = cand.text;
             }
@@ -1321,8 +1349,10 @@ export function alignTranslationsAndRomaji(
     }
   }
 
+  for (const place of later) place();
+
   // 3. Resolve 1-to-N line split discrepancy across providers
-  distributeMultiLineTranslations(result);
+  distributeMultiLineTranslations(result, { translation: ownTranslation, romaji: ownRomaji });
 
   return result;
 }
