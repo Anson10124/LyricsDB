@@ -133,6 +133,8 @@ export function useListen() {
 
   const micRef = useRef<AudioListener | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  // Counts starts and stops, so a start can tell it was overtaken by either
+  const attemptRef = useRef(0);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const missesRef = useRef(0);
   // A surprising answer waiting for a second listen to confirm it
@@ -151,6 +153,7 @@ export function useListen() {
   };
 
   const releaseMic = useCallback(() => {
+    attemptRef.current += 1;
     clearTimer();
     abortRef.current?.abort();
     abortRef.current = null;
@@ -329,6 +332,7 @@ export function useListen() {
     async (source: ListenSource) => {
       const before = stateRef.current;
       releaseMic();
+      const attempt = attemptRef.current;
       pendingRef.current = null;
       missesRef.current = 0;
       const keepFollowing = before.status === "lost";
@@ -357,6 +361,12 @@ export function useListen() {
           // Shazam's signature needs no download
           usesNetease(modeRef.current) ? loadFingerprinter() : null,
         ]);
+        // The browser's question can be answered after leaving the page: never
+        // listen then
+        if (attemptRef.current !== attempt) {
+          void listener.close();
+          return;
+        }
         // Sharing was stopped before listening could begin
         if (listener.ended) {
           void listener.close();
@@ -367,6 +377,7 @@ export function useListen() {
       } catch (error) {
         // The stream opened but something else failed: don't leave it running
         void (opened as AudioListener | null)?.close();
+        if (attemptRef.current !== attempt) return;
         // Closing the picker isn't a failure: go back to where we were
         if (error instanceof DeviceAudioError && error.reason === "cancelled") {
           setState(before);
