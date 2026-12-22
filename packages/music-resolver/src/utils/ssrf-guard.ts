@@ -40,23 +40,33 @@ function isPrivateIPv4(ip: string): boolean {
 }
 
 /**
+ * The IPv4 address an IPv6 one stands for, or null: IPv4-mapped
+ * (::ffff:127.0.0.1), IPv4-compatible (::127.0.0.1) and NAT64
+ * (64:ff9b::127.0.0.1). new URL() rewrites the dotted part in hex
+ * (::ffff:7f00:1), so both spellings are read in that form.
+ */
+function embeddedIPv4(ip: string): string | null {
+  const canonical = new URL(`http://[${ip}]/`).hostname.slice(1, -1);
+  const match = /^(?:::ffff:|::|64:ff9b::)([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(canonical);
+  if (!match) return null;
+  const [high, low] = [parseInt(match[1]!, 16), parseInt(match[2]!, 16)];
+  return [high >> 8, high & 255, low >> 8, low & 255].join(".");
+}
+
+/**
  * Checks whether an IPv6 address is in a private, loopback, or reserved range.
  */
 function isPrivateIPv6(ip: string): boolean {
-  const cleanIp = ip.toLowerCase().trim();
+  // Without a zone (fe80::1%eth0), which a URL can't hold
+  const cleanIp = ip.toLowerCase().trim().replace(/%.*$/, "");
 
   // Loopback (::1) or Unspecified (::)
   if (cleanIp === "::1" || cleanIp === "::" || cleanIp === "0:0:0:0:0:0:0:1") {
     return true;
   }
 
-  // IPv4-mapped IPv6 (::ffff:127.0.0.1, etc.)
-  if (cleanIp.startsWith("::ffff:")) {
-    const ipv4Part = cleanIp.slice(7);
-    if (isIP(ipv4Part) === 4) {
-      return isPrivateIPv4(ipv4Part);
-    }
-  }
+  const ipv4 = embeddedIPv4(cleanIp);
+  if (ipv4) return isPrivateIPv4(ipv4);
 
   // Unique local address (fc00::/7 -> fc00... to fdff...)
   if (cleanIp.startsWith("fc") || cleanIp.startsWith("fd")) {

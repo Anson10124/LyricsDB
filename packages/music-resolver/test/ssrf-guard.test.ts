@@ -4,6 +4,7 @@ import { HttpClient, safeFetch } from "../src/utils/http.js";
 import {
   assertSafeResolvedUrl,
   isPrivateAddress,
+  isSafeUrl,
   SsrfError,
 } from "../src/utils/ssrf-guard.js";
 
@@ -39,6 +40,26 @@ describe("SSRF guard", () => {
     for (const ip of ["93.184.216.34", "2606:4700::1111"]) {
       assert.equal(isPrivateAddress(ip), false, ip);
     }
+  });
+
+  it("refuses a private IPv4 address written as an IPv6 one", async () => {
+    // new URL() turns the dotted part into hex: [::ffff:7f00:1]
+    for (const host of [
+      "[::ffff:127.0.0.1]",
+      "[::ffff:169.254.169.254]",
+      "[::ffff:a00:8]",
+      "[::127.0.0.1]",
+      "[64:ff9b::10.0.0.8]",
+    ]) {
+      assert.equal(isSafeUrl(`http://${host}/`), false, host);
+      await assert.rejects(assertSafeResolvedUrl(`http://${host}/`), SsrfError, host);
+    }
+    // As a DNS answer spells them
+    assert.equal(isPrivateAddress("::ffff:a00:1"), true);
+    assert.equal(isPrivateAddress("fe80::1%eth0"), true);
+    // A public address stays reachable in either spelling
+    assert.equal(isSafeUrl("http://[::ffff:93.184.216.34]/"), true);
+    assert.equal(isSafeUrl("http://[2606:4700::1111]/"), true);
   });
 
   it("refuses a public-looking name that resolves to a private address", async () => {
