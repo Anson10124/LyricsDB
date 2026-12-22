@@ -168,9 +168,6 @@ body {
   --color-fd-primary: var(--primary);
   --color-fd-primary-foreground: var(--primary-foreground);
   --color-fd-ring: var(--ring);
-  --fd-primary: var(--primary);
-  --fd-primary-foreground: var(--primary-foreground);
-  --fd-ring: var(--ring);
   color-scheme: dark;
 }
 
@@ -222,9 +219,6 @@ body:has(.embed-legacy) {
   --color-fd-primary: var(--primary);
   --color-fd-primary-foreground: var(--primary-foreground);
   --color-fd-ring: var(--ring);
-  --fd-primary: var(--primary);
-  --fd-primary-foreground: var(--primary-foreground);
-  --fd-ring: var(--ring);
   --radius: 0.625rem;
   --site-r: 28px;
   --site-card-r: 20px;
@@ -255,77 +249,6 @@ body:has(.embed-legacy) {
   }
 }
 
-@utility container {
-  margin-inline: auto;
-  padding-inline: 2rem;
-  @media (width >= --theme(--breakpoint-sm)) {
-    max-width: none;
-  }
-  @media (width >= 1400px) {
-    max-width: 1400px;
-  }
-}
-
-@keyframes slide-in-top {
-  0% {
-    transform: translateY(-100%);
-    opacity: 0;
-  }
-  100% {
-    transform: translateY(0);
-    opacity: 1;
-  }
-}
-
-@keyframes slide-out-top {
-  0% {
-    transform: translateY(0);
-    opacity: 1;
-  }
-  100% {
-    transform: translateY(-100%);
-    opacity: 0;
-  }
-}
-
-@keyframes slide-in-bottom {
-  0% {
-    transform: translateY(100%);
-    opacity: 0;
-  }
-  100% {
-    transform: translateY(0);
-    opacity: 1;
-  }
-}
-
-@keyframes slide-out-bottom {
-  0% {
-    transform: translateY(0);
-    opacity: 1;
-  }
-  100% {
-    transform: translateY(100%);
-    opacity: 0;
-  }
-}
-
-.animate-slide-in-top {
-  animation: slide-in-top 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-.animate-slide-out-top {
-  animation: slide-out-top 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-.animate-slide-in-bottom {
-  animation: slide-in-bottom 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-.animate-slide-out-bottom {
-  animation: slide-out-bottom 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
 .-DaA0W_bottomControls {
   opacity: 0 !important;
 }
@@ -354,10 +277,6 @@ body:has(.embed-legacy) {
   --site-card-r: 24px; /* cards, menus, the search results */
   --site-row-r: calc(var(--site-card-r) - var(--site-gutter)); /* 16px: rows, menu items */
   --site-thumb-r: calc(var(--site-row-r) - var(--site-gutter)); /* 8px: a cover in a row */
-  /* Grouped cards, as on the Allo site: the group's outer corners are large
-     and the corners where cards meet are small */
-  --site-group-outer-r: 36px;
-  --site-group-inner-r: 12px;
 }
 
 /*
