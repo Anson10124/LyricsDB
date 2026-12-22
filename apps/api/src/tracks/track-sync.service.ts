@@ -111,7 +111,8 @@ export class TrackSyncService {
   private readonly logger = new Logger(TrackSyncService.name);
   // In-flight request deduplication map to prevent thundering herd
   private inFlightRequests = new Map<string, Promise<Track>>();
-  // Last background enrichment attempt per imported track
+  // Last background enrichment attempt per imported track, oldest first. Kept
+  // for LYRICS_RETRY_INTERVAL_MS: after that it holds nothing back
   private enrichAttempts = new Map<string, number>();
   private lyricsEngine: LyricsEngine;
   private readonly syncTimeoutMs = SYNC_TIMEOUT_MS;
@@ -317,7 +318,12 @@ export class TrackSyncService {
     const ref = this.platformRefFor(track);
     if (!ref || !this.ipRateLimiter.tryConsume(clientIp, "uncached")) return;
 
-    this.enrichAttempts.set(track.id, Date.now());
+    const now = Date.now();
+    for (const [id, attemptedAt] of this.enrichAttempts) {
+      if (now - attemptedAt < LYRICS_RETRY_INTERVAL_MS) break;
+      this.enrichAttempts.delete(id);
+    }
+    this.enrichAttempts.set(track.id, now);
     this.syncDeduped(
       `${ref.platform}:${ref.id}`,
       buildPlatformUrl(ref.platform, ref.id),

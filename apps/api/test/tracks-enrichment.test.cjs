@@ -41,6 +41,23 @@ test("an imported track is served at once and enriched in the background, with b
   assert.equal(resolved.syncs(), 0);
 });
 
+test("failed enrichments are forgotten once they may be retried", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1_700_000_000_000 });
+  const { s, syncs } = enrichingService({});
+  const track = (id) => ({ id, neteaseId: id, needsEnrichment: true });
+  for (let i = 0; i < 50; i++) s.sync.enrichInBackground(track(`old${i}`), "1.2.3.4");
+  t.mock.timers.tick(30 * 60_000);
+  s.sync.enrichInBackground(track("recent"), "1.2.3.4");
+  t.mock.timers.tick(31 * 60_000);
+  s.sync.enrichInBackground(track("old0"), "1.2.3.4");
+  assert.deepEqual([...s.sync.enrichAttempts.keys()], ["recent", "old0"]);
+  assert.equal(syncs(), 52);
+  // Still backing off
+  s.sync.enrichInBackground(track("recent"), "1.2.3.4");
+  s.sync.enrichInBackground(track("old0"), "1.2.3.4");
+  assert.equal(syncs(), 52);
+});
+
 test("a live resolve clears needsEnrichment", () => {
   const entity = createTracks({}, {}, {}, {}, {}).sync.assembleTrackEntity(
     { title: "Idol", artist: "YOASOBI", artists: ["YOASOBI"], durationMs: 213000 },
