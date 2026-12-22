@@ -100,6 +100,7 @@ function fakeDb(rows) {
   const q = {
     from: () => q,
     where: () => q,
+    orderBy: () => q,
     limit: async () => rows,
   };
   return { calls, select: () => (calls.push("select"), q) };
@@ -205,8 +206,8 @@ test("picks the original when an intro matches several edits at once", async () 
   assert.equal(res.track.id, ORIGINAL.id);
   assert.equal(res.offsetMs, 2200);
   assert.equal(res.candidates[0].neteaseId, "3445819726");
-  // Both groups share a title, so the database was searched once
-  assert.deepEqual(db.calls, ["select"]);
+  // Same title, two lengths: one search each, as the closest length comes first
+  assert.deepEqual(db.calls, ["select", "select"]);
 });
 
 test("keeps the larger group when the recordings disagree on position", async () => {

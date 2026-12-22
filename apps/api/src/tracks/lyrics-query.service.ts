@@ -8,7 +8,6 @@ import {
 } from "@nestjs/common";
 import {
   DatabaseClient,
-  ilike,
   Track,
   trackColumnsWithoutLyrics,
   tracks,
@@ -47,6 +46,7 @@ import { assertResolvedSong } from "./platform-ids";
 import { PlatformIdService } from "./platform-id.service";
 import { CanvasService } from "./canvas.service";
 import { TrackLyricsService } from "./track-lyrics.service";
+import { storedTitleLookup } from "./track-search";
 import { SYNC_TIMEOUT_MESSAGE, TrackSyncService } from "./track-sync.service";
 import { TrackLookupService } from "./track-lookup.service";
 import { publicErrorMessage } from "../common/filters/public-error";
@@ -252,13 +252,14 @@ export class LyricsQueryService {
     // Step 1: indexed tracks
     this.ipRateLimiter.consume(clientIp, "cached");
     const titleKey = normalizeSongTitle(query.title).cleanTitle || query.title;
-    const escaped = titleKey.trim().replace(/[%_\\]/g, "\\$&");
+    const lookup = storedTitleLookup(titleKey, { artist: query.artist, durationMs });
     // Up to 50 candidates are compared by their details only; formatTrackLyrics
-    // loads the lyrics of the one picked (served by idx_tracks_title_trgm)
+    // loads the lyrics of the one picked (served by idx_tracks_search_text_trgm)
     const rows = await this.db
       .select(trackColumnsWithoutLyrics)
       .from(tracks)
-      .where(ilike(tracks.title, `%${escaped}%`))
+      .where(lookup.where)
+      .orderBy(...lookup.orderBy)
       .limit(50);
     const withLyrics = rows.filter((t) => this.trackLyrics.hasLyrics(t));
     const byId = new Map(withLyrics.map((t) => [t.id, t]));

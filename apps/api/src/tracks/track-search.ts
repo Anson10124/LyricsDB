@@ -1,7 +1,54 @@
+import { and, ilike, sql, type SQL, tracks } from "@repo/database";
 import {
   normalizeSongTitle,
   type TitleNormalizationResult,
 } from "@repo/music-resolver";
+
+// Has stored lyrics. Every save sets lyrics_type together with the lyrics, and
+// on 2026-12-20 it agreed with TrackLyricsService.hasLyrics on every track;
+// reading the lyrics themselves would load each candidate's whole payload.
+export const HAS_LYRICS = sql`(${tracks.lyricsType} is not null)`;
+
+// Finds the stored tracks with lyrics whose title contains `title`, likeliest
+// first: the exact title, then the wanted artist, then the closest length. A
+// common title ("Hello") has more tracks than a lookup reads, so the order
+// decides which are seen at all. Text is compared in the track search's
+// normalized form (migration 0003): accents, apostrophes and the way a
+// character is encoded don't matter.
+export function storedTitleLookup(
+  title: string,
+  { artist, durationMs }: { artist?: string; durationMs?: number | null } = {},
+): { where: SQL; orderBy: SQL[] } {
+  // A title of symbols only ("???") has no normalized form
+  if (!/[\p{L}\p{N}]/u.test(title)) {
+    const pattern = `%${title.trim().replace(/[%_\\]/g, "\\$&")}%`;
+    return {
+      where: and(ilike(tracks.title, pattern), HAS_LYRICS)!,
+      orderBy: [sql`length(${tracks.title})`],
+    };
+  }
+  // Normalized text is letters, digits and spaces: no LIKE wildcards
+  const norm = (text: string) => sql`lyricsdb_search_norm(${text})`;
+  const orderBy = [sql`(${tracks.searchTitle} = ${norm(title)}) desc`];
+  if (artist) {
+    orderBy.push(
+      sql`(${tracks.searchText} like '%' || ${norm(artist)} || '%') desc`,
+    );
+  }
+  if (durationMs) {
+    orderBy.push(sql`abs(${tracks.durationMs} - ${Math.round(durationMs)}::int) nulls last`);
+  }
+  orderBy.push(sql`${tracks.deezerRank} desc nulls last`);
+  return {
+    // search_text has the trigram index; it also holds the artists and album
+    where: and(
+      sql`${tracks.searchText} like '%' || ${norm(title)} || '%'`,
+      sql`${tracks.searchTitle} like '%' || ${norm(title)} || '%'`,
+      HAS_LYRICS,
+    )!,
+    orderBy,
+  };
+}
 
 // What kind of version a search asks for ("despacito remix" asks for a remix),
 // from the same title rules the resolver matches platforms with

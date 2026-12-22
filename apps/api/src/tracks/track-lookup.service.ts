@@ -20,7 +20,7 @@ import type { SanitizedTrack } from "@repo/types";
 import { DATABASE_CONNECTION } from "../database/database.constants";
 import { IpRateLimiterService } from "../common/rate-limiter/ip-rate-limiter.service";
 import { TrackLyricsService } from "./track-lyrics.service";
-import { askedVersion, versionPenalty } from "./track-search";
+import { askedVersion, HAS_LYRICS, versionPenalty } from "./track-search";
 import { TrackSyncService } from "./track-sync.service";
 
 export interface TrackSearchOptions {
@@ -39,11 +39,6 @@ const CANDIDATES_PER_RESULT = 3;
 const MAX_SCORED_ROWS = 2000;
 // Deezer ranks run up to about 1,000,000
 const DEEZER_RANK_SCALE = 1_000_000;
-
-// Has stored lyrics. Every save sets lyrics_type together with the lyrics, and
-// on 2026-12-20 it agreed with TrackLyricsService.hasLyrics on every track;
-// reading the lyrics themselves would load each candidate's whole payload.
-const HAS_LYRICS = sql`(${tracks.lyricsType} is not null)`;
 
 // How well a track matches the normalized query `norm` (split into `words`),
 // about 0 to 7:

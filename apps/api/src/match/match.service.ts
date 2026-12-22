@@ -9,7 +9,7 @@ import {
   ServiceUnavailableException,
 } from "@nestjs/common";
 import { decodeShazamSignature, SHAZAM_SAMPLE_RATE } from "@repo/audio-fingerprint";
-import { DatabaseClient, ilike, type Track, tracks } from "@repo/database";
+import { DatabaseClient, type Track, tracks } from "@repo/database";
 import {
   AUDIO_MATCH_EXPECTED_TOLERANCE_MS,
   AUDIO_MATCH_OFFSET_TOLERANCE_MS,
@@ -37,6 +37,7 @@ import type {
 
 import { DATABASE_CONNECTION } from "../database/database.constants";
 import { storedRecordingInfo } from "../tracks/platform-ids";
+import { storedTitleLookup } from "../tracks/track-search";
 import { TracksService } from "../tracks/tracks.service";
 import type { MatchAudioDto } from "./dto/match-request.dto";
 
@@ -460,24 +461,27 @@ export class MatchService {
 
   // Indexed tracks with lyrics that are this recording (same name, same length,
   // no cover or version tags), best catalogued first. Groups of one song share
-  // a title, so the search runs once per title per request.
+  // a title, so the search runs once per title and length per request.
   private async indexedCopies(
     group: AudioMatchGroup,
     lookups: Map<string, Promise<Track[]>>,
   ): Promise<Track[]> {
-    const pattern = group.cleanTitle.trim().replace(/[%_\\]/g, "\\$&");
-    if (!pattern) return [];
-    let search = lookups.get(pattern);
+    const title = group.cleanTitle.trim();
+    if (!title) return [];
+    const key = `${group.durationMs ?? ""}:${title}`;
+    let search = lookups.get(key);
     if (!search) {
       // Promise.resolve runs the query builder once; awaiting it again would re-run it
+      const lookup = storedTitleLookup(title, { durationMs: group.durationMs });
       search = Promise.resolve(
         this.db
           .select()
           .from(tracks)
-          .where(ilike(tracks.title, `%${pattern}%`))
+          .where(lookup.where)
+          .orderBy(...lookup.orderBy)
           .limit(50),
       );
-      lookups.set(pattern, search);
+      lookups.set(key, search);
     }
     const rows = await search;
     const durationGap = (t: Track) =>
