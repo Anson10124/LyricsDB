@@ -36,9 +36,11 @@ export interface TranslationSourceOptions {
   metadata?: { title?: string; artist?: string };
 }
 
-// Regex for vocalize tokens and non-lexical ad-libs (e.g. "Ohh", "Ah", "Oh-oh, oh-oh-oh", "La la la", "Yeah yeah")
+// Regex for vocalize tokens and non-lexical ad-libs (e.g. "Ohh", "Ah", "Oh-oh, oh-oh-oh", "La la la", "Yeah yeah").
+// Each token can match in only one way: when two alternatives cover the same text
+// (o+h+ and o+o+h+), a line of twenty "oooh"s and a word takes minutes to reject.
 const VOCALIZE_REGEX =
-  /^[\s\p{P}]*(?:o+h+|a+h+|u+h+|o+o+h+|a+h+h+|ye+a+h+|la+|na+|da+|wo+o+|who+a+|ha+|hey+|m+m+|h+m+|e+h+)(?:[\s\p{P}]+(?:o+h+|a+h+|u+h+|o+o+h+|a+h+h+|ye+a+h+|la+|na+|da+|wo+o+|who+a+|ha+|hey+|m+m+|h+m+|e+h+))*[\s\p{P}]*$/iu;
+  /^[\s\p{P}]*(?:o+h+|a+h+|u+h+|ye+a+h+|la+|na+|da+|woo+|who+a+|ha+|hey+|mm+|h+m+|e+h+)(?:[\s\p{P}]+(?:o+h+|a+h+|u+h+|ye+a+h+|la+|na+|da+|woo+|who+a+|ha+|hey+|mm+|h+m+|e+h+))*[\s\p{P}]*$/iu;
 
 export function isVocalizeText(text: string): boolean {
   if (!text) return true;
