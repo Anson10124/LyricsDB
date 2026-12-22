@@ -410,16 +410,11 @@ export function formatLyricsPayload(
 
   switch (normFormat) {
     case "ttml": {
-      const domImplementation =
-        typeof document !== "undefined"
-          ? document.implementation
-          : new DOMImplementation();
-      const xmlSerializer =
-        typeof (globalThis as { XMLSerializer?: new () => unknown })
-          .XMLSerializer !== "undefined"
-          ? new (globalThis as unknown as { XMLSerializer: new () => unknown })
-              .XMLSerializer()
-          : new XMLSerializer();
+      // Not the browser's own DOM, even where there is one: the generator makes
+      // elements without a namespace, which a browser writes out as xmlns="" and
+      // so puts every line outside TTML
+      const domImplementation = new DOMImplementation();
+      const xmlSerializer = new XMLSerializer();
 
       const generator = new TTMLGenerator({
         domImplementation,
