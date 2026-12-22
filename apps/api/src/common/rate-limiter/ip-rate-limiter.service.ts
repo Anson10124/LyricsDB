@@ -149,41 +149,6 @@ export class IpRateLimiterService implements OnModuleDestroy {
     }
   }
 
-  /**
-   * Returns current usage for a specific IP.
-   */
-  getUsage(ip: string): {
-    cached: { used: number; limit: number; remaining: number };
-    uncached: { used: number; limit: number; remaining: number };
-  } {
-    const cleanIp = rateLimitKey(ip);
-    const now = Date.now();
-    const windowStart = now - this.config.windowMs;
-
-    const cachedTimestamps = (this.cachedBuckets.get(cleanIp) || []).filter(
-      (ts) => ts > windowStart,
-    );
-    const uncachedTimestamps = (this.uncachedBuckets.get(cleanIp) || []).filter(
-      (ts) => ts > windowStart,
-    );
-
-    return {
-      cached: {
-        used: cachedTimestamps.length,
-        limit: this.config.cachedRpm,
-        remaining: Math.max(0, this.config.cachedRpm - cachedTimestamps.length),
-      },
-      uncached: {
-        used: uncachedTimestamps.length,
-        limit: this.config.uncachedRpm,
-        remaining: Math.max(
-          0,
-          this.config.uncachedRpm - uncachedTimestamps.length,
-        ),
-      },
-    };
-  }
-
   private pruneStaleEntries(): void {
     const now = Date.now();
     const windowStart = now - this.config.windowMs;
@@ -204,17 +169,6 @@ export class IpRateLimiterService implements OnModuleDestroy {
       } else {
         this.uncachedBuckets.set(ip, active);
       }
-    }
-  }
-
-  reset(ip?: string): void {
-    if (ip) {
-      this.cachedBuckets.delete(rateLimitKey(ip));
-      this.uncachedBuckets.delete(rateLimitKey(ip));
-    } else {
-      this.cachedBuckets.clear();
-      this.uncachedBuckets.clear();
-      this.sharedBuckets.clear();
     }
   }
 }
