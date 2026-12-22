@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { Globe, Layers, Radio, RotateCw, TrendingUp, Trophy, Waypoints } from "lucide-react";
 import type { LibraryStats, StatsStreamEvent } from "@repo/types";
@@ -18,8 +19,37 @@ import {
   Requests,
   SyncTypes,
 } from "@/components/stats/stats-bento";
-import { TracksOverTimeChart } from "@/components/stats/tracks-over-time-chart";
 import { SiteHeader } from "@/components/site-header";
+
+// As tall as the chart, so nothing moves when it takes this one's place
+const ChartPlaceholder = () => <div className="h-76" />;
+
+// The charting library is the biggest script on this page and drawing with it
+// freezes a phone for a moment, so it only loads as the chart comes near
+const TracksOverTimeChart = dynamic(
+  () =>
+    import("@/components/stats/tracks-over-time-chart").then((mod) => mod.TracksOverTimeChart),
+  { ssr: false, loading: ChartPlaceholder },
+);
+
+function ChartWhenNear(props: React.ComponentProps<typeof TracksOverTimeChart>) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    if (!ref.current) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry?.isIntersecting) return;
+        setNear(true);
+        observer.disconnect();
+      },
+      { rootMargin: "300px" },
+    );
+    observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, []);
+  return <div ref={ref}>{near ? <TracksOverTimeChart {...props} /> : <ChartPlaceholder />}</div>;
+}
 
 // How long to wait before reopening a live stream that dropped
 const RECONNECT_DELAY_MS = 5_000;
@@ -213,7 +243,7 @@ export function StatsView() {
                 iconAccent="yellow"
                 className="md:col-span-6"
               >
-                <TracksOverTimeChart days={stats.dailyAdded} total={stats.totals.tracks} />
+                <ChartWhenNear days={stats.dailyAdded} total={stats.totals.tracks} />
               </BentoCard>
 
               {/* Absent from an API older than this page */}
