@@ -16,7 +16,6 @@ interface InputBarProps {
   /** `cover` is the picked row's cover, for the flight to the picked card */
   onSelectTrack?: (track: DeezerTrack, cover: HTMLElement | null) => void;
   onOpenChange?: (isOpen: boolean) => void;
-  isLoading?: boolean;
 }
 
 
@@ -24,7 +23,6 @@ export function InputBar({
   onSearchUrl,
   onSelectTrack,
   onOpenChange,
-  isLoading = false,
 }: InputBarProps) {
   const [query, setQuery] = useState("");
   const [isFocused, setIsFocused] = useState(false);
@@ -133,7 +131,7 @@ export function InputBar({
   const handleSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     const trimmed = query.trim();
-    if (!trimmed || isLoading) return;
+    if (!trimmed) return;
 
     if (isUrl) {
       setIsOpen(false);
@@ -197,10 +195,7 @@ export function InputBar({
   };
 
   const shouldShowDropdown =
-    isOpen &&
-    !isUrl &&
-    query.trim().length >= 2 &&
-    (isSearching || results.length > 0 || !isSearching);
+    isOpen && !isUrl && query.trim().length >= 2;
 
   useEffect(() => {
     onOpenChange?.(shouldShowDropdown);
@@ -274,14 +269,13 @@ export function InputBar({
                 <motion.button
                   key="search-button"
                   type="submit"
-                  disabled={isLoading}
                   initial={{ scale: 0.5, opacity: 0, x: 12 }}
                   animate={{ scale: 1, opacity: 1, x: 0 }}
                   exit={{ scale: 0.5, opacity: 0, x: 12 }}
                   whileHover={hover}
                   whileTap={press}
                   transition={spring.pop}
-                  className="rond-hover flex h-12 cursor-pointer items-center gap-2 rounded-full bg-primary px-5 text-sm font-bold text-primary-foreground disabled:opacity-50 phone:h-10 phone:px-4"
+                  className="rond-hover flex h-12 cursor-pointer items-center gap-2 rounded-full bg-primary px-5 text-sm font-bold text-primary-foreground phone:h-10 phone:px-4"
                 >
                   {isUrl ? (
                     <>

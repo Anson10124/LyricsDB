@@ -73,7 +73,6 @@ export interface TaskProgressState {
   lyricsResult?: {
     provider?: string;
     lyricsType?: string;
-    hasLyrics?: boolean;
   };
   saveStatus: StepStatus;
   // When the server started on the request, and when it sent done or error
@@ -280,7 +279,6 @@ function applyStepEvent(
         lyricsResult: {
           provider,
           lyricsType: data?.lyricsType,
-          hasLyrics: true,
         },
       };
     }

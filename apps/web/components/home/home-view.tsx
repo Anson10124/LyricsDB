@@ -325,7 +325,6 @@ export function HomeView() {
                   onSearchUrl={handleSearchUrl}
                   onSelectTrack={handleSelectTrack}
                   onOpenChange={setIsDropdownOpen}
-                  isLoading={false}
                 />
               </motion.div>
             </motion.div>

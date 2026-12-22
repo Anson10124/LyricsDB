@@ -7,8 +7,6 @@ export const SYNC_TYPES = [
   { key: "none", label: "No lyrics", color: "var(--sync-none)" },
 ] as const;
 
-export type SyncTypeKey = (typeof SYNC_TYPES)[number]["key"];
-
 const PROVIDER_LABELS: Record<string, string> = {
   "amll-db": "AMLL DB",
   "apple-music": "Apple Music",
