@@ -213,8 +213,14 @@ export function HomeView() {
       }
     };
 
+    // The request was refused (an unsupported link, too many lookups) or the
+    // connection dropped. `done` and `error` close the stream before it ends, so
+    // this never follows an answer.
     es.onerror = () => {
       es.close();
+      const at = Date.now() - (clockOffsetRef.current ?? 0);
+      setShowTimeline(true);
+      setProgress((prev) => applyStreamEvent(prev, "error", {}, at));
     };
   };
 
