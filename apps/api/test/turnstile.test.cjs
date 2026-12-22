@@ -73,3 +73,25 @@ test("fails closed when siteverify is unreachable", async () => {
   };
   await assert.rejects(service.verify("token", "verify-track"), ForbiddenException);
 });
+
+test("an error answer from Cloudflare is never read as a pass", async () => {
+  const pass = { success: true, action: "verify-track", hostname: "lyricsdb.example.com" };
+  const { service } = serviceWith(enabledEnv, pass);
+  global.fetch = async () => ({ ok: false, status: 502, json: async () => pass });
+  await assert.rejects(service.verify("token", "verify-track"), ForbiddenException);
+});
+
+test("without TURNSTILE_HOSTNAMES, the site's own host counts, and localhost only in development", async () => {
+  const env = {
+    TURNSTILE_SITE_KEY: "site",
+    TURNSTILE_SECRET_KEY: "secret",
+    PUBLIC_URL: "https://lyricsdb.example.com",
+  };
+  const solvedOn = (hostname, NODE_ENV) =>
+    serviceWith({ ...env, NODE_ENV }, { success: true, action: "verify-track", hostname })
+      .service.verify("token", "verify-track");
+
+  await solvedOn("lyricsdb.example.com", "production");
+  await solvedOn("localhost", "development");
+  await assert.rejects(solvedOn("localhost", "production"), ForbiddenException);
+});
