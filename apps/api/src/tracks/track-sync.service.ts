@@ -145,6 +145,13 @@ export class TrackSyncService {
     let targetId = id?.trim();
     let targetUrl = url?.trim();
 
+    // `platform` and `id` name the song when a `url` comes with them: resolving the
+    // link instead would answer everyone waiting for that ID with the link's song.
+    // An ISRC has no link of its own to resolve.
+    if (targetPlatform && targetId && targetPlatform !== "isrc") {
+      targetUrl = undefined;
+    }
+
     if (!targetUrl && (!targetPlatform || !targetId)) {
       throw new BadRequestException(
         'Please provide either "url" or both "platform" and "id".',
