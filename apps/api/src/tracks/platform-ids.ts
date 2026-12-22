@@ -260,6 +260,7 @@ export function mergeIntoStoredTrack(existing: Track, fresh: NewTrack): NewTrack
     lyricsStoragePath: lyricsFrom.lyricsStoragePath ?? null,
     hasTranslation: lyricsFrom.hasTranslation ?? false,
     hasRomaji: lyricsFrom.hasRomaji ?? false,
+    lyricsLanguage: lyricsFrom.lyricsLanguage ?? null,
     isVerified: existing.isVerified || Boolean(fresh.isVerified),
     needsEnrichment: existing.needsEnrichment && Boolean(fresh.needsEnrichment),
   };
