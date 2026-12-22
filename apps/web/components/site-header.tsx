@@ -48,7 +48,8 @@ export function SiteHeader({ tone = "default" }: SiteHeaderProps) {
               : "bg-card/80 shadow-lg shadow-black/30 ring-1 ring-white/6 backdrop-blur-xl"),
         )}
       >
-        <motion.div whileTap={press} transition={spring.bouncy}>
+        {/* Motion makes anything with whileTap focusable; the link inside already is */}
+        <motion.div whileTap={press} transition={spring.bouncy} tabIndex={-1}>
           <Link
             href="/"
             aria-label="LyricsDB home"
@@ -67,6 +68,7 @@ export function SiteHeader({ tone = "default" }: SiteHeaderProps) {
                 whileHover={active ? undefined : hover}
                 whileTap={press}
                 transition={spring.bouncy}
+                tabIndex={-1}
                 className="relative"
               >
                 {active && (

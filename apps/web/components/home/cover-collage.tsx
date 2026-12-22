@@ -100,7 +100,8 @@ export function CoverCollage({ tracks }: { tracks: LibraryRecentTrack[] }) {
                     opacity: { duration: 0.3, delay },
                   }}
                 >
-                  <motion.div whileTap={press} transition={spring.bouncy}>
+                  {/* The link inside is the tab stop, not this layer */}
+                  <motion.div whileTap={press} transition={spring.bouncy} tabIndex={-1}>
                     <Link
                       href={`/track/${track.id}`}
                       aria-label={`${track.title} by ${track.artists.join(", ") || "unknown artist"}`}
