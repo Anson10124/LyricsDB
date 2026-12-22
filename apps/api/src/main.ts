@@ -63,6 +63,7 @@ async function bootstrap() {
       "X-Preview-Start-Ms",
       "X-Preview-End-Ms",
       "Retry-After",
+      "Retry-After-short",
       "Retry-After-medium",
       "X-Match-Score",
       "X-Match-Track-Id",
