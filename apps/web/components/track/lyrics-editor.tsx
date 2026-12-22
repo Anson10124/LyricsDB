@@ -463,14 +463,14 @@ export function LyricsEditor({
 
   // The language columns edited, as the edit sends them: one entry per line of
   // the edited lyrics. A column whose rows were all replaced (other lyrics
-  // picked) wasn't edited.
+  // picked) wasn't edited, unless something was written in it since.
   const layerEdits = useMemo(() => {
     const edits: NonNullable<TrackEdit["layers"]> = [];
     for (const [key, loaded] of loadedColumns.current) {
       const keys = new Set(rows.map((r) => r.key));
       const kept = [...loaded.keys()].some((k) => keys.has(k));
-      if (loaded.size > 0 && !kept) continue;
       const now = (r: (typeof rows)[number]) => (r.layers?.[key] ?? "").trim();
+      if (loaded.size > 0 && !kept && !rows.some(now)) continue;
       const changed =
         rows.some((r) => now(r) !== (loaded.get(r.key) ?? "").trim()) ||
         [...loaded].some(([k, text]) => text.trim() && !keys.has(k));
