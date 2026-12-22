@@ -83,6 +83,8 @@ export class PlatformIdService implements OnApplicationBootstrap {
   async findByPlatformId(platform: string, id: string): Promise<Track | null> {
     const norm = normalizePlatform(platform);
     if (!isPlatformIdKey(norm)) return null;
+    // ISRCs are stored in capitals, but are also written "gbarl0600786"
+    if (norm === "isrc") id = id.toUpperCase();
 
     const aliasOwner = this.db
       .select({ trackId: trackPlatformIds.trackId })
