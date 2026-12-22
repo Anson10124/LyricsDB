@@ -9,6 +9,7 @@ import {
 } from "motion/react";
 import { X } from "lucide-react";
 import { fade, spring } from "@/lib/motion";
+import { useDialogFocus } from "@/lib/use-dialog-focus";
 import { cn } from "@/lib/utils";
 import { IconButton } from "@/components/ui/button";
 
@@ -43,6 +44,7 @@ export function Sheet({
 }: SheetProps) {
   const dragControls = useDragControls();
   const closeRef = useRef<HTMLButtonElement>(null);
+  const sheetRef = useRef<HTMLDivElement>(null);
   // The latest onClose, so a parent passing a new function each render doesn't
   // re-run the effect below (which would pull focus back to the close button)
   const onCloseRef = useRef(onClose);
@@ -59,13 +61,14 @@ export function Sheet({
     // The page behind doesn't scroll while the sheet is up
     const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    // Focus moves into the sheet so the keyboard follows it
-    closeRef.current?.focus({ preventScroll: true });
     return () => {
       window.removeEventListener("keydown", onKey);
       document.body.style.overflow = overflow;
     };
   }, [open]);
+
+  // The keyboard follows the sheet and stays in it
+  useDialogFocus(open, sheetRef, closeRef);
 
   const handleDragEnd = (_: unknown, info: PanInfo) => {
     if (info.offset.y > 120 || info.velocity.y > 600) onClose();
@@ -75,6 +78,8 @@ export function Sheet({
     <AnimatePresence>
       {open && (
         <div className="fixed inset-0 z-50 flex items-end justify-center sm:p-4">
+          {/* No backdrop blur: the lyrics behind keep moving, and blurring them
+              again on every frame makes opening stutter */}
           <motion.div
             key="backdrop"
             initial={{ opacity: 0 }}
@@ -82,11 +87,12 @@ export function Sheet({
             exit={{ opacity: 0 }}
             transition={fade}
             onClick={onClose}
-            className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+            className="absolute inset-0 bg-black/70"
           />
 
           <motion.div
             key="sheet"
+            ref={sheetRef}
             role="dialog"
             aria-modal="true"
             aria-label={label ?? (typeof title === "string" ? title : undefined)}

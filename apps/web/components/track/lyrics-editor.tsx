@@ -79,6 +79,7 @@ import {
   type PlatformSearchState,
 } from "@/components/track/platform-match-panel";
 import { crossfade, easeOutExpo, exit, press, spring } from "@/lib/motion";
+import { useDialogFocus } from "@/lib/use-dialog-focus";
 import { cn } from "@/lib/utils";
 
 interface LyricsEditorProps {
@@ -498,6 +499,10 @@ export function LyricsEditor({
   const showHistory = tab === "lyrics" && historyOpen && versions !== null;
   // Whether the tab shown works on the editor's lines
   const editing = tab !== "ids" && !showPicker && !showHistory;
+
+  // The keyboard follows the dialog and stays in it
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useDialogFocus(open, dialogRef);
 
   // Undo can change the offset, so the box follows it
   useEffect(() => setOffsetDraft(String(offset)), [offset]);
@@ -1108,6 +1113,8 @@ export function LyricsEditor({
 
           <motion.div
             key="editor"
+            ref={dialogRef}
+            tabIndex={-1}
             role="dialog"
             aria-modal="true"
             aria-label="Edit lyrics"
@@ -1117,7 +1124,7 @@ export function LyricsEditor({
             // Solid background, no backdrop-filter: the drag-and-drop lists
             // need fixed positioning relative to the viewport, which is also why
             // the views inside only fade and the rise above settles to nothing
-            className="lyrics-editor relative flex h-[94dvh] w-full max-w-6xl flex-col overflow-hidden rounded-t-(--ed-r) bg-card text-white shadow-2xl ring-1 ring-white/10 sm:h-[88dvh] sm:rounded-(--ed-r)"
+            className="lyrics-editor relative flex h-[94dvh] w-full max-w-6xl flex-col overflow-hidden outline-none rounded-t-(--ed-r) bg-card text-white shadow-2xl ring-1 ring-white/10 sm:h-[88dvh] sm:rounded-(--ed-r)"
           >
             {/* Header: one height on every tab */}
             <div className="grid h-16 shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-white/10 px-4 sm:px-6 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] phone-wide:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
