@@ -514,14 +514,18 @@ export class TrackEditService {
         `Revision ${revisionId} not found for track ${trackId}.`,
       );
     }
-    const previous = revision.previous;
-
     const currentLyrics = await this.currentLyrics(track);
     if (!currentLyrics && track.lyricsStoragePath) {
       throw new ServiceUnavailableException(
         "Couldn't load this track's current lyrics. Try again shortly.",
       );
     }
+    // An ID edit is saved even when the lyrics can't be read just then. Its
+    // snapshot has their type but not the lyrics: the track keeps the ones it has.
+    const lyricsUnread = !revision.previous.lyrics && Boolean(revision.previous.lyricsType);
+    const previous: TrackRevisionSnapshot = lyricsUnread
+      ? { ...this.snapshot(track, currentLyrics), ids: revision.previous.ids, isVerified: revision.previous.isVerified, layers: revision.previous.layers }
+      : revision.previous;
 
     // Snapshots from before YouTube was supported have no youtubeId: leave it
     const idChanges: IdChange[] = [];
