@@ -397,7 +397,14 @@ describe("resolving YouTube links", () => {
     durationMs: number;
     titleScore?: number;
   }) {
-    const instance = new MusicResolver();
+    // Without a token Musixmatch is asked for one three times, 0.8 s apart
+    const instance = new MusicResolver({
+      musixmatch: {
+        getToken: async () => {
+          throw new Error("No Musixmatch in these tests");
+        },
+      },
+    });
     for (const id of ["spotify", "appleMusic", "netease", "qqMusic"]) {
       instance.unregisterAdapter(id);
     }

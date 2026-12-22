@@ -66,6 +66,16 @@ describe("provider circuit breaker", () => {
     await Promise.all(tasks);
   });
 
+  it("a cooldown does not keep the process running", () => {
+    const manager = new ProviderProtectionManager();
+    manager.triggerCooldown("deezer", 60, "test");
+    const { cooldownTimer } = manager.getLimiter("deezer") as unknown as {
+      cooldownTimer: NodeJS.Timeout;
+    };
+    assert.equal(cooldownTimer.hasRef(), false);
+    manager.resetAll();
+  });
+
   it("a 429 starts one base-length cooldown", async () => {
     globalThis.fetch = (async () =>
       new Response("", { status: 429, statusText: "Too Many Requests" })) as typeof fetch;

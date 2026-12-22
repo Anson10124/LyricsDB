@@ -535,9 +535,12 @@ class SingleProviderLimiter {
       clearTimeout(this.cooldownTimer);
     }
 
+    // Nothing waits on this timer (the queue is emptied below, and every read of the
+    // state checks the time itself), so it must not keep a finished process alive
     this.cooldownTimer = setTimeout(() => {
       this.transitionToHalfOpen();
     }, cooldownMs);
+    this.cooldownTimer.unref();
 
     // Reject all tasks currently queued for this provider so they don't block
     const queuedCount = this.queue.length;
