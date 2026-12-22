@@ -656,8 +656,19 @@ export function alignRomajiTokensToLineBoundaries(
     const curCap = lineCapacities[k - 1]!;
     const curText = lineTexts[k - 1]!.trim();
     const nextText = k < K ? lineTexts[k]!.trim() : "";
+    const lastChar = curText.slice(-1);
+    const firstChar = nextText.slice(0, 1);
+    const hasBoundary = k < K && curText.length > 0 && nextText.length > 0;
+    const expectedTokens = (M * curCap.expected) / totalExpected;
 
     for (let j = k; j <= M; j++) {
+      // Phonetic boundary agreement reward: the same wherever the line starts, so
+      // it is worked out once per end token, not once per possible start
+      const agreement = hasBoundary
+        ? matchPhoneticAgreement(lastChar, romajiTokens[j - 1]!) +
+          matchPhoneticAgreement(firstChar, romajiTokens[j]!)
+        : 0;
+
       for (let prev = k - 1; prev < j; prev++) {
         if (dp[k - 1]![prev] === Number.POSITIVE_INFINITY) continue;
 
@@ -672,22 +683,9 @@ export function alignRomajiTokensToLineBoundaries(
         }
 
         // Capacity deviation
-        const expectedTokens = (M * curCap.expected) / totalExpected;
         lineCost += Math.pow(tokensInLine - expectedTokens, 2) * 10;
 
-        // Phonetic boundary agreement reward
-        if (k < K && curText.length > 0 && nextText.length > 0) {
-          const lastChar = curText.slice(-1);
-          const firstChar = nextText.slice(0, 1);
-          const lastToken = romajiTokens[j - 1]!;
-          const nextToken = romajiTokens[j]!;
-
-          const agreement =
-            matchPhoneticAgreement(lastChar, lastToken) +
-            matchPhoneticAgreement(firstChar, nextToken);
-
-          lineCost -= agreement * 150;
-        }
+        if (hasBoundary) lineCost -= agreement * 150;
 
         const totalCost = dp[k - 1]![prev]! + lineCost;
         if (totalCost < dp[k]![j]!) {
