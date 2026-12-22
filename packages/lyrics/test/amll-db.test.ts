@@ -1,10 +1,31 @@
-import { describe, it } from "node:test";
+import { afterEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { fetchAmllDbLyrics } from "../src/fetchers/amll-db.js";
 import { parseTtml } from "../src/parsers/ttml.js";
 import { formatLyricsPayload } from "../src/utils/converter.js";
 import { LyricsEngine } from "../src/engine.js";
 import type { CompactLyricWord, SyncedLyricsPayload } from "@repo/types";
+
+const realFetch = globalThis.fetch;
+afterEach(() => {
+  globalThis.fetch = realFetch;
+});
+
+// Answers every request here, so the tests never depend on GitHub or a lyrics
+// provider: the given files by the end of their URL, a 404 for anything else.
+// Returns the list of requested URLs.
+function stubFetch(files: Record<string, string> = {}): string[] {
+  const requested: string[] = [];
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    const url = input instanceof Request ? input.url : String(input);
+    requested.push(url);
+    const file = Object.keys(files).find((path) => url.endsWith(path));
+    return file
+      ? new Response(files[file], { status: 200 })
+      : new Response("", { status: 404 });
+  }) as typeof fetch;
+  return requested;
+}
 
 describe("AMLL TTML DB Fetcher & Parser", () => {
   it("should return null when no platform IDs are provided", async () => {
@@ -13,11 +34,15 @@ describe("AMLL TTML DB Fetcher & Parser", () => {
   });
 
   it("should return null for non-existent track IDs", async () => {
+    const requested = stubFetch();
     const res = await fetchAmllDbLyrics({
       neteaseId: "999999999999999999",
       appleMusicId: "999999999999999999",
     });
     assert.equal(res, null);
+    // It looked for both, rather than giving up before asking
+    assert.ok(requested.some((url) => url.includes("/ncm-lyrics/")));
+    assert.ok(requested.some((url) => url.includes("/am-lyrics/")));
   });
 
   it("should parse sample AMLL TTML with translations, romaji, and background vocals", () => {
@@ -66,9 +91,16 @@ describe("AMLL TTML DB Fetcher & Parser", () => {
   });
 
   it("should resolve lyrics via LyricsEngine with AMLL DB as provider", async () => {
-    const engine = new LyricsEngine();
+    const lyrics: SyncedLyricsPayload = Array.from({ length: 10 }, (_, i) => [
+      [1, 5000 + i * 16000, 800, "Quiet "],
+      [1, 5800 + i * 16000, 900, `morning ${i + 1}`],
+    ]);
+    stubFetch({
+      "/ncm-lyrics/1987638572.ttml": formatLyricsPayload(lyrics, "ttml")
+        .content as string,
+    });
 
-    // Using real NetEase ID from AMLL TTML DB repository (YOASOBI - Idol: 2048982668 or 1987638572)
+    const engine = new LyricsEngine();
     const result = await engine.resolveLyrics({
       title: "かくれんぼ",
       artist: "RUQOA",
