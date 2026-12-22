@@ -46,7 +46,7 @@ export interface LyricLayerCandidate<
 export interface LayerProjection {
   // One entry per line of the lyrics
   lines: LyricLayerLine[];
-  // Share of the lyrics' lines that got text, 0 to 1
+  // Share of the lyrics' lines that got text, 0 to 1 (see layerCoverage)
   coverage: number;
 }
 
@@ -306,6 +306,30 @@ export function inlineLegacyLayers(
   return layers;
 }
 
+const lyricLineText = (line: SyncedLyricsPayload[number]): string =>
+  lineWords(line)
+    .map((w) => w[3])
+    .join("");
+
+// Share of the lyrics' lines a layer fills, 0 to 1. In a song in another script,
+// lines in Latin letters (the English lines of a K-pop song) usually have no
+// translation or pronunciation on purpose, so an empty one of those isn't missing.
+export function layerCoverage(
+  lyrics: SyncedLyricsPayload,
+  lines: readonly LyricLayerLine[],
+): number {
+  const { script } = detectLyricsLanguage(lyrics);
+  const latinSong = !script || script === "Latn";
+  let filled = 0;
+  let missing = 0;
+  lyrics.forEach((line, i) => {
+    if (lineWords(line).length === 0) return;
+    if (lines[i]) filled++;
+    else if (latinSong || /[^\P{L}\p{Script=Latin}]/u.test(lyricLineText(line))) missing++;
+  });
+  return filled > 0 ? filled / (filled + missing) : 0;
+}
+
 // Projects a layer onto lyrics with the matcher that fills the inline
 // translation and romaji (time, text against originalText, ad-libs, background
 // lines), so a layer lands where the inline strings would.
@@ -350,14 +374,12 @@ export function projectLayer(
           metadata,
         });
 
-  let filled = 0;
   aligned.forEach((line, i) => {
     const text = (layer.kind === "translation" ? line.translatedLyric : line.romanLyric)?.trim();
     if (!text) return;
     lines[kept[i]!] = text;
-    filled++;
   });
-  return { lines, coverage: filled / kept.length };
+  return { lines, coverage: layerCoverage(lyrics, lines) };
 }
 
 // Postgres can't store U+0000 in jsonb or text, and a few NetEase files end a

@@ -16,6 +16,7 @@ import {
   detectLyricsLanguage,
   detectTextLanguage,
   inlineLegacyLayers,
+  layerCoverage,
   projectLayer,
   withoutNul,
   type ExportLanguages,
@@ -387,9 +388,6 @@ export class LyricLayersService {
       }
       const { sourceLines, lines } = layerFromLineTexts(lyrics, texts);
       if (sourceLines.length === 0) return others;
-      const wordLines = lyrics.filter(
-        (line) => Array.isArray(line) && line.some((item) => Array.isArray(item)),
-      ).length;
       const now = new Date();
       const row = {
         authorship: "unknown" as const,
@@ -399,7 +397,7 @@ export class LyricLayersService {
         sourceLines: withoutNul(sourceLines),
         lines: withoutNul(lines),
         baseHash: lyricsBaseHash(lyrics),
-        coverage: wordLines > 0 ? lines.filter(Boolean).length / wordLines : 0,
+        coverage: layerCoverage(lyrics, lines),
         meta: { convertedFrom: hash },
         checkedAt: now,
         updatedAt: now,
@@ -554,9 +552,6 @@ export class LyricLayersService {
       await this.db.delete(trackLyricLayers).where(key);
       return;
     }
-    const wordLines = lyrics.filter(
-      (line) => Array.isArray(line) && line.some((item) => Array.isArray(item)),
-    ).length;
     const now = new Date();
     const row = {
       authorship: "human" as const,
@@ -565,7 +560,7 @@ export class LyricLayersService {
       sourceLines: withoutNul(sourceLines),
       lines: withoutNul(lines),
       baseHash: lyricsBaseHash(lyrics),
-      coverage: wordLines > 0 ? lines.filter(Boolean).length / wordLines : 0,
+      coverage: layerCoverage(lyrics, lines),
       meta: {},
       checkedAt: now,
       updatedAt: now,
