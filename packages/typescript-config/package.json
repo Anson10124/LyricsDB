@@ -6,13 +6,11 @@
   "files": [
     "base.json",
     "nestjs.json",
-    "nextjs.json",
-    "react-library.json"
+    "nextjs.json"
   ],
   "exports": {
     "./base.json": "./base.json",
     "./nestjs.json": "./nestjs.json",
-    "./nextjs.json": "./nextjs.json",
-    "./react-library.json": "./react-library.json"
+    "./nextjs.json": "./nextjs.json"
   }
 }

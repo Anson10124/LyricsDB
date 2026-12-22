@@ -9,7 +9,7 @@
     "dev": "nest start --watch",
     "start:debug": "nest start --debug --watch",
     "start:prod": "node dist/main",
-    "lint": "eslint \"{src,apps,libs,test}/**/*.ts\" --max-warnings 0",
+    "lint": "eslint \"src/**/*.ts\" --max-warnings 0",
     "check-types": "tsc --noEmit",
     "test": "pnpm run build && node --test test/*.test.cjs",
     "test:db": "pnpm run build && node --test --test-concurrency=1 test/db/*.test.cjs"
