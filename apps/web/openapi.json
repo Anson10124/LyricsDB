@@ -6764,7 +6764,7 @@
             "type": "number",
             "example": 0.94,
             "nullable": true,
-            "description": "Share of the lyrics' lines it fills, 0 to 1. Layers under 0.5 are listed but never chosen by language."
+            "description": "Share of the lyrics' lines it fills, 0 to 1. In a song in another script, lines in Latin letters that it leaves empty don't count. Layers under 0.5 are listed but never chosen by language."
           },
           "preferred": {
             "type": "boolean",
@@ -6838,7 +6838,7 @@
             "type": "number",
             "example": 0.94,
             "nullable": true,
-            "description": "Share of the lyrics' lines it fills, 0 to 1. Layers under 0.5 are listed but never chosen by language."
+            "description": "Share of the lyrics' lines it fills, 0 to 1. In a song in another script, lines in Latin letters that it leaves empty don't count. Layers under 0.5 are listed but never chosen by language."
           },
           "preferred": {
             "type": "boolean",

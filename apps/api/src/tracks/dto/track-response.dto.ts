@@ -511,7 +511,7 @@ export class LyricLayerSummaryDto {
     nullable: true,
     type: Number,
     description:
-      "Share of the lyrics' lines it fills, 0 to 1. Layers under 0.5 are listed but never chosen by language.",
+      "Share of the lyrics' lines it fills, 0 to 1. In a song in another script, lines in Latin letters that it leaves empty don't count. Layers under 0.5 are listed but never chosen by language.",
   })
   coverage!: number | null;
 
