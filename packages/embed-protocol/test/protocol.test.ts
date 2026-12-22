@@ -89,3 +89,18 @@ test("config language lists longer than 100 characters are refused", () => {
   const message = hostMsg({ type: "config", translationLang: "en,".repeat(40) });
   assert.equal(parseHostMessage(message), null);
 });
+
+test("messages with a position or an ID beyond what a song can have are refused", () => {
+  // Any page can frame the embed and send it messages
+  const day = 24 * 60 * 60 * 1000;
+  const time = (positionMs: number) => hostMsg({ type: "time", positionMs, playing: true });
+  assert.deepEqual(parseHostMessage(time(day)), time(day));
+  for (const positionMs of [day + 1, Infinity, NaN]) {
+    assert.equal(parseHostMessage(time(positionMs)), null, String(positionMs));
+  }
+  assert.equal(parseEmbedMessage(embedMsg({ type: "seek", positionMs: day + 1 })), null);
+
+  const track = (id: string) => hostMsg({ type: "track", platform: "spotify", id });
+  assert.deepEqual(parseHostMessage(track("a".repeat(64))), track("a".repeat(64)));
+  assert.equal(parseHostMessage(track("a".repeat(65))), null);
+});
