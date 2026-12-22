@@ -116,9 +116,10 @@ export const tracks = pgTable(
     // Search index on title
     index("idx_tracks_title").on(table.title),
 
-    // Trigram indexes for the substring searches (ILIKE '%q%') on title, album and
-    // artists; a B-tree can't serve a pattern with a leading wildcard. Needs the
-    // pg_trgm extension (created by scripts/prepare-db.mjs before db:push).
+    // Trigram indexes for substring searches (ILIKE '%q%'); a B-tree can't serve a
+    // pattern with a leading wildcard. Only the title one is still searched: album
+    // and artists moved to search_text below. Needs the pg_trgm extension (created
+    // by migration 0000, and by scripts/prepare-db.mjs before db:push).
     index("idx_tracks_title_trgm").using("gin", table.title.op("gin_trgm_ops")),
     index("idx_tracks_album_trgm").using("gin", table.album.op("gin_trgm_ops")),
     index("idx_tracks_artists_trgm").using(
