@@ -27,7 +27,7 @@ const ENTITIES: Record<string, string> = {
 };
 
 // QQ Music sends text with HTML entities: "Don&apos;t", "&#39;"
-function decodeEntities(text: string): string {
+export function decodeEntities(text: string): string {
   return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (entity, name: string) => {
     if (name[0] === "#") {
       const code =

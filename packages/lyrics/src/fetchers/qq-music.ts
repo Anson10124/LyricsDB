@@ -1,3 +1,4 @@
+import { decodeEntities } from "../utils/plain-lyrics.js";
 import { decodeQrcHex, extractLyricContent } from "../utils/qrc-decoder.js";
 
 export interface QQMusicLyricsQueryParams {
@@ -283,7 +284,8 @@ export async function fetchQQMusicFullLrc(
     if (!res.ok) return null;
     const json = (await res.json()) as { lyric?: string };
     if (json.lyric && json.lyric.trim()) {
-      return json.lyric.trim();
+      // Sent with HTML entities: "Don&apos;t"
+      return decodeEntities(json.lyric.trim());
     }
     return null;
   } catch {
