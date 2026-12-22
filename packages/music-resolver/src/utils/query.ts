@@ -140,14 +140,15 @@ export function normalizeSongTitle(rawTitle: string): TitleNormalizationResult {
   };
 }
 
+// The names in a credit given as one text, spelled as they are there: they are
+// stored and shown, not only compared ("Beyoncé", not "Beyonce")
 export function splitArtists(artistStr?: string): string[] {
   if (!artistStr) return [];
-  const cleaned = cleanSearchQuery(artistStr);
-  return cleaned
+  return artistStr
     .split(
-      /(?:\s*,\s*|\s*;\s*|\s*&\s*|\s*\/\s*|\s+feat\.?\s+|\s+ft\.?\s+|\s+featuring\s+|\s+with\s+|\s+x\s+|\s+X\s+|\s+and\s+|、|，)/i,
+      /(?:\s*[,，、;；&＆/／]\s*|\s+feat\.?\s+|\s+ft\.?\s+|\s+featuring\s+|\s+with\s+|\s+x\s+|\s+and\s+)/i,
     )
-    .map((a) => a.trim())
+    .map((a) => a.replace(/\s+/g, " ").trim())
     .filter((a) => a.length > 0);
 }
 
