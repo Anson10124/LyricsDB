@@ -8,6 +8,7 @@ import {
   fixExplicitText,
   guessMaskedWordFromContext,
   isMaskedToken,
+  isWholeSwearWord,
   matchProfanityByShape,
   PROFANITY_DICTIONARY,
 } from "./explicit.js";
@@ -645,6 +646,7 @@ export function alignAndUnmaskLyrics(
           let finalTrailingSpace = trailingSpace;
           if (
             !finalTrailingSpace &&
+            isWholeSwearWord(unmaskedWord, words[wIdx + 1]?.[3]) &&
             !coreWord.endsWith("-") &&
             !unmaskedWord.endsWith("-")
           ) {
@@ -658,6 +660,7 @@ export function alignAndUnmaskLyrics(
           // Fallback to explicit text fix
           let fallbackText = fixExplicitText(text);
           if (
+            isWholeSwearWord(fallbackText, words[wIdx + 1]?.[3]) &&
             !fallbackText.endsWith(" ") &&
             !fallbackText.endsWith("-")
           ) {

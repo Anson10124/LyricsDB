@@ -489,6 +489,22 @@ export function guessMaskedWordFromContext(
   return guess.toLowerCase();
 }
 
+// Dictionary words that also open ordinary words: "sex|y", "cock|tail",
+// "dick|ens", "ass|em|ble"
+const COMMON_PREFIXES = new Set(["ass", "cock", "dick", "sex", "dope", "weed", "hoe", "damn", "tits"]);
+// The rest of a word sung in syllables: "fuck|ing", "shit|ty", "bitch|es"
+const WORD_ENDING =
+  /^(?:t?ing?|t?in['’]?|ers?|t?ed|t?y|e?s|az?|as|head|hole|face)[^\p{L}\p{N}]*$/iu;
+
+// Whether a swear word whose token has no space after it is a whole word all the
+// same (some lyrics lack the space), and not the start of the word the next token
+// goes on with
+export function isWholeSwearWord(text: string, nextText: string | undefined): boolean {
+  if (nextText === undefined) return true;
+  if (WORD_ENDING.test(nextText.trim())) return false;
+  return !COMMON_PREFIXES.has(text.trim().toLowerCase());
+}
+
 export function fixExplicitLyrics(
   payload: SyncedLyricsPayload,
 ): SyncedLyricsPayload {
@@ -497,16 +513,18 @@ export function fixExplicitLyrics(
   return payload.map((line: CompactLyricLine) => {
     if (!Array.isArray(line)) return line;
 
-    return line.map((token) => {
+    return line.map((token, i) => {
       if (typeof token === "string") return token;
       const [type, startMs, lengthMs, text] = token;
       let cleanText = fixExplicitText(text);
+      const next = line[i + 1];
 
       // If text was unmasked or is a standalone profanity but lacks trailing space,
       // and is not hyphenated (e.g. "fuck" -> "fuck "), ensure proper trailing space
       if (
-        cleanText !== text ||
-        PROFANITY_DICTIONARY.includes(cleanText.trim().toLowerCase())
+        (cleanText !== text ||
+          PROFANITY_DICTIONARY.includes(cleanText.trim().toLowerCase())) &&
+        isWholeSwearWord(cleanText, Array.isArray(next) ? next[3] : undefined)
       ) {
         if (!cleanText.endsWith(" ") && !cleanText.endsWith("-")) {
           cleanText = cleanText + " ";
