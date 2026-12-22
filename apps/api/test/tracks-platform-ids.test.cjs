@@ -625,6 +625,7 @@ test("a racing insert never merges into a different version that holds its ID", 
 
 test("a save does not record IDs another track holds as its own aliases", async () => {
   const s = service();
+  s.platformIds.findSameRecordingOwner = async () => null;
   s.platformIds.dropIdsOwnedElsewhere = async (data) => ({ ...data, neteaseId: null });
   s.sync.safeSaveTrack = async (data) => ({ ...data, id: "mine" });
   s.platformIds.findPlatformIdOwners = async () =>

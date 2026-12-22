@@ -414,6 +414,17 @@ export class TrackSyncService {
     source?: TrackSource,
     existingTrack?: Track | null,
   ): Promise<Track> {
+    // The lyrics search takes seconds, in which a twin request (the same song by
+    // another platform's ID, the website's stream, a crawler) may have saved this
+    // new song. Its row takes this save too: a second one would have to go without
+    // the IDs, a duplicate no lookup ever finds.
+    if (!newTrackData.id) {
+      const twin = await this.platformIds.findSameRecordingOwner(
+        newTrackData,
+        source,
+      );
+      if (twin) newTrackData = mergeIntoStoredTrack(twin, newTrackData);
+    }
     // Data for a stored row carries its id (see assembleTrackEntity)
     const isNewTrack = !newTrackData.id;
     const saved = await this.safeSaveTrack(

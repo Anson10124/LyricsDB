@@ -408,8 +408,12 @@ export class PlatformIdService implements OnApplicationBootstrap {
     return pickTrackMatch(matches);
   }
 
-  // The stored track that holds some of these IDs and is the same recording
-  async findSameRecordingOwner(data: NewTrack): Promise<Track | null> {
+  // The stored track that holds some of these IDs and is the same recording, unless
+  // a person said that one of them, or the requested music video, is not that track
+  async findSameRecordingOwner(
+    data: NewTrack,
+    source?: TrackSource,
+  ): Promise<Track | null> {
     const ids = collectPlatformIds({}, null, data);
     const owners = await this.findPlatformIdOwners(ids);
     const ownerIds = new Set([...owners.values()].flatMap((set) => [...set]));
@@ -419,10 +423,17 @@ export class PlatformIdService implements OnApplicationBootstrap {
       .select()
       .from(tracks)
       .where(inArray(tracks.id, [...ownerIds]));
+    const rejected = await this.loadRejectedIds([...ownerIds]);
+    const sourceRef = source ? toPlatformIdRef(source) : null;
+    const asked = sourceRef ? [...ids, sourceRef] : ids;
 
     return pickTrackMatch(
       rows
-        .filter((row) => isSameRecording(storedRecordingInfo(row), data))
+        .filter(
+          (row) =>
+            isSameRecording(storedRecordingInfo(row), data) &&
+            !asked.some((ref) => rejected.get(row.id)?.has(platformIdKey(ref))),
+        )
         .map((row) => ({
           track: row,
           matchedIds: ids.filter((ref) =>
