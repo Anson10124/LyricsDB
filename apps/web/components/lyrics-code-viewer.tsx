@@ -228,6 +228,7 @@ export function LyricsCodeViewer({
       lrc: "lrc",
       ass: "ass",
       qrc: "qrc",
+      yrc: "yrc",
     };
     const extension = extMap[format] || "txt";
     const title = track?.title || "lyrics";
