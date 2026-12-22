@@ -76,6 +76,32 @@ export function isStreamingUrl(text: string): boolean {
   );
 }
 
+// Hosts of the apps' share links that carry a code instead of the song's ID
+const SHORT_LINK_HOSTS = new Set([
+  "spotify.link",
+  "spotify.app.link",
+  "spoti.fi",
+  "link.deezer.com",
+  "163cn.tv",
+]);
+
+/**
+ * Whether a link only leads to a song's own link (https://spotify.link/AbCdEf).
+ * The code in it identifies nothing, so it must never be used as a track ID.
+ */
+export function isShortLink(url: string): boolean {
+  try {
+    const { hostname, pathname } = new URL(url.trim());
+    return (
+      SHORT_LINK_HOSTS.has(hostname) ||
+      // QQ Music's: https://c6.y.qq.com/base/fcgi-bin/u?__=AbCdEf
+      (hostname.endsWith("y.qq.com") && pathname === "/base/fcgi-bin/u")
+    );
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Normalizes user or external platform string identifiers to canonical form.
  * e.g. "apple-music", "applemusic", "apple" -> "apple"
@@ -166,11 +192,13 @@ export function extractYouTubeId(url: string): string | null {
 
 /**
  * Derives the streaming platform name and track ID from an arbitrary streaming service URL.
+ * Null for a short link, which has to be opened to learn its song.
  */
 export function derivePlatformAndIdFromUrl(
   url: string,
 ): { platform: string; id: string } | null {
   const trimmed = url.trim();
+  if (isShortLink(trimmed)) return null;
 
   // Spotify
   if (trimmed.startsWith("spotify:track:")) {
@@ -180,14 +208,6 @@ export function derivePlatformAndIdFromUrl(
   if (trimmed.includes("spotify.com")) {
     const match = trimmed.match(/track\/([a-zA-Z0-9]+)/);
     if (match?.[1]) return { platform: "spotify", id: match[1] };
-  }
-  if (
-    trimmed.includes("spotify.link") ||
-    trimmed.includes("spotify.app.link") ||
-    trimmed.includes("spoti.fi")
-  ) {
-    const id = trimmed.split("/").pop()?.split("?")[0];
-    if (id) return { platform: "spotify", id };
   }
 
   // Deezer

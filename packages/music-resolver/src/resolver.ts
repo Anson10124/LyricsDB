@@ -26,6 +26,8 @@ import {
   matchTrackWithMusixmatch,
 } from "./utils/musixmatch-matcher.js";
 import { fetchAppleArtworkMetadata } from "./utils/apple-animated-artwork.js";
+import { HttpClient } from "./utils/http.js";
+import { isShortLink } from "./utils/platforms.js";
 import {
   globalProviderLimiter,
   ProviderRateLimitedError,
@@ -303,10 +305,21 @@ export class MusicResolver {
 
   // Resolves a streaming service link across all (or selected) registered platforms.
   async resolve(
-    url: string,
+    requestedUrl: string,
     targetPlatforms?: string[],
     options?: ResolveOptions,
   ): Promise<ResolveResult> {
+    // A share link's code is not the song's ID: open it for the song's own link
+    let url = requestedUrl;
+    if (isShortLink(url)) {
+      url = await HttpClient.resolveRedirect(url);
+      if (isShortLink(url)) {
+        throw new Error(
+          "This short link couldn't be opened. Use the song's full link instead.",
+        );
+      }
+    }
+
     const parser = this.getParserForUrl(url);
     if (!parser) {
       throw new Error(`No parser found for URL: ${url}`);
@@ -619,7 +632,7 @@ export class MusicResolver {
     }
 
     return {
-      sourceUrl: url,
+      sourceUrl: requestedUrl,
       sourcePlatform: parser.id,
       sourceId,
       ...(source ? { source } : {}),
