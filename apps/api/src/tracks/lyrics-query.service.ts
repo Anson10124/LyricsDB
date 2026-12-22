@@ -621,6 +621,7 @@ export class LyricsQueryService {
         lyricsData,
         existingTrack,
       );
+      this.trackSync.setDeezerRank(newTrackData, resolved);
 
       const finalTrack = await this.trackSync.saveTrackWithPlatformIds(
         newTrackData,

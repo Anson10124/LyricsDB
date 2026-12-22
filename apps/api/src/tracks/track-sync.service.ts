@@ -350,12 +350,7 @@ export class TrackSyncService {
       lyricsData,
       existingTrack,
     );
-    // The search's popularity tie-breaker, from what Deezer already sent
-    const deezerRank = deezerRankOf(resolved, newTrackData.deezerId);
-    if (deezerRank !== undefined) {
-      newTrackData.deezerRank = deezerRank;
-      newTrackData.deezerRankCheckedAt = new Date();
-    }
+    this.setDeezerRank(newTrackData, resolved);
 
     const saved = await this.saveTrackWithPlatformIds(
       newTrackData,
@@ -370,6 +365,15 @@ export class TrackSyncService {
     }
     await this.linkArtists(saved, resolved, validIds);
     return saved;
+  }
+
+  // Puts the search's popularity tie-breaker on a track about to be saved, from
+  // what Deezer already sent
+  setDeezerRank(track: NewTrack, resolved: ResolveResult): void {
+    const deezerRank = deezerRankOf(resolved, track.deezerId);
+    if (deezerRank === undefined) return;
+    track.deezerRank = deezerRank;
+    track.deezerRankCheckedAt = new Date();
   }
 
   // Links a saved track to its artists by the artist IDs its resolve came with.
