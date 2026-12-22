@@ -46,6 +46,7 @@ import {
   assertResolvedSong,
   collectPlatformIds,
   keepStoredDetails,
+  keepChangesSince,
   mergeIntoStoredTrack,
   platformIdKey,
   type VerifiedPlatformIds,
@@ -361,8 +362,12 @@ export class TrackSyncService {
       validIds,
       meta.isrc,
       resolved.source,
+      existingTrack,
     );
-    await this.saveLayers(saved, lyricsData);
+    // Someone may have changed the lyrics while this searched; theirs were kept
+    if (saved.lyricsProvider === newTrackData.lyricsProvider) {
+      await this.saveLayers(saved, lyricsData);
+    }
     await this.linkArtists(saved, resolved, validIds);
     return saved;
   }
@@ -396,17 +401,20 @@ export class TrackSyncService {
   }
 
   // Saves a resolved track, then records every ID it was reached by. `source` is the
-  // requested ID when it is not the recording itself (a music video).
+  // requested ID when it is not the recording itself (a music video). `existingTrack`
+  // is the stored row the resolve started from, if any.
   async saveTrackWithPlatformIds(
     newTrackData: NewTrack,
     validIds: VerifiedPlatformIds,
     isrc?: string,
     source?: TrackSource,
+    existingTrack?: Track | null,
   ): Promise<Track> {
     // Data for a stored row carries its id (see assembleTrackEntity)
     const isNewTrack = !newTrackData.id;
     const saved = await this.safeSaveTrack(
       await this.platformIds.dropIdsOwnedElsewhere(newTrackData),
+      existingTrack,
     );
     // IDs another track already holds (in its columns or aliases) stay with it,
     // including ones a concurrent save took while this one was being written
@@ -597,7 +605,10 @@ export class TrackSyncService {
 
   // Validates a track and writes it. A unique-index error means a concurrent save
   // took one of its IDs after dropIdsOwnedElsewhere ran; see recoverFromIdConflict.
-  private async safeSaveTrack(newTrackData: NewTrack): Promise<Track> {
+  private async safeSaveTrack(
+    newTrackData: NewTrack,
+    existingTrack?: Track | null,
+  ): Promise<Track> {
     const cleanTitle = newTrackData.title?.trim();
     if (!cleanTitle) {
       throw new BadRequestException("Invalid track: title cannot be empty.");
@@ -622,24 +633,34 @@ export class TrackSyncService {
     };
 
     try {
-      return await this.writeTrack(sanitizedData);
+      return await this.writeTrack(sanitizedData, existingTrack);
     } catch (err: unknown) {
       if (!isUniqueViolation(err)) throw err;
-      return this.recoverFromIdConflict(sanitizedData);
+      return this.recoverFromIdConflict(sanitizedData, existingTrack);
     }
   }
 
-  // Inserts a new track, or updates the stored row it carries the id of
-  private async writeTrack(data: NewTrack): Promise<Track> {
+  // Inserts a new track, or updates the stored row it carries the id of. That row
+  // may have been edited or verified since `existingTrack` was read, so it is locked
+  // and compared first; see keepChangesSince.
+  private async writeTrack(
+    data: NewTrack,
+    existingTrack?: Track | null,
+  ): Promise<Track> {
     if (data.id) {
-      const saved = await this.db
-        .insert(tracks)
-        .values(data)
-        .onConflictDoUpdate({
-          target: tracks.id,
-          set: { ...data, updatedAt: new Date() },
-        })
-        .returning();
+      const saved = existingTrack
+        ? await this.db.transaction(async (tx) => {
+            const [current] = await tx
+              .select()
+              .from(tracks)
+              .where(eq(tracks.id, existingTrack.id))
+              .for("update");
+            return this.upsertTrack(
+              tx,
+              current ? keepChangesSince(existingTrack, current, data) : data,
+            );
+          })
+        : await this.upsertTrack(this.db, data);
       if (saved[0]) {
         // A stored track changed (refresh, lyrics retry, enrichment)
         this.cdnCache?.purgeTracks(saved[0].id);
@@ -655,15 +676,35 @@ export class TrackSyncService {
     throw new BadRequestException("Failed to persist track metadata.");
   }
 
+  private upsertTrack(
+    db: Pick<DatabaseClient, "insert">,
+    data: NewTrack,
+  ): Promise<Track[]> {
+    return db
+      .insert(tracks)
+      .values(data)
+      .onConflictDoUpdate({
+        target: tracks.id,
+        set: { ...data, updatedAt: new Date() },
+      })
+      .returning();
+  }
+
   // Retries a save once after a concurrent save took one of its IDs. It never
   // writes this track's details onto a row that is a different recording:
   // - Updating a stored row: that row stays the target, saved without the taken IDs.
   // - A new track: if a row holding its IDs is the same recording (most likely
   //   the twin request saving it a moment earlier), the two are merged and that
   //   row keeps its own details. Otherwise it is saved as its own row without them.
-  private async recoverFromIdConflict(data: NewTrack): Promise<Track> {
+  private async recoverFromIdConflict(
+    data: NewTrack,
+    existingTrack?: Track | null,
+  ): Promise<Track> {
     if (data.id) {
-      return this.writeTrack(await this.platformIds.dropIdsOwnedElsewhere(data));
+      return this.writeTrack(
+        await this.platformIds.dropIdsOwnedElsewhere(data),
+        existingTrack,
+      );
     }
 
     const twin = await this.platformIds.findSameRecordingOwner(data);

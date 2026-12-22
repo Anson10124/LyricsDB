@@ -2,6 +2,7 @@ import { BadRequestException } from "@nestjs/common";
 import type { NewTrack, PlatformIdKey, Track } from "@repo/database";
 import type { RecordingInfo } from "@repo/music-resolver";
 import type { PlatformIdKind } from "@repo/types";
+import { refreshLockError } from "./refresh-lock";
 
 // Shared with the resolver, which runs the same check on its own matches
 export {
@@ -197,6 +198,47 @@ export function hasStoredLyrics(track: LyricsFields): boolean {
   if (Array.isArray(lyrics)) return lyrics.length > 0;
   if (typeof lyrics === "string") return lyrics.trim().length > 0;
   return Boolean(lyrics);
+}
+
+// The lyrics fields always move together: mixing them could pair one source's
+// lyrics with another's type, language or storage path
+function lyricsBundle(track: NewTrack) {
+  return {
+    lyrics: track.lyrics ?? null,
+    lyricsType: track.lyricsType ?? null,
+    lyricsProvider: track.lyricsProvider ?? null,
+    lyricsStoragePath: track.lyricsStoragePath ?? null,
+    lyricsLanguage: track.lyricsLanguage ?? null,
+    hasTranslation: track.hasTranslation ?? false,
+    hasRomaji: track.hasRomaji ?? false,
+  };
+}
+
+// What a sync may write over a stored row that changed while it searched for
+// lyrics, which takes seconds. `read` is the row the sync started from and
+// `current` the row now. IDs and lyrics someone changed in between are kept, and
+// so are locked lyrics (community-edited or verified), as for a refresh.
+export function keepChangesSince(
+  read: Track,
+  current: Track,
+  fresh: NewTrack,
+): NewTrack {
+  if (current.updatedAt.getTime() === read.updatedAt.getTime()) return fresh;
+
+  // A sync that kept the stored lyrics carries the very values it read
+  const foundLyrics =
+    (fresh.lyrics ?? null) !== read.lyrics ||
+    (fresh.lyricsStoragePath ?? null) !== read.lyricsStoragePath;
+  const lyricsFrom = foundLyrics && !refreshLockError(current) ? fresh : current;
+  const merged: NewTrack = {
+    ...fresh,
+    ...lyricsBundle(lyricsFrom),
+    isVerified: current.isVerified,
+  };
+  for (const [, field] of TRACK_ID_FIELDS) {
+    if (current[field] !== read[field]) merged[field] = current[field];
+  }
+  return merged;
 }
 
 // Folds a save into a stored row of the same recording, as when two requests

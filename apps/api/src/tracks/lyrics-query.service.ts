@@ -627,14 +627,18 @@ export class LyricsQueryService {
         validIds,
         meta.isrc,
         resolved.source,
+        existingTrack,
       );
-      await this.trackSync.saveLayers(finalTrack, lyricsData);
+      // Someone may have changed the lyrics while this searched; theirs were kept
+      const lyricsKept =
+        finalTrack.lyricsProvider !== newTrackData.lyricsProvider;
+      if (!lyricsKept) await this.trackSync.saveLayers(finalTrack, lyricsData);
       await this.trackSync.linkArtists(finalTrack, resolved, validIds);
       const sanitized = this.presentTrack(finalTrack);
       const source = await this.platformIds.describeSource(options, finalTrack);
       let formattedLyrics: FormattedWithLayers | undefined;
       const lyricsToFormat =
-        lyricsData.resolvedRawLyrics ||
+        (!lyricsKept && lyricsData.resolvedRawLyrics) ||
         (await this.trackLyrics.resolveTrackLyrics(finalTrack));
       if (lyricsToFormat) {
         formattedLyrics = await this.formatWithLayers(
