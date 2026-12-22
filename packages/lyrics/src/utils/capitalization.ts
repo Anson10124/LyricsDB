@@ -3,16 +3,28 @@ import type {
   CompactLyricWord,
   SyncedLyricsPayload,
 } from "@repo/types";
+import { detectLyricsLanguage } from "./language.js";
+
+// The scripts that start a sentence with a capital (Georgian has capitals, but not
+// for that), so "CANCIÓN" is one word in capitals, not "CANCI" and "N"
+const CASED = /[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\p{Script=Armenian}]/u;
 
 function isUpper(ch: string): boolean {
-  return ch >= "A" && ch <= "Z";
+  return /\p{Lu}/u.test(ch) && CASED.test(ch);
 }
 
 function isLower(ch: string): boolean {
-  return ch >= "a" && ch <= "z";
+  return /\p{Ll}/u.test(ch) && CASED.test(ch);
 }
 
-function toSentenceCase(text: string): string {
+// The other case of a letter, unless that takes more characters ("ß" -> "SS"):
+// the words are cut out of the line again by position
+function recase(ch: string, upper: boolean): string {
+  const changed = upper ? ch.toUpperCase() : ch.toLowerCase();
+  return changed.length === ch.length ? changed : ch;
+}
+
+function toSentenceCase(text: string, english: boolean): string {
   if (!text || text.length === 0) return text;
 
   let firstLetterSeen = false;
@@ -20,26 +32,32 @@ function toSentenceCase(text: string): string {
 
   for (let i = 0; i < chars.length; i++) {
     const ch = chars[i]!;
-    if (/[a-zA-Z]/.test(ch)) {
-      if (!firstLetterSeen) {
-        chars[i] = ch.toUpperCase();
-        firstLetterSeen = true;
-      } else {
-        chars[i] = ch.toLowerCase();
-      }
+    if (isUpper(ch) || isLower(ch)) {
+      chars[i] = recase(ch, !firstLetterSeen);
+      firstLetterSeen = true;
     }
   }
 
-  // Preserve standalone 'I' capitalization (e.g. "i'm" -> "I'm")
-  let result = chars.join("");
-  result = result
-    .replace(/\bi\b/g, "I")
-    .replace(/\bi'm\b/gi, "I'm")
-    .replace(/\bi'll\b/gi, "I'll")
-    .replace(/\bi've\b/gi, "I've")
-    .replace(/\bi'd\b/gi, "I'd");
+  const result = chars.join("");
+  if (!english) return result;
+  // The English pronoun, also in "I'm" and "I'll". In Polish and Italian "i" is
+  // "and" and "the", and it ends many Vietnamese words ("người").
+  return result.replace(/(?<![\p{L}\p{N}])i(?=$|[^\p{L}\p{N}])/gu, "I");
+}
 
-  return result;
+// Whether an "i" on its own is the English pronoun. In a song in another script
+// (Korean, Japanese, Russian...) Latin lines are English ones. Otherwise told from
+// the song's words, or from plain letters when it is too short for that.
+function hasEnglishI(payload: SyncedLyricsPayload): boolean {
+  const { language, script } = detectLyricsLanguage(payload);
+  if (script && script !== "Latn") return true;
+  if (language) return language === "en";
+  const text = payload.flat().map((item) => (Array.isArray(item) ? item[3] : "")).join(" ");
+  return (
+    script === "Latn" &&
+    !/[^\P{L}a-z]/iu.test(text) &&
+    /\b(?:i'(?:m|ll|ve|d)|the|you|my|and|it|is|me)\b/i.test(text.replace(/[’`]/g, "'"))
+  );
 }
 
 export function normalizeCapitalization(
@@ -80,6 +98,7 @@ export function normalizeCapitalization(
     return payload;
   }
 
+  const english = hasEnglishI(payload);
   return payload.map((line: CompactLyricLine) => {
     if (!Array.isArray(line) || line.length === 0) return line;
 
@@ -89,7 +108,7 @@ export function normalizeCapitalization(
     if (words.length === 0) return line;
 
     const fullLineText = words.map((w) => w[3] || "").join("");
-    const sentenceCasedText = toSentenceCase(fullLineText);
+    const sentenceCasedText = toSentenceCase(fullLineText, english);
 
     // Map new sentence-cased characters back to original word tokens
     let charPos = 0;
