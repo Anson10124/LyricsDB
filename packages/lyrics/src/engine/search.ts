@@ -13,7 +13,6 @@ export type LyricsTask = Promise<ResolvedLyricsResult | null>;
 // One resolveLyrics() call: what is being looked up, and its provider responses
 export interface LyricsSearch {
   context: ResolveLyricsContext;
-  tokens: LyricsTokenProviders;
   artist: string | undefined;
   metadata: { title: string; artist?: string };
   responses: ProviderResponses;
@@ -28,7 +27,6 @@ export function createLyricsSearch(
   const metadata = { title: context.title, artist };
   return {
     context,
-    tokens,
     artist,
     metadata,
     responses: createProviderResponses(context, artist, tokens),

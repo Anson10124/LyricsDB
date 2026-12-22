@@ -23,7 +23,7 @@ export async function unmaskCandidate(
     getDeezerLyrics: () => Promise<DeezerLyricsResponse | null>;
     getNeteaseLyrics: () => Promise<NeteaseLyricsResponse | null>;
     getQQLyrics: () => Promise<QQMusicLyricsResponse | null>;
-    getAmllDbLyrics?: () => Promise<AmllDbLyricsResponse | null>;
+    getAmllDbLyrics: () => Promise<AmllDbLyricsResponse | null>;
   },
   // Pass false when LRCLIB's lyrics are already among the references
   { askLrclib = true }: { askLrclib?: boolean } = {},
@@ -43,7 +43,7 @@ export async function unmaskCandidate(
       getters.getDeezerLyrics(),
       getters.getNeteaseLyrics(),
       getters.getQQLyrics(),
-      getters.getAmllDbLyrics ? getters.getAmllDbLyrics() : Promise.resolve(null),
+      getters.getAmllDbLyrics(),
     ]);
 
     if (mmRes.status === "fulfilled" && mmRes.value) {
@@ -66,7 +66,7 @@ export async function unmaskCandidate(
     if (qqRes.status === "fulfilled" && qqRes.value) {
       if (qqRes.value.lrc) references.push(qqRes.value.lrc);
     }
-    if (amllRes?.status === "fulfilled" && amllRes.value?.ttml) {
+    if (amllRes.status === "fulfilled" && amllRes.value?.ttml) {
       references.push(amllRes.value.ttml);
     }
   } catch {
