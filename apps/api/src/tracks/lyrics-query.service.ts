@@ -671,7 +671,11 @@ export class LyricsQueryService {
       });
 
     } catch (err) {
-      if (retryingTrack) {
+      // A search the visitor left says nothing about the song: only one that failed
+      // or ran out of time makes the next one wait
+      const reason: unknown = currentAbortSignal()?.reason;
+      const timedOut = reason instanceof Error && reason.name === "TimeoutError";
+      if (retryingTrack && (!reason || timedOut)) {
         await this.trackSync.touchTrack(retryingTrack.id);
       }
       // Deadline / disconnect: let streamLyrics report it
