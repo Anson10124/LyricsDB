@@ -27,7 +27,7 @@ import {
 } from "./utils/musixmatch-matcher.js";
 import { fetchAppleArtworkMetadata } from "./utils/apple-animated-artwork.js";
 import { HttpClient } from "./utils/http.js";
-import { isShortLink } from "./utils/platforms.js";
+import { isShortLink, normalizePlatform } from "./utils/platforms.js";
 import {
   globalProviderLimiter,
   ProviderRateLimitedError,
@@ -128,6 +128,15 @@ export class MusicResolver {
 
   getAdapter(id: string): MusicAdapter | undefined {
     return this.adapters.get(id);
+  }
+
+  // The adapters to search: all, or those asked for by any name the platform goes by
+  // ("apple" is the "appleMusic" adapter)
+  private adapterIds(targetPlatforms?: string[]): string[] {
+    const ids = Array.from(this.adapters.keys());
+    if (!targetPlatforms) return ids;
+    const wanted = targetPlatforms.map(normalizePlatform);
+    return ids.filter((id) => wanted.includes(normalizePlatform(id)));
   }
 
   getParserForUrl(url: string): MusicParser | undefined {
@@ -452,7 +461,7 @@ export class MusicResolver {
     }
 
     const query = parser.buildSearchQuery(metadata);
-    const platformKeys = targetPlatforms ?? Array.from(this.adapters.keys());
+    const platformKeys = this.adapterIds(targetPlatforms);
     const links: Record<string, ResolvedLink | null> = {};
 
     links[parser.id] = sourceLink;
@@ -730,7 +739,7 @@ export class MusicResolver {
     // Enrich metadata if ISRC missing
     await this.enrichMetadata(normalizedMeta, "", "", options);
 
-    const platformKeys = targetPlatforms ?? Array.from(this.adapters.keys());
+    const platformKeys = this.adapterIds(targetPlatforms);
     const links: Record<string, ResolvedLink | null> = {};
 
     const adapterPromises = platformKeys
