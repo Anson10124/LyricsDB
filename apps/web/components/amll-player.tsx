@@ -1117,6 +1117,9 @@ export function AmllPlayer({
             lyricLines={lyricLines}
             isSeeking={isSeeking}
             playing={isPlaying}
+            // Doesn't animate while nobody can see it: behind the artwork, or
+            // behind the fullscreen player, which has lyrics of its own
+            disabled={hidden || isFullscreen}
             alignAnchor="center"
             alignPosition={0.4}
             enableSpring={true}
