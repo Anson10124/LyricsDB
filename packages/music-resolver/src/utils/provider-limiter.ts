@@ -60,7 +60,6 @@ interface QueuedTask<T> {
   resolve: (value: T | PromiseLike<T>) => void;
   reject: (reason?: unknown) => void;
   priority: number;
-  enqueuedAt: number;
   timeoutTimer?: NodeJS.Timeout;
   // The scheduling caller's cancellation signal (deadline / client disconnect)
   signal?: AbortSignal;
@@ -79,15 +78,6 @@ const DEFAULT_PROVIDER_CONFIGS: Record<string, ProviderConfig> = {
   },
   deezer: {
     concurrency: 4,
-    rpm: 60,
-    baseCooldownMs: 60_000,
-    maxCooldownMs: 600_000,
-    queueTimeoutMs: 12_000,
-    maxQueueSize: 50,
-    consecutiveFailureThreshold: 5,
-  },
-  appleMusic: {
-    concurrency: 5,
     rpm: 60,
     baseCooldownMs: 60_000,
     maxCooldownMs: 600_000,
@@ -123,15 +113,6 @@ const DEFAULT_PROVIDER_CONFIGS: Record<string, ProviderConfig> = {
     queueTimeoutMs: 3_000,
     maxQueueSize: 10,
     consecutiveFailureThreshold: 3,
-  },
-  qqMusic: {
-    concurrency: 4,
-    rpm: 60,
-    baseCooldownMs: 45_000,
-    maxCooldownMs: 600_000,
-    queueTimeoutMs: 12_000,
-    maxQueueSize: 50,
-    consecutiveFailureThreshold: 5,
   },
   qqmusic: {
     concurrency: 4,
@@ -223,11 +204,9 @@ class SingleProviderLimiter {
   private total429s = 0;
   private lastError?: string;
 
-  constructor(provider: string, customConfig?: Partial<ProviderConfig>) {
+  constructor(provider: string) {
     this.provider = provider;
-    const baseConfig =
-      DEFAULT_PROVIDER_CONFIGS[provider] || GENERIC_DEFAULT_CONFIG;
-    this.config = { ...baseConfig, ...customConfig };
+    this.config = DEFAULT_PROVIDER_CONFIGS[provider] || GENERIC_DEFAULT_CONFIG;
   }
 
   isAvailable(): boolean {
@@ -299,7 +278,6 @@ class SingleProviderLimiter {
         resolve,
         reject,
         priority,
-        enqueuedAt: Date.now(),
         signal,
       };
 
