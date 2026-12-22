@@ -3,8 +3,10 @@
 Covers the whole repository at commit `1bd5236`: bugs, missing tests,
 performance, dead code, and the website's look and feel.
 
-Every fix was reproduced first and has its own commit. Lint, types, all tests
-and the database tests ran before each commit. Nothing was pushed or deployed,
+Every fix has its own commit and was reproduced first, except the extension's
+timing offset, which I only traced through the code. Lint, types and all tests ran
+before each commit, and the database tests too unless it only touched the website
+or the extension. Nothing was pushed or deployed,
 and production data wasn't touched.
 
 The commits are only local. Pushing `main` deploys them.
@@ -78,7 +80,16 @@ These are part of the public API, so I didn't touch them:
 - **Undocumented settings:** `SPOTIFY_TOTP_SECRET` and `SPOTIFY_CANVAS_HASH` are
   read by the code but are in no example file.
 - **Website tests:** the website and the extension have no tests at all. I checked
-  the website fixes in a real browser, but nothing guards them from now on.
+  the website fixes in Chrome, except the editor's translation fix, which I only ran
+  as a script. Nothing guards them from now on.
+- **"Get lyrics" sheet:** I removed the blur behind it, as the editor already had
+  none. It looks slightly different and I measured no clear gain, so undo it if you
+  miss it (`apps/web/components/ui/sheet.tsx`).
+- **After deploying:** paste one real `spotify.link` and one `link.deezer.com` link
+  on the home page. They are opened first now, which I could only test with stand-ins.
+- **Only with object storage:** if a song is verified or its IDs are edited during a
+  "refresh lyrics", the new lyrics file has already replaced the old one. Known gap,
+  not fixed.
 - **Background vocals in one token:** "you(you)" would be merged into the
   background line. I found no source that sends lyrics like this, so I left it.
 
@@ -107,6 +118,17 @@ These are part of the public API, so I didn't touch them:
 - Song recognition gave up although the second service knew the song.
 - Closing the page during a search put that song's next search off by an hour.
 - `/api/resolver` ignored the platform names "apple" and "qq".
+- Songs added on the website didn't keep their popularity, so search ranked them lower.
+
+### API details
+
+- `forceRefresh=false` forced a refresh.
+- **Changed answer:** when `platform` and `id` come with a `url`, the `url` is now
+  ignored, as the docs describe. It could hand other visitors the wrong song.
+- **Changed number:** a translation's `coverage` no longer counts untranslated English
+  lines in songs in another script.
+- Other sites can read the `Retry-After-short` header, which the docs tell them to use.
+- The guard against requests to internal addresses missed their IPv6 spelling.
 
 ### Speed and stability
 
@@ -119,7 +141,8 @@ These are part of the public API, so I didn't touch them:
 | Music resolver tests | 61 s | about 10 s |
 
 Measured with invented songs on a PC, so production numbers will differ. Requests
-to servers that stall are now given up on as well.
+to servers that stall are now given up on as well, and the list of failed background
+lookups no longer grows until a restart.
 
 One lookup got slower on purpose: finding songs by title now sorts all matches
 instead of taking 50 at random. For one- and two-letter titles that takes about
@@ -136,12 +159,18 @@ instead of taking 50 at random. For one- and two-letter titles that takes about
 - A search that got no answer said "No songs found".
 - The keyboard left open dialogs for the page behind them, header links took two
   Tab presses, and the selected search result could scroll out of view.
+- YRC lyrics were downloaded as `.txt`.
 - In the extension, a negative timing offset couldn't be typed.
 - Two small phone details: a stray dot in the home page's numbers, and a scrollbar
   across the format tabs.
 
-**Smoothness.** On a normal computer every animation already ran at full speed. On a
-simulated slow phone (processor slowed 4×):
+**Smoothness.** On a normal computer the animations run at the screen's full 144 frames
+per second, with one exception: the first time a blur effect is drawn in a fresh
+browser, there is one hitch of up to about 0.2 seconds, mostly when switching to the
+Artwork tab. After that it is smooth. Removing the blur from that switch would shorten
+it, but that changes the look, so I left it.
+
+On a simulated slow phone (processor slowed 4×):
 
 - The stats page froze for 1.3 to 2.1 seconds in total while loading, now about 0.8.
   It also downloads 129 KB less script, because the chart loads when you scroll to it.
@@ -149,6 +178,16 @@ simulated slow phone (processor slowed 4×):
   about 20% less processor time there. Opening the tab isn't measurably smoother.
 - Opening the Artwork tab and the "Get lyrics" sheet still stutters on such a phone.
   Most of that is the browser drawing the page, and I found no safe fix.
+
+### Dead code removed
+
+- The website's unused chip component, spring easing, slide animations and colour
+  variables, and an option and a check that did nothing.
+- API methods nothing calls: two in the rate limiter, one for lyric layers.
+- Rate limit settings for Apple Music and QQ Music under names that could never match.
+  The working ones are unchanged.
+- An unused TypeScript preset, the `CORS_ORIGINS` setting (nothing reads it) and the
+  template README of the website.
 
 ### Tests
 
