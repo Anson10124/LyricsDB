@@ -22,7 +22,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { ArrowLeft } from "lucide-react";
 import { cancelFlight, launchFlight } from "@/lib/artwork-flight";
-import { seedTrackData } from "@/lib/track-data";
+import { lyricsFromJson, seedTrackData } from "@/lib/track-data";
 import { fade, rise, spring, stagger } from "@/lib/motion";
 import { LiveActivityToaster } from "@/components/live-activity-toaster";
 import type { DeezerTrack } from "@/lib/deezer";
@@ -170,7 +170,7 @@ export function HomeView() {
           case "done": {
             es.close();
             const track = data?.track;
-            const lyrics = data?.lyrics;
+            const lyrics = lyricsFromJson(data?.lyrics);
 
             if (track?.id) {
               userResolvedTrackIdsRef.current.add(track.id);

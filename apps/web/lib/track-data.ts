@@ -11,6 +11,16 @@ export interface TrackData {
   lyrics: SyncedLyricsPayload | string | null;
 }
 
+// Lyrics as the API sends them in the JSON format: synced lyrics as they are, plain
+// text wrapped as { plain: "..." }
+export function lyricsFromJson(sent: unknown): SyncedLyricsPayload | string | null {
+  if (!sent) return null;
+  if (typeof sent === "object" && "plain" in sent) {
+    return (sent as { plain: string }).plain;
+  }
+  return sent as SyncedLyricsPayload | string;
+}
+
 // The cover the fullscreen player shows: the animated one when there is one
 export function getFullscreenCover(track: SanitizedTrack<TrackRecord>) {
   const video = track.artwork?.squareVideoUrl || track.artwork?.tallVideoUrl;
@@ -31,20 +41,7 @@ export async function fetchTrackData(id: string): Promise<TrackData> {
     ? loadedTrack
     : await fetchTrackById(id).catch(() => loadedTrack);
 
-  let lyrics: SyncedLyricsPayload | string | null = null;
-  if (lyricsData) {
-    if (
-      typeof lyricsData === "object" &&
-      lyricsData !== null &&
-      "plain" in lyricsData
-    ) {
-      lyrics = (lyricsData as { plain: string }).plain;
-    } else {
-      lyrics = lyricsData as SyncedLyricsPayload;
-    }
-  }
-
-  return { track, lyrics };
+  return { track, lyrics: lyricsFromJson(lyricsData) };
 }
 
 // Puts the cover in the HTTP cache so AMLL's own fetch of it is instant. Capped
