@@ -1,6 +1,7 @@
 import {
   BadGatewayException,
   BadRequestException,
+  GatewayTimeoutException,
   HttpStatus,
   Inject,
   Injectable,
@@ -295,10 +296,7 @@ export class MatchService {
     if (!fallback && match.appleMusicId) {
       liveUsed = true;
       try {
-        const synced = await this.tracksService.getOrSyncTrack(
-          { platform: "apple", id: match.appleMusicId },
-          clientIp,
-        );
+        const synced = await this.loadLive("apple", match.appleMusicId, clientIp);
         if (this.hasLyrics(synced)) return synced;
         fallback = synced;
       } catch (err) {
@@ -444,10 +442,7 @@ export class MatchService {
       fallback ??= stored ?? undefined;
       if (!stored && !liveUsed && !isCoverUpload(entry)) {
         liveUsed = true;
-        const synced = await this.tracksService.getOrSyncTrack(
-          { platform: "netease", id: entry.neteaseId },
-          clientIp,
-        );
+        const synced = await this.loadLive("netease", entry.neteaseId, clientIp);
         if (this.hasLyrics(synced)) return synced;
         fallback ??= synced;
       }
@@ -455,13 +450,25 @@ export class MatchService {
 
     // Only covers were heard and none is indexed yet
     if (!fallback && !liveUsed) {
-      fallback = await this.tracksService.getOrSyncTrack(
-        { platform: "netease", id: group.entries[0]!.neteaseId },
-        clientIp,
-      );
+      fallback = await this.loadLive("netease", group.entries[0]!.neteaseId, clientIp);
     }
     if (fallback) return fallback;
     throw new NotFoundException(`Heard "${group.cleanTitle}" but couldn't load it.`);
+  }
+
+  // Fetches a heard song that isn't stored. The resolver answers 400 when a platform
+  // doesn't have the song or fails, and 504 when it takes too long: to a listener
+  // both mean the song couldn't be loaded, so another provider may still try.
+  private async loadLive(platform: string, id: string, clientIp: string): Promise<Track> {
+    try {
+      return await this.tracksService.getOrSyncTrack({ platform, id }, clientIp);
+    } catch (err) {
+      if (err instanceof BadRequestException || err instanceof GatewayTimeoutException) {
+        this.logger.debug(`Loading ${platform} ${id} for a match failed: ${err.message}`);
+        throw new NotFoundException("Heard a song but couldn't load it.");
+      }
+      throw err;
+    }
   }
 
   // Indexed tracks with lyrics that are this recording (same name, same length,
@@ -524,10 +531,7 @@ export class MatchService {
 
     const stored = await this.tracksService.findByPlatformId("deezer", link.id);
     if (stored) return { track: stored, live: false };
-    const synced = await this.tracksService.getOrSyncTrack(
-      { platform: "deezer", id: link.id },
-      clientIp,
-    );
+    const synced = await this.loadLive("deezer", link.id, clientIp);
     return { track: this.isSameSong(synced, group) ? synced : null, live: true };
   }
 
