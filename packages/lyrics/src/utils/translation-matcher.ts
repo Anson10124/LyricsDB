@@ -80,7 +80,10 @@ const CJK_OR_RUN =
 // their lines have few or no spaces. One-letter words ("I", "U", "a") are left
 // out: they make unrelated lines look alike.
 export function comparisonTokens(text: string): string[] {
-  const norm = normalizeForComparison(text);
+  return tokensOfNormalized(normalizeForComparison(text));
+}
+
+function tokensOfNormalized(norm: string): string[] {
   if (!norm) return [];
   return norm
     .split(" ")
@@ -88,19 +91,24 @@ export function comparisonTokens(text: string): string[] {
     .filter((token) => token.length > 1 || CJK_CHAR.test(token));
 }
 
-// Shared items over all items (Dice), counting repeats
-function multisetDice(itemsA: string[], itemsB: string[]): number {
+// Shared items over all items (Dice), counting repeats. Both lists are sorted,
+// so one pass over them finds the shared ones.
+function sortedDice(itemsA: string[], itemsB: string[]): number {
   if (itemsA.length === 0 || itemsB.length === 0) return 0;
-  const remaining = new Map<string, number>();
-  for (const item of itemsA) {
-    remaining.set(item, (remaining.get(item) ?? 0) + 1);
-  }
   let shared = 0;
-  for (const item of itemsB) {
-    const count = remaining.get(item) ?? 0;
-    if (count > 0) {
+  let a = 0;
+  let b = 0;
+  while (a < itemsA.length && b < itemsB.length) {
+    const itemA = itemsA[a]!;
+    const itemB = itemsB[b]!;
+    if (itemA === itemB) {
       shared++;
-      remaining.set(item, count - 1);
+      a++;
+      b++;
+    } else if (itemA < itemB) {
+      a++;
+    } else {
+      b++;
     }
   }
   return (2 * shared) / (itemsA.length + itemsB.length);
@@ -118,22 +126,40 @@ function isGluedText(normalized: string): boolean {
   return normalized.length >= 8 && !normalized.includes(" ") && !CJK_CHAR.test(normalized);
 }
 
+// A text ready to be compared. The matcher compares every lyric line with every
+// translation line, so each text is prepared once instead of once per pair.
+export interface ComparableText {
+  normalized: string;
+  glued: boolean;
+  tokens: string[];
+  // Only needed against glued text, so made on first use
+  pairs?: string[];
+}
+
+export function comparableText(text: string): ComparableText {
+  const normalized = normalizeForComparison(text);
+  return {
+    normalized,
+    glued: isGluedText(normalized),
+    tokens: tokensOfNormalized(normalized).sort(),
+  };
+}
+
+function sortedPairs(text: ComparableText): string[] {
+  return (text.pairs ??= letterPairs(text.normalized.replace(/ /g, "")).sort());
+}
+
 // Shared words over all words (Dice), counting repeats: "yah yah yah" against
 // "yah" is 0.5, not a full match, so repetitive lines don't all look alike.
 // When one side has its spaces missing, letter pairs are compared instead.
-export function wordSimilarity(textA: string, textB: string): number {
-  const words = multisetDice(comparisonTokens(textA), comparisonTokens(textB));
+export function comparableSimilarity(a: ComparableText, b: ComparableText): number {
+  const words = sortedDice(a.tokens, b.tokens);
+  if (a.glued === b.glued) return words;
+  return Math.max(words, sortedDice(sortedPairs(a), sortedPairs(b)));
+}
 
-  const normA = normalizeForComparison(textA);
-  const normB = normalizeForComparison(textB);
-  if (isGluedText(normA) !== isGluedText(normB)) {
-    const letters = multisetDice(
-      letterPairs(normA.replace(/ /g, "")),
-      letterPairs(normB.replace(/ /g, "")),
-    );
-    return Math.max(words, letters);
-  }
-  return words;
+export function wordSimilarity(textA: string, textB: string): number {
+  return comparableSimilarity(comparableText(textA), comparableText(textB));
 }
 
 // Says something specific enough that matching it means the same line: three
@@ -939,6 +965,21 @@ function alignSequenceDP<
   const candInformative = candidates.map((c) =>
     c.originalText ? isInformativeText(c.originalText) : false,
   );
+  const lineComparable = lineTexts.map(comparableText);
+  const candComparable = candidates.map((c) =>
+    c.originalText ? comparableText(c.originalText) : null,
+  );
+  // Two or three lines read as one, by first line and span
+  const groupComparable = new Map<number, ComparableText>();
+  const comparableGroup = (start: number, span: number): ComparableText => {
+    const key = start * 4 + span;
+    let group = groupComparable.get(key);
+    if (!group) {
+      group = comparableText(lineTexts.slice(start, start + span).join(" "));
+      groupComparable.set(key, group);
+    }
+    return group;
+  };
 
   // DP table: dp[i][j] = min cost to align base 0..i with candidates 0..j
   const dp: number[][] = Array.from({ length: N + 1 }, () =>
@@ -982,14 +1023,11 @@ function alignSequenceDP<
         const baseLine = baseLines[i]!;
         const cand = candidates[j]!;
         const diffMs = Math.abs(baseLine.startTime - cand.startTime);
-        const fullText = lineTexts[i]!;
         const isVocalize = lineVocalize[i];
         const isVocCand = candVocalize[j];
 
-        let sim = 0;
-        if (cand.originalText) {
-          sim = wordSimilarity(fullText, cand.originalText);
-        }
+        const original = candComparable[j];
+        const sim = original ? comparableSimilarity(lineComparable[i]!, original) : 0;
 
         // Close in time, or far off but saying the same specific thing: an
         // ad-lib like "yah yah" resembles every other ad-lib in the song
@@ -1047,17 +1085,15 @@ function alignSequenceDP<
           }
 
           let compoundCost: number;
-          if (cand.originalText) {
+          const original = candComparable[j];
+          if (original) {
             // With the original text to compare, every line must be part of
             // it, and together they must explain it clearly better than any
             // one of them alone does (else that one line is the match)
             for (let k = lineSims.length; k < span; k++) {
-              lineSims.push(wordSimilarity(lineTexts[i + k]!, cand.originalText));
+              lineSims.push(comparableSimilarity(lineComparable[i + k]!, original));
             }
-            const sim = wordSimilarity(
-              lineTexts.slice(i, i + span).join(" "),
-              cand.originalText,
-            );
+            const sim = comparableSimilarity(comparableGroup(i, span), original);
             if (
               sim < STRONG_SIMILARITY ||
               sim < Math.max(...lineSims) + COMPOUND_MIN_GAIN ||

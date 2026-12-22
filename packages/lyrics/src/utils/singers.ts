@@ -8,7 +8,7 @@ import {
   type VocalType,
 } from "@repo/types";
 import type { MusixmatchPerformerTagging } from "../fetchers/musixmatch.js";
-import { comparisonTokens, wordSimilarity } from "./translation-matcher.js";
+import { comparableSimilarity, comparableText, comparisonTokens } from "./translation-matcher.js";
 
 // Who sings each line, from Musixmatch's singer tagging, put onto lyrics from any
 // provider: the duet side of each line (vocal types 1/2 against 3/4) and the
@@ -198,8 +198,10 @@ export function alignLinesByText(
   const cols = b.length;
   const score = Array.from({ length: rows + 1 }, () => new Float64Array(cols + 1));
   const sims = Array.from({ length: rows }, () => new Float64Array(cols));
+  const linesA = a.map(comparableText);
+  const linesB = b.map(comparableText);
   for (let i = 0; i < rows; i++) {
-    for (let j = 0; j < cols; j++) sims[i]![j] = wordSimilarity(a[i]!, b[j]!);
+    for (let j = 0; j < cols; j++) sims[i]![j] = comparableSimilarity(linesA[i]!, linesB[j]!);
   }
   for (let i = 1; i <= rows; i++) {
     for (let j = 1; j <= cols; j++) {
