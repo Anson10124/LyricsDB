@@ -6,10 +6,7 @@ performance, dead code, and the website's look and feel.
 Every fix has its own commit and was reproduced first, except the extension's
 timing offset, which I only traced through the code. Lint, types and all tests ran
 before each commit, and the database tests too unless it only touched the website
-or the extension. Nothing was pushed or deployed,
-and production data wasn't touched.
-
-The commits are only local. Pushing `main` deploys them.
+or the extension. Production data wasn't touched.
 
 ## Needs your decision
 
@@ -131,6 +128,9 @@ These are part of the public API, so I didn't touch them:
 - The guard against requests to internal addresses missed their IPv6 spelling.
 
 ### Speed and stability
+
+Edits are now limited to 10,000 words and 100,000 characters, so one huge edit can't
+slow the API down for everyone. The longest song stored has 2,869 words.
 
 | What | Before | After |
 |---|---|---|
