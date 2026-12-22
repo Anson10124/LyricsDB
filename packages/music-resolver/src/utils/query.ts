@@ -71,9 +71,11 @@ export function normalizeSongTitle(rawTitle: string): TitleNormalizationResult {
   );
 
   // 1. Extract and remove featuring artists from title:
-  // e.g. "(feat. Artist)", "[feat. Artist]", "feat. Artist", "(ft. Artist)", "(with Artist)"
+  // e.g. "(feat. Artist)", "[feat. Artist]", "feat. Artist", "(ft. Artist)", "(with Artist)".
+  // "with" only counts in brackets, and the rest only as words of their own: they are
+  // also part of song names ("Stay With Me", "Lift Me Up", "Left Behind")
   title = title.replace(
-    /[([{]?(?:feat\.?|ft\.?|featuring|with|prod\.?\s+by)\s+([^)}\]]+)[)}\]]?/gi,
+    /(?:[([{](?:feat\.?|ft\.?|featuring|with|prod\.?\s+by)|(?<![\p{L}\p{N}])(?:feat\.?|ft\.?|featuring|prod\.?\s+by))\s+([^)}\]]+)[)}\]]?/giu,
     (_, artists) => {
       const split = splitArtists(artists);
       extraArtists.push(...split);
