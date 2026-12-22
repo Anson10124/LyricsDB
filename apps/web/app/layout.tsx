@@ -49,7 +49,6 @@ export const metadata: Metadata = {
   icons: {
     // The site is dark only, so the light mark is used everywhere
     icon: "/favicon-light.svg",
-    apple: "/logo-light.png",
   },
 };
 
