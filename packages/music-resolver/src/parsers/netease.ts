@@ -5,8 +5,10 @@ import { toPlatformArtists } from "../utils/platform-artists.js";
 import { normalizeSongTitle, withVersionLabels } from "../utils/query.js";
 import { BaseMusicParser } from "./base.js";
 
+// Desktop links (/song?id=1, /#/song?id=1, /song/1) and the ones the phone app
+// shares (y.music.163.com/m/song?id=1&...), with the ID anywhere in the query
 export const NETEASE_LINK_REGEX =
-  /(?:https?:\/\/)?(?:music\.163\.com|163cn\.tv)\/(?:#\/)?(song|album|artist|playlist)(?:\?id=|\/)(\d+)/;
+  /(?:https?:\/\/)?(?:music\.163\.com|163cn\.tv)\/(?:#\/)?(?:m\/)?(song|album|artist|playlist)(?:\/|\?(?:[^#\s]*&)?id=)(\d+)/;
 
 export class NeteaseParser extends BaseMusicParser {
   readonly id = "netease";

@@ -218,7 +218,7 @@ export function derivePlatformAndIdFromUrl(
 
   // NetEase
   if (trimmed.includes("163.com") || trimmed.includes("163cn.tv")) {
-    const match = trimmed.match(/id=(\d+)/);
+    const match = trimmed.match(/[?&]id=(\d+)/);
     if (match?.[1]) return { platform: "netease", id: match[1] };
   }
 
