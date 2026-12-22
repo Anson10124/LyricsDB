@@ -168,8 +168,10 @@ export class TrackStreamQueryDto extends IntersectionType(TrackQueryDto, LyricLa
     example: false,
   })
   @IsOptional()
-  @Transform(({ value }: { value: unknown }) =>
-    value === "true" || value === true || value === "1" || value === 1,
+  // Read from the query as sent: `value` has been through the global pipe's
+  // implicit conversion, which makes any text, "false" included, true
+  @Transform(({ obj }: { obj: { forceRefresh?: unknown } }) =>
+    ["true", true, "1", 1].includes(obj.forceRefresh as string | number | boolean),
   )
   @IsBoolean()
   forceRefresh?: boolean;
