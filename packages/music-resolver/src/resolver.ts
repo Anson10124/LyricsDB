@@ -42,6 +42,7 @@ import {
   cleanSearchQuery,
   isSameVersion,
   normalizeSongTitle,
+  normalizeArtistName,
   splitArtists,
 } from "./utils/query.js";
 
@@ -185,6 +186,23 @@ export class MusicResolver {
       }),
       link,
     };
+  }
+
+  // A credit given as one text ("Earth, Wind & Fire") is split at every comma and
+  // "&", which also cuts band names apart. A platform that matched the song and lists
+  // its artists one by one, in the same words, knows where one name really ends.
+  private artistsFromLinks(
+    metadata: TrackMetadata,
+    links: Array<ResolvedLink | null | undefined>,
+  ): string[] | undefined {
+    const credit = normalizeArtistName(metadata.artist ?? "");
+    if (!credit) return undefined;
+    for (const link of links) {
+      if (!link?.isVerified) continue;
+      const names = link.platformArtists?.map((artist) => artist.name) ?? [];
+      if (normalizeArtistName(names.join("")) === credit) return names;
+    }
+    return undefined;
   }
 
   // A song's length according to the platforms that matched it, for when the source
@@ -343,6 +361,7 @@ export class MusicResolver {
 
     const metadataStartedAt = Date.now();
     const rawMetadata = await parser.fetchMetadata(sourceId, url, resolveOpts);
+    const splitCredit = !rawMetadata.artists;
     let metadata = this.normalizeMetadata(rawMetadata);
     // The source's artists belong with its link, like every other platform's
     const { platformArtists } = metadata;
@@ -515,6 +534,14 @@ export class MusicResolver {
       });
 
     await Promise.all(adapterPromises);
+
+    if (splitCredit) {
+      metadata.artists =
+        this.artistsFromLinks(
+          metadata,
+          platformKeys.filter((id) => id !== parser.id).map((id) => links[id]),
+        ) ?? metadata.artists;
+    }
 
     // Fill in the Spotify link from Musixmatch's mapping if the search found no
     // verified match. Only for ID lookups: a title search may be another track.
