@@ -71,3 +71,9 @@ apps/api/scripts/
 
 # Generated reports (contain database contents)
 reports/
+
+# Navidrome plugin build
+apps/navidrome-plugin/.pdk/
+apps/navidrome-plugin/plugin.wasm
+apps/navidrome-plugin/dist/
+apps/navidrome-plugin/lyricsdb.ndp

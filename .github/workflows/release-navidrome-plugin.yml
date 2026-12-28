@@ -1,0 +1,83 @@
+name: Release Navidrome Plugin
+
+# Push a tag such as navidrome-plugin-v0.1.0 (matching apps/navidrome-plugin/package.json)
+# to build the plugin here, from that commit, and publish it as a GitHub
+# Release. The .ndp gets a build provenance attestation, so anyone can check it
+# was made by this workflow: gh attestation verify <file> --repo <owner>/<repo>
+on:
+  push:
+    tags:
+      - "navidrome-plugin-v*"
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version: "1.25"
+
+      - name: Install TinyGo
+        run: |
+          wget -q https://github.com/tinygo-org/tinygo/releases/download/v0.45.0/tinygo_0.45.0_amd64.deb
+          sudo dpkg -i tinygo_0.45.0_amd64.deb
+          tinygo version
+
+      - name: Check the tag matches the plugin's version
+        id: version
+        run: |
+          version=$(node -p "require('./apps/navidrome-plugin/package.json').version")
+          if [ "$GITHUB_REF_NAME" != "navidrome-plugin-v$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME doesn't match apps/navidrome-plugin/package.json version $version (expected navidrome-plugin-v$version)"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Test
+        working-directory: apps/navidrome-plugin
+        run: |
+          node scripts/fetch-pdk.mjs
+          go test ./...
+
+      - name: Build and package
+        working-directory: apps/navidrome-plugin
+        run: |
+          node scripts/build.mjs
+          mkdir -p ../../dist
+          cp dist/lyricsdb.ndp ../../dist/lyricsdb.ndp
+          cd ../../dist && sha256sum lyricsdb.ndp > lyricsdb.ndp.sha256
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: dist/lyricsdb.ndp
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          cat > notes.md <<EOF
+          Built by GitHub Actions from ${GITHUB_SHA::7} ([workflow run](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID})).
+
+          **Install:** copy \`lyricsdb.ndp\` into Navidrome's plugins folder, enable plugins, and add \`lyricsdb\` to \`LyricsPriority\`.
+
+          **Verify** the package was built by this workflow:
+          \`\`\`
+          gh attestation verify lyricsdb.ndp --repo ${GITHUB_REPOSITORY}
+          \`\`\`
+          EOF
+          gh release create "$GITHUB_REF_NAME" \
+            --title "Navidrome plugin v$VERSION" \
+            --notes-file notes.md \
+            dist/lyricsdb.ndp \
+            dist/lyricsdb.ndp.sha256

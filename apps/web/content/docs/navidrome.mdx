@@ -1,0 +1,53 @@
+---
+title: Navidrome Plugin
+description: Install the LyricsDB plugin for Navidrome so Subsonic clients can show stored TTML lyrics, looked up by ISRC or by title, artist and duration.
+---
+
+The **LyricsDB** plugin lets Navidrome 0.63+ serve lyrics from LyricsDB. It looks up songs that are already in the LyricsDB library and returns TTML. It does not write sidecar files, and it does not ask LyricsDB to live-fetch a song that isn't stored yet.
+
+Plugin lyrics show in Subsonic clients. Navidrome 0.64's web UI does not display plugin lyrics.
+
+## Install
+
+1. Download `lyricsdb.ndp` from the [Navidrome plugin page](/navidrome) or a [GitHub release](https://github.com/Anson10124/LyricsDB/releases).
+2. Copy it into Navidrome's plugins folder. Keep the filename `lyricsdb.ndp`: Navidrome uses the filename as the plugin ID.
+3. Enable plugins:
+
+```toml
+[Plugins]
+Enabled = true
+```
+
+4. Add the plugin after local lyric files:
+
+```toml
+LyricsPriority = ".ttml,.yaml,.yml,.elrc,.lrc,.srt,.txt,embedded,lyricsdb"
+```
+
+5. Restart Navidrome.
+
+The default API is the free public instance at `https://lyricsdb.kollod.dev/api`. No API key is needed.
+
+## Self-hosted LyricsDB
+
+In the plugin settings, set **LyricsDB API URL** to your instance, such as `http://10.0.0.5:4000/api`.
+
+Navidrome blocks plugin HTTP to private addresses unless they are allowed. The plugin manifest lists `"*"` because the URL is user-configured. If you replace that with a hostname, also list the private IP or CIDR.
+
+## How lookup works
+
+1. Read the track ISRC from Navidrome tags.
+2. If an ISRC is present, look up that stored track. Use it only when lyrics are already saved.
+3. Otherwise search stored tracks by artist and title, and keep the closest duration.
+4. Fetch TTML for the matched track ID.
+5. If nothing stored matches, return no lyrics.
+
+The plugin does not call `/api/lyrics/fuzzy`.
+
+## Build from source
+
+```bash
+pnpm --filter navidrome-plugin build
+```
+
+That writes `apps/navidrome-plugin/dist/lyricsdb.ndp`. Building needs Go 1.25+ and Git. TinyGo is optional and produces a smaller WebAssembly file.

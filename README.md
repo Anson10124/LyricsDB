@@ -9,6 +9,7 @@
   <a href="#free-public-api">Free API</a> •
   <a href="https://lyricsdb.kollod.dev/docs">Docs</a> •
   <a href="#browser-extension">Extension</a> •
+  <a href="#navidrome-plugin">Navidrome</a> •
   <a href="#self-hosting">Self-hosting</a> •
   <a href="#development">Development</a>
 </p>
@@ -28,6 +29,7 @@ Give LyricsDB a song name, or paste a link from **Spotify**, **Apple Music**, **
 - **Listen page** that recognises a song playing near you and follows its lyrics
 - **Community editor** for fixing timing, text, duets and wrong matches; every previous version is kept
 - **Browser extension** for Spotify, Apple Music and YouTube Music, plus an embeddable player
+- **Navidrome plugin** that serves stored TTML lyrics to Subsonic clients
 - **Cheap to host**: PostgreSQL plus optional S3-compatible storage, which fits on free tiers
 
 Lyrics come from AMLL TTML DB, QQ Music, Deezer, NetEase Cloud Music, Musixmatch and LRCLIB, plus Apple Music and Lyricify if you set them up.
@@ -86,6 +88,10 @@ The **LyricsDB Lyrics** extension replaces the built-in lyrics on **Spotify**, *
 
 To show the player on your own site, use the [embeddable player](https://lyricsdb.kollod.dev/docs/embed).
 
+## Navidrome plugin
+
+The **LyricsDB** plugin for Navidrome 0.63+ looks up stored lyrics by ISRC, then by title, artist and duration, and returns TTML. It uses the public API by default, or a self-hosted instance if you set one. Download `lyricsdb.ndp` from the [Navidrome plugin page](https://lyricsdb.kollod.dev/navidrome), copy it into Navidrome's plugins folder, enable plugins, and add `lyricsdb` to `LyricsPriority`. Details are in the [Navidrome plugin docs](https://lyricsdb.kollod.dev/docs/navidrome).
+
 ## Self-hosting
 
 > **Good to know:** your own instance **starts with an empty library**. Every song is fetched live from the lyrics sources the first time someone asks for it, so for most uses the free public API is the easier choice.
@@ -128,7 +134,8 @@ LyricsDB is a [Turborepo](https://turbo.build/) monorepo:
 apps/
 ├── api/                 # NestJS backend: REST API, SSE streaming, Swagger docs
 ├── web/                 # Next.js website: search, player, artwork, listen, stats and docs
-└── extension/           # WXT browser extension for Spotify, Apple Music and YouTube Music
+├── extension/           # WXT browser extension for Spotify, Apple Music and YouTube Music
+└── navidrome-plugin/    # Navidrome lyrics plugin that returns stored LyricsDB TTML
 packages/
 ├── database/            # Drizzle ORM schema, migrations and PostgreSQL client
 ├── lyrics/              # Lyrics fetching, matching and format conversion
@@ -152,6 +159,7 @@ packages/
 | `pnpm test`                      | Run every package's tests                                               |
 | `pnpm --filter api test:db`      | Test the API on a real, emptied `*_test` DB in `TEST_DATABASE_URL`      |
 | `pnpm --filter extension dev`    | Run the browser extension with hot reload                               |
+| `pnpm --filter navidrome-plugin build` | Build `lyricsdb.ndp` for Navidrome                                 |
 | `pnpm --filter web generate:api` | Rebuild the API reference pages in the docs                             |
 
 </details>

@@ -1,0 +1,12 @@
+{
+  "name": "navidrome-plugin",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "prebuild": "node scripts/fetch-pdk.mjs",
+    "build": "node scripts/build.mjs",
+    "test": "node scripts/fetch-pdk.mjs && go test ./...",
+    "lint": "node scripts/fetch-pdk.mjs && go vet ./...",
+    "check-types": "node scripts/fetch-pdk.mjs && go test ./..."
+  }
+}

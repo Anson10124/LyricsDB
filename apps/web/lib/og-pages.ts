@@ -18,6 +18,10 @@ const PAGE_CARDS: Record<string, OgCard> = {
     title: "Synced lyrics on Spotify, Apple Music & YouTube Music",
     subtitle: "Browser extension - Free",
   },
+  navidrome: {
+    title: "Stored TTML lyrics for Navidrome",
+    subtitle: "Navidrome plugin - Free",
+  },
   listen: {
     title: "Identify a song and follow its lyrics",
     subtitle: "Listen - LyricsDB",

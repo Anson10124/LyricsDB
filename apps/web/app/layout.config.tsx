@@ -15,6 +15,7 @@ export const baseOptions: BaseLayoutProps = {
     { text: "Listen", url: "/listen" },
     { text: "Stats", url: "/stats" },
     { text: "Extension", url: "/extension" },
+    { text: "Navidrome", url: "/navidrome" },
   ],
   // The site is dark only, so there is nothing to switch to
   themeSwitch: { enabled: false },

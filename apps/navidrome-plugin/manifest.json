@@ -1,0 +1,40 @@
+{
+  "name": "LyricsDB",
+  "author": "LyricsDB",
+  "version": "0.1.0",
+  "description": "Looks up stored LyricsDB lyrics by ISRC, then title, artist and duration, and returns TTML.",
+  "website": "https://lyricsdb.kollod.dev/navidrome",
+  "config": {
+    "schema": {
+      "type": "object",
+      "properties": {
+        "api_url": {
+          "type": "string",
+          "title": "LyricsDB API URL",
+          "description": "Base URL of the LyricsDB API, including /api. Leave the default for the public instance, or point it at a self-hosted copy.",
+          "default": "https://lyricsdb.kollod.dev/api"
+        },
+        "duration_tolerance_sec": {
+          "type": "integer",
+          "title": "Duration tolerance (seconds)",
+          "description": "How close a stored track's duration must be when matching by title and artist.",
+          "default": 3,
+          "minimum": 0,
+          "maximum": 30
+        }
+      }
+    }
+  },
+  "permissions": {
+    "http": {
+      "reason": "Fetch stored lyrics from LyricsDB. Self-hosted and LAN instances need this wildcard because the API URL is user-configured.",
+      "requiredHosts": ["*"]
+    },
+    "matcher": {
+      "reason": "Read the library track so the ISRC tag can be used for lookup"
+    },
+    "library": {
+      "reason": "Required by the matcher permission"
+    }
+  }
+}
