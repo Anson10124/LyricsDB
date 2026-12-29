@@ -2,7 +2,7 @@ import { source } from "@/lib/source";
 import { SITE_URL } from "@/lib/seo";
 
 // What each static page's share image says. Keyed by the image's path under
-// /og, e.g. "extension" or "docs/tracks/getTrack"
+// /og, e.g. "plugin" or "docs/tracks/getTrack"
 
 export interface OgCard {
   title: string;
@@ -13,6 +13,18 @@ const PAGE_CARDS: Record<string, OgCard> = {
   home: {
     title: "Word-synced lyrics for any song",
     subtitle: new URL(SITE_URL).host,
+  },
+  plugin: {
+    title: "LyricsDB in the players you already use",
+    subtitle: "Browser extension and Navidrome plugin - Free",
+  },
+  "plugin/browser": {
+    title: "Synced lyrics on Spotify, Apple Music & YouTube Music",
+    subtitle: "Browser extension - Free",
+  },
+  "plugin/navidrome": {
+    title: "Stored TTML lyrics for Navidrome",
+    subtitle: "Navidrome plugin - Free",
   },
   extension: {
     title: "Synced lyrics on Spotify, Apple Music & YouTube Music",
@@ -52,7 +64,7 @@ export function docsOgPath(slug: string[] | undefined): string {
 
 export function listOgCards(): { slug: string[]; card: OgCard }[] {
   const pages = Object.entries(PAGE_CARDS).map(([key, card]) => ({
-    slug: [key],
+    slug: key.split("/"),
     card,
   }));
   const docs = source.getPages().map((page) => ({

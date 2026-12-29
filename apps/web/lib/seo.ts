@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 
-// Metadata for the site's static pages (home, listen, stats, extension, docs).
+// Metadata for the site's static pages (home, listen, stats, plugin, docs).
 // Track pages deliberately don't use any of this, and nothing here goes in the
 // root layout, because track pages inherit whatever the root layout sets.
 
@@ -26,9 +26,9 @@ interface StaticPageMetadataInput {
   /** The full <title>, used as is */
   title: string;
   description: string;
-  /** The page's path, e.g. "/extension" */
+  /** The page's path, e.g. "/plugin/browser" */
   path: string;
-  /** Path of the page's share image, e.g. "/og/extension" */
+  /** Path of the page's share image, e.g. "/og/plugin/browser" */
   image: string;
   imageAlt: string;
   /** Open Graph type, "website" unless it's a docs article */

@@ -1,6 +1,6 @@
 // The browser extension is published as GitHub Releases by
 // .github/workflows/release-extension.yml (tags named extension-v<version>).
-// The /extension page reads the newest one from GitHub's API.
+// The /plugin/browser page reads the newest one from GitHub's API.
 
 export const EXTENSION_REPO = "Anson10124/LyricsDB";
 export const EXTENSION_RELEASES_URL = `https://github.com/${EXTENSION_REPO}/releases`;

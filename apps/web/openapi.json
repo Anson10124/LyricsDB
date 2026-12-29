@@ -1261,7 +1261,7 @@
     },
     "/api/lyrics/fuzzy": {
       "get": {
-        "description": "Returns lyrics for the best indexed match. When none is good enough, finds the best Deezer match, saves the track and its lyrics to the database like a normal sync, and returns them (60 RPM for cached hits, 6 RPM for live resolutions).",
+        "description": "Returns lyrics for the best indexed match. When none is good enough, finds the best Deezer match, saves the track and its lyrics to the database like a normal sync, and returns them (60 RPM for cached hits, 6 RPM for live resolutions). Identical live lookups are coalesced and remembered briefly. If the live budget is spent, a close indexed match is returned instead of 429.",
         "operationId": "TracksController_getLyricsFuzzy[0]",
         "parameters": [
           {
@@ -1431,7 +1431,7 @@
     },
     "/lyrics/fuzzy": {
       "get": {
-        "description": "Returns lyrics for the best indexed match. When none is good enough, finds the best Deezer match, saves the track and its lyrics to the database like a normal sync, and returns them (60 RPM for cached hits, 6 RPM for live resolutions).",
+        "description": "Returns lyrics for the best indexed match. When none is good enough, finds the best Deezer match, saves the track and its lyrics to the database like a normal sync, and returns them (60 RPM for cached hits, 6 RPM for live resolutions). Identical live lookups are coalesced and remembered briefly. If the live budget is spent, a close indexed match is returned instead of 429.",
         "operationId": "TracksController_getLyricsFuzzy[1]",
         "parameters": [
           {

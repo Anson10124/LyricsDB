@@ -67,6 +67,12 @@ const nextConfig = {
       },
     ];
   },
+  async redirects() {
+    return [
+      { source: '/extension', destination: '/plugin/browser', permanent: true },
+      { source: '/navidrome', destination: '/plugin/navidrome', permanent: true },
+    ];
+  },
   async rewrites() {
     // Determine backend API URL:
     // 1. Explicit internal service URL (e.g. http://api:4000 in Docker)

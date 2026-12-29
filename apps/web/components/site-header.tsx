@@ -10,8 +10,7 @@ import { hover, press, spring } from "@/lib/motion";
 const NAV_LINKS = [
   { href: "/listen", label: "Listen" },
   { href: "/stats", label: "Stats" },
-  { href: "/extension", label: "Extension" },
-  { href: "/navidrome", label: "Navidrome" },
+  { href: "/plugin", label: "Plugin" },
   { href: "/docs", label: "Docs" },
 ];
 

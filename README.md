@@ -8,8 +8,7 @@
   <a href="https://lyricsdb.kollod.dev">Website</a> •
   <a href="#free-public-api">Free API</a> •
   <a href="https://lyricsdb.kollod.dev/docs">Docs</a> •
-  <a href="#browser-extension">Extension</a> •
-  <a href="#navidrome-plugin">Navidrome</a> •
+  <a href="#plugins">Plugins</a> •
   <a href="#self-hosting">Self-hosting</a> •
   <a href="#development">Development</a>
 </p>
@@ -82,15 +81,13 @@ Choose the output with `format=` (see the [format guide](https://lyricsdb.kollod
 
 More: [interactive API reference](https://lyricsdb.kollod.dev/api/docs) · [code examples](https://lyricsdb.kollod.dev/docs/examples) · [all endpoints](https://lyricsdb.kollod.dev/docs/api-overview) · [rate limits](https://lyricsdb.kollod.dev/docs/rate-limits)
 
-## Browser extension
+## Plugins
 
-The **LyricsDB Lyrics** extension replaces the built-in lyrics on **Spotify**, **Apple Music** and **YouTube Music** (on the web) with LyricsDB's word-synced lyrics. It works in Chrome, Brave and other Chromium browsers. It isn't on the Chrome Web Store yet: download the zip from the [extension page](https://lyricsdb.kollod.dev/extension) or the [latest release](https://github.com/Anson10124/LyricsDB/releases/latest), then load it unpacked from `chrome://extensions`.
+The **LyricsDB Lyrics** extension replaces the built-in lyrics on **Spotify**, **Apple Music** and **YouTube Music** (on the web) with LyricsDB's word-synced lyrics. It works in Chrome, Brave and other Chromium browsers. It isn't on the Chrome Web Store yet: download the zip from the [browser extension page](https://lyricsdb.kollod.dev/plugin/browser) or the [latest release](https://github.com/Anson10124/LyricsDB/releases/latest), then load it unpacked from `chrome://extensions`.
 
 To show the player on your own site, use the [embeddable player](https://lyricsdb.kollod.dev/docs/embed).
 
-## Navidrome plugin
-
-The **LyricsDB** plugin for Navidrome 0.63+ looks up stored lyrics by ISRC, then by title, artist and duration, and returns TTML. It uses the public API by default, or a self-hosted instance if you set one. Download `lyricsdb.ndp` from the [Navidrome plugin page](https://lyricsdb.kollod.dev/navidrome), copy it into Navidrome's plugins folder, enable plugins, and add `lyricsdb` to `LyricsPriority`. Details are in the [Navidrome plugin docs](https://lyricsdb.kollod.dev/docs/navidrome).
+The **LyricsDB** plugin for Navidrome 0.63+ looks up stored lyrics by ISRC, then by title, artist and duration, and returns TTML. It uses the public API by default, or a self-hosted instance if you set one. Download `lyricsdb.ndp` from the [Navidrome plugin page](https://lyricsdb.kollod.dev/plugin/navidrome), copy it into Navidrome's plugins folder, enable plugins, and add `lyricsdb` to `LyricsPriority`. Details are in the [Navidrome plugin docs](https://lyricsdb.kollod.dev/docs/navidrome).
 
 ## Self-hosting
 

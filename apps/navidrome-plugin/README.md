@@ -16,7 +16,7 @@ The plugin does not call `/api/lyrics/fuzzy` or `/api/lyrics?platform=isrc`.
 
 ## Install
 
-1. Download `lyricsdb.ndp` from the [Navidrome plugin page](https://lyricsdb.kollod.dev/navidrome) or a [GitHub release](https://github.com/Anson10124/LyricsDB/releases).
+1. Download `lyricsdb.ndp` from the [Navidrome plugin page](https://lyricsdb.kollod.dev/plugin/navidrome) or a [GitHub release](https://github.com/Anson10124/LyricsDB/releases).
 2. Copy it into Navidrome's plugins folder. The filename is the plugin ID, so keep `lyricsdb.ndp`.
 3. Enable plugins:
 

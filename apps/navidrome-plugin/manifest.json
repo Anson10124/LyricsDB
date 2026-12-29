@@ -3,7 +3,7 @@
   "author": "LyricsDB",
   "version": "0.1.0",
   "description": "Looks up stored LyricsDB lyrics by ISRC, then title, artist and duration, and returns TTML.",
-  "website": "https://lyricsdb.kollod.dev/navidrome",
+  "website": "https://lyricsdb.kollod.dev/plugin/navidrome",
   "config": {
     "schema": {
       "type": "object",

@@ -1,6 +1,6 @@
 // The Navidrome plugin is published as GitHub Releases by
 // .github/workflows/release-navidrome-plugin.yml (tags named navidrome-plugin-v<version>).
-// The /navidrome page reads the newest one from GitHub's API.
+// The /plugin/navidrome page reads the newest one from GitHub's API.
 
 export const NAVIDROME_PLUGIN_REPO = "Anson10124/LyricsDB";
 export const NAVIDROME_PLUGIN_RELEASES_URL = `https://github.com/${NAVIDROME_PLUGIN_REPO}/releases`;
