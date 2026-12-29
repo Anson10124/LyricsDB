@@ -206,7 +206,7 @@ By default, lyrics come with the translation and romanization stored with them, 
 | `pronunciation` | `ja-Latn` | Pronunciation languages, named by the language read and its script: `ja-Latn` is Japanese in Latin letters, `ko-Kana` Korean in Katakana, `zh-Latn-pinyin` Chinese in pinyin. `ja` matches `ja-Latn`. |
 | `layer` | `0b8f…0b9c` | Exact layers by ID, from `GET /api/tracks/{id}/layers`: one translation and/or one pronunciation, comma-separated. |
 
-`none` leaves that kind out. A kind you don't ask for keeps its default text. [Supported Platforms](/docs/supported-platforms#languages) lists the languages a song can have, by the language it's sung in.
+`none` leaves that kind out. To get only the original lyrics, add `translation=none&pronunciation=none`. A kind you don't ask for keeps its default text. [Supported Platforms](/docs/supported-platforms#languages) lists the languages a song can have, by the language it's sung in.
 
 Traditional Chinese (`zh-Hant`) can also be converted from Simplified, the first time a song's translations are read: see [Supported Platforms](/docs/supported-platforms#translations-and-pronunciations).
 
@@ -221,6 +221,9 @@ When there are several layers in one language, a person's edit wins first. Next 
 Each response says what it sent in the `X-Lyrics-Translation` and `X-Lyrics-Pronunciation` headers ([below](#response-headers)). Streams put the same details in their `done` event's `layers`.
 
 ```bash
+# Original lyrics only: no translation, no pronunciation
+curl "https://lyricsdb.kollod.dev/api/tracks/791f8b9b-9593-46ce-9852-b1801d88a5d1/lyrics?format=lrc&translation=none&pronunciation=none"
+
 # English if there is one, else Simplified Chinese, with no romanization
 curl "https://lyricsdb.kollod.dev/api/tracks/791f8b9b-9593-46ce-9852-b1801d88a5d1/lyrics?translation=en,zh-Hans&pronunciation=none"
 ```

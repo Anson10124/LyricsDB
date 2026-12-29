@@ -32,6 +32,17 @@ curl "https://lyricsdb.kollod.dev/api/lyrics?url=https://open.spotify.com/track/
 
 When a song has a translation, LRC puts it on its own line with the same timestamp. Pick another format with `format=` (see [step 5](#5-pick-a-format)).
 
+To get only the original lyrics, with no translation and no pronunciation, add `translation=none&pronunciation=none`:
+
+```bash
+curl "https://lyricsdb.kollod.dev/api/lyrics?url=https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT&format=lrc&translation=none&pronunciation=none"
+```
+
+```text
+[00:18.809]We're no strangers to love
+[00:22.775]You know the rules and so do I
+```
+
 <Callout title="Encode links inside a URL" type="info">
   `curl` and browsers cope with the link above, but a link with its own `?` or `&` (for example `?si=...` on Spotify share links) must be URL-encoded. In code, use `encodeURIComponent` or your HTTP library's query builder. The [Code Examples](/docs/examples) do this for you.
 </Callout>
@@ -151,9 +162,14 @@ LyricsDB converts the stored lyrics into whichever format you ask for:
 
 ## 6. Choose the translation and pronunciation
 
-By default, lyrics come with the translation and romanization stored with them (most often Simplified Chinese and romaji). Many songs have more languages. Ask for one with `translation=` and `pronunciation=`, listing languages in order of preference; `none` leaves one out:
+By default, lyrics come with the translation and romanization stored with them (most often Simplified Chinese and romaji). Many songs have more languages. Ask for one with `translation=` and `pronunciation=`, listing languages in order of preference.
+
+To leave both out, add `translation=none&pronunciation=none`. `none` on its own leaves that one kind out:
 
 ```bash
+# Original lyrics only: no translation, no pronunciation
+curl "https://lyricsdb.kollod.dev/api/lyrics?url=https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT&format=lrc&translation=none&pronunciation=none"
+
 # Traditional Chinese if the song has it, else Simplified Chinese, and no romanization
 curl "https://lyricsdb.kollod.dev/api/lyrics?url=https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT&format=lrc&translation=zh-Hant,zh-Hans&pronunciation=none"
 ```

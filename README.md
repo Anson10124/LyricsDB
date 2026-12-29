@@ -70,6 +70,8 @@ You don't need to host anything. The public instance at **[lyricsdb.kollod.dev](
 curl "https://lyricsdb.kollod.dev/api/lyrics?url=https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT&format=lrc"
 ```
 
+By default, lyrics include the translation and pronunciation stored with them. To get only the original lyrics, add `translation=none&pronunciation=none`.
+
 | Request                                             | What it returns                                                       |
 | :-------------------------------------------------- | :-------------------------------------------------------------------- |
 | `GET /api/lyrics?url=…` or `?platform=spotify&id=…` | Lyrics for a link or a platform ID                                    |

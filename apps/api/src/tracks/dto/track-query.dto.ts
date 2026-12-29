@@ -89,7 +89,7 @@ export class LyricLayerQueryDto {
   @ApiProperty({
     required: false,
     description:
-      'Translation languages to fill the translation with, as BCP 47 tags in order of preference (up to 5): the first the track has is sent. "zh" matches "zh-Hans" and "zh-Hant". "none" leaves the translation out. Leave it out to get the translation stored with the lyrics.',
+      'Translation languages to fill the translation with, as BCP 47 tags in order of preference (up to 5): the first the track has is sent. "zh" matches "zh-Hans" and "zh-Hant". "none" leaves the translation out. To get only the original lyrics, pass translation=none and pronunciation=none. Leave it out to get the translation stored with the lyrics.',
     example: "en,zh-Hans",
   })
   @IsOptional()

@@ -13,6 +13,7 @@ A song that's already in LyricsDB comes back in milliseconds. A new one has to b
   - `url`: a song link from any supported platform, **or**
   - `platform` + `id`: a platform key (`spotify`, `apple`, `deezer`, `netease`, `qq`, `youtube`, `isrc`) and the ID on it.
   - `format`: the lyrics format in the final event (default `json`; also `ttml`, `lrc`, `lrca2`, `yrc`, `qrc`, `eslrc`, `ass`, `lyl`, `lys`, `lqe`).
+  - `translation` and `pronunciation`: the same language parameters as the other lyrics routes. Add `translation=none&pronunciation=none` to get only the original lyrics. See [Translations and pronunciations](/docs/api-overview#translations-and-pronunciations).
   - `forceRefresh`: `true` asks every source again even if the song is cached (see [Refreshing a song](#refreshing-a-song)).
 
 Opening a stream counts against the same [rate limits](/docs/rate-limits) as `/api/lyrics`: the cached budget for a song that's already stored, the uncached budget for a new one. On top of that, one IP address can open at most **20 streams a minute**.
