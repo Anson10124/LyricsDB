@@ -254,7 +254,7 @@ export class LyricsController {
   @ApiOperation({
     summary: "Fuzzy lyrics lookup by title, artist, album, and duration",
     description:
-      "Returns lyrics for the best indexed match. When none is good enough, finds the best Deezer match, saves the track and its lyrics to the database like a normal sync, and returns them (60 RPM for cached hits, 6 RPM for live resolutions).",
+      "Returns lyrics for the best indexed match. When none is good enough, finds the best Deezer match, saves the track and its lyrics to the database like a normal sync, and returns them (60 RPM for cached hits, 6 RPM for live resolutions). Identical live lookups are coalesced and remembered briefly. If the live budget is spent, a close indexed match is returned instead of 429.",
   })
   @ApiQuery({ name: "title", required: true, example: "Never Gonna Give You Up" })
   @ApiQuery({ name: "artist", required: false, example: "Rick Astley" })
@@ -303,12 +303,10 @@ export class LyricsController {
     res?.setHeader("X-Match-Score", score.toFixed(3));
     res?.setHeader("X-Match-Track-Id", trackId);
     res?.setHeader("X-Cached-In-DB", String(cachedInDb));
-    // Loose metadata may match better once more tracks are stored. A response
-    // that saved a new track isn't shared, since its X-Cached-In-DB: false
-    // would be wrong for everyone after.
-    if (cachedInDb) {
-      setCdnCache(res, lyricsCachePolicy(result, CDN_POLICIES.search), [trackId]);
-    }
+    // Share successes even when this request saved the track, so a stampede
+    // of the same title doesn't each pay a live lookup. X-Cached-In-DB may be
+    // false on the copy the CDN keeps for a minute.
+    setCdnCache(res, lyricsCachePolicy(result, CDN_POLICIES.search), [trackId]);
     return sendLyricsResponse(result, res);
   }
 }

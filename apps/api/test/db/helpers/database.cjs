@@ -48,7 +48,7 @@ async function emptyTables(db) {
 
 // The rate limiter, storage and activity feed are kept out of these tests
 const stubs = {
-  ipRateLimiter: { consume() {} },
+  ipRateLimiter: { consume() {}, tryConsume: () => true },
   storageService: {
     isConfigured: () => false,
     getLyrics: async () => null,

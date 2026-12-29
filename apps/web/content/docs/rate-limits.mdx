@@ -49,7 +49,7 @@ LyricsDB counts **cached lookups** (a quick database read) and **uncached lookup
 - `GET /api/lyrics` *(cache miss requiring lyrics extraction)*
 - `GET /api/resolver` *(live cross-platform matching)*
 - `POST /api/resolver` *(live cross-platform matching via body)*
-- `GET /api/lyrics/fuzzy` *(when no stored track is close enough and Deezer is searched)*
+- `GET /api/lyrics/fuzzy` *(when no stored track is close enough and Deezer is searched; identical live lookups are coalesced and remembered for a few minutes. If this budget is spent, a close indexed match is returned instead of 429)*
 - `GET /api/lyrics/stream` *(live resolution SSE stream or `forceRefresh=true`)*
 
 #### Platform ID Searches (10 RPM per IP)
@@ -219,7 +219,7 @@ The overall `status` is `HEALTHY`, or `DEGRADED` when any provider is degraded o
 
 ## Tips for clients
 
-1. **Keep the LyricsDB `id`.** After the first lookup, ask for lyrics with `/api/tracks/{id}/lyrics`. It only ever reads the database, so it uses the generous cached budget, and a CDN may answer it for you.
+1. **Keep the LyricsDB `id`.** After the first lookup, ask for lyrics with `/api/tracks/{id}/lyrics`. It only ever reads the database, so it uses the generous cached budget, and a CDN may answer it for you. `/api/lyrics/fuzzy` is for the first time you see a title; repeating it still costs the cached budget, and a miss still costs the live one.
 2. **Wait when you get a `429`.** Use the `retryAfter` field (or the `Retry-After` header) instead of retrying straight away.
 3. **Use the stream for new songs.** `/api/lyrics/stream` shows progress (`resolving`, `platform_matched`, `lyrics_found`, `done`) instead of leaving your user staring at a spinner.
 4. **Pace batch jobs.** When importing a playlist of songs LyricsDB may not have, leave about 10 seconds between new songs to stay inside the 6 a minute limit.

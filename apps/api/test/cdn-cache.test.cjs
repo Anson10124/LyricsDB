@@ -195,7 +195,7 @@ test("a failed lookup sends no Cache-Control, so the CDN doesn't keep the error"
   assert.equal("Cache-Control" in res.headers, false);
 });
 
-test("lyrics by keyword are kept briefly; a fuzzy lookup that saved a track isn't shared", async () => {
+test("lyrics by keyword and fuzzy lookups are kept briefly, including a newly saved track", async () => {
   const result = { content: "[00:01.00]Hi", contentType: "text/plain", trackId: TRACK_ID };
   const controller = new LyricsController({
     findLyrics: async () => result,
@@ -222,7 +222,8 @@ test("lyrics by keyword are kept briefly; a fuzzy lookup that saved a track isn'
 
   const saved = fakeRes();
   await controller.getLyricsFuzzy({ title: "new" }, "ip", saved);
-  assert.equal("Cache-Control" in saved.headers, false);
+  assert.equal(saved.headers["Cache-Control"], cacheControlValue(CDN_POLICIES.search));
+  assert.equal(saved.headers["Cache-Tag"], `${API_CACHE_TAG},${trackCacheTag(TRACK_ID)}`);
 });
 
 test("the stored-lyrics memory cache drops the least recently used entry", () => {

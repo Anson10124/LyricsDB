@@ -8,6 +8,7 @@ import {
 } from "@nestjs/common";
 import {
   DatabaseClient,
+  eq,
   Track,
   trackColumnsWithoutLyrics,
   tracks,
@@ -32,6 +33,7 @@ import type {
   LyricLayerRequest,
   SyncedLyricsPayload,
   ProgressLogEvent,
+  ResolvedLink,
   ResolverTrackMetadata,
   StreamEventStage,
   StreamLyricsOptions,
@@ -70,10 +72,62 @@ export type FormattedWithLayers = FormattedLyricsResult & {
   layers?: LyricLayerChoice[];
 };
 
+// A close indexed match is served when the live (Deezer) budget is spent, so
+// players keep working. Stricter than "any hit": title and artist still have
+// to look like the same song (the verified bar, minus the 0.7 overall score).
+const FUZZY_FALLBACK_MIN_SCORE = 0.5;
+const FUZZY_HIT_TTL_MS = 5 * 60_000;
+const FUZZY_MISS_TTL_MS = 2 * 60_000;
+const FUZZY_QUERY_CACHE_MAX = 2_000;
+
+const FUZZY_NOT_FOUND =
+  "No matching track found for this title, artist, and duration.";
+
+type FuzzyLookup =
+  | { kind: "hit"; trackId: string; score: number; cachedInDb: boolean }
+  | { kind: "miss" };
+
+function fuzzyQueryKey(
+  title: string,
+  artist?: string,
+  album?: string,
+  durationMs?: number,
+): string {
+  const norm = (value: string) =>
+    normalizeSongTitle(value).cleanTitle || value.trim().toLowerCase();
+  const duration =
+    durationMs && durationMs > 0 ? String(Math.round(durationMs / 1000)) : "";
+  return [norm(title), artist ? norm(artist) : "", album ? norm(album) : "", duration].join(
+    "\0",
+  );
+}
+
+function canServeFuzzyFallback(
+  match: ResolvedLink | null | undefined,
+  track: Track | undefined,
+): track is Track {
+  if (!track || !match || match.notAvailable) return false;
+  const titleScore = match.breakdown?.titleScore ?? 0;
+  const artistScore = match.breakdown?.artistScore ?? 0;
+  return (
+    (match.score ?? 0) >= FUZZY_FALLBACK_MIN_SCORE &&
+    titleScore >= 0.6 &&
+    artistScore >= 0.4
+  );
+}
+
 @Injectable()
 export class LyricsQueryService {
   private lyricsEngine: LyricsEngine;
   private readonly logger = new Logger(LyricsQueryService.name);
+  // Deezer search + sync results for a normalized title/artist/album/duration,
+  // so the same miss is not looked up live for every client. Concurrent lookups
+  // of the same key share one in-flight promise.
+  private readonly fuzzyQueryCache = new Map<
+    string,
+    { expiresAt: number; value: FuzzyLookup }
+  >();
+  private readonly fuzzyInFlight = new Map<string, Promise<FuzzyLookup>>();
 
   constructor(
     @Inject(DATABASE_CONNECTION) private readonly db: DatabaseClient,
@@ -215,7 +269,10 @@ export class LyricsQueryService {
 
   // Fuzzy lyrics lookup from loose metadata:
   // 1. best-scoring indexed track that has lyrics (cached rate limit)
-  // 2. otherwise the best Deezer match, synced into the DB like any other track (uncached rate limit)
+  // 2. a recent live result for this same query (hit or 404), shared across clients
+  // 3. otherwise the best Deezer match, synced into the DB like any other track
+  //    (uncached rate limit). If that budget is spent, a close indexed match is
+  //    returned instead of 429.
   async getLyricsByFuzzy(
     query: {
       title: string;
@@ -286,17 +343,131 @@ export class LyricsQueryService {
       };
     }
 
-    // Step 2: Deezer lookup, then normal sync + cache
-    this.ipRateLimiter.consume(clientIp, "uncached");
+    const cacheKey = fuzzyQueryKey(query.title, query.artist, query.album, durationMs);
+    const remembered = this.getFuzzyQueryCache(cacheKey);
+    if (remembered?.kind === "miss") {
+      throw new NotFoundException(FUZZY_NOT_FOUND);
+    }
+    if (remembered?.kind === "hit") {
+      const cached = await this.fuzzyHitResult(
+        remembered,
+        format,
+        query.layers,
+        true,
+      );
+      if (cached) return cached;
+    }
+
+    const inFlight = this.fuzzyInFlight.get(cacheKey);
+    if (inFlight) {
+      return this.fuzzyLookupResult(await inFlight, format, query.layers, true);
+    }
+
+    if (!this.ipRateLimiter.tryConsume(clientIp, "uncached")) {
+      if (dbMatch && canServeFuzzyFallback(dbMatch, dbTrack)) {
+        return {
+          result: await this.formatTrackLyrics(dbTrack, format, query.layers),
+          score: dbMatch.score ?? 0,
+          trackId: dbTrack.id,
+          cachedInDb: true,
+        };
+      }
+      this.ipRateLimiter.consume(clientIp, "uncached");
+    }
+
+    const flight = (async (): Promise<FuzzyLookup> => {
+      const outcome = await this.fuzzyFromDeezer(query, metadata, clientIp);
+      this.setFuzzyQueryCache(cacheKey, outcome);
+      return outcome;
+    })();
+    this.fuzzyInFlight.set(cacheKey, flight);
+    try {
+      const outcome = await flight;
+      return this.fuzzyLookupResult(
+        outcome,
+        format,
+        query.layers,
+        outcome.kind === "hit" && outcome.cachedInDb,
+      );
+    } finally {
+      this.fuzzyInFlight.delete(cacheKey);
+    }
+  }
+
+  private getFuzzyQueryCache(key: string): FuzzyLookup | undefined {
+    const entry = this.fuzzyQueryCache.get(key);
+    if (!entry) return undefined;
+    if (entry.expiresAt <= Date.now()) {
+      this.fuzzyQueryCache.delete(key);
+      return undefined;
+    }
+    this.fuzzyQueryCache.delete(key);
+    this.fuzzyQueryCache.set(key, entry);
+    return entry.value;
+  }
+
+  private setFuzzyQueryCache(key: string, value: FuzzyLookup): void {
+    const ttl = value.kind === "miss" ? FUZZY_MISS_TTL_MS : FUZZY_HIT_TTL_MS;
+    if (this.fuzzyQueryCache.has(key)) this.fuzzyQueryCache.delete(key);
+    this.fuzzyQueryCache.set(key, { expiresAt: Date.now() + ttl, value });
+    while (this.fuzzyQueryCache.size > FUZZY_QUERY_CACHE_MAX) {
+      const oldest = this.fuzzyQueryCache.keys().next().value;
+      if (!oldest) break;
+      this.fuzzyQueryCache.delete(oldest);
+    }
+  }
+
+  private async trackRowById(id: string): Promise<Track | undefined> {
+    const [row] = await this.db
+      .select(trackColumnsWithoutLyrics)
+      .from(tracks)
+      .where(eq(tracks.id, id))
+      .limit(1);
+    return row;
+  }
+
+  private async fuzzyHitResult(
+    outcome: Extract<FuzzyLookup, { kind: "hit" }>,
+    format: string,
+    layers: LyricLayerRequest | undefined,
+    cachedInDb: boolean,
+  ) {
+    const track = await this.trackRowById(outcome.trackId);
+    if (!track || !this.trackLyrics.hasLyrics(track)) return undefined;
+    return {
+      result: await this.formatTrackLyrics(track, format, layers),
+      score: outcome.score,
+      trackId: track.id,
+      cachedInDb,
+    };
+  }
+
+  private async fuzzyLookupResult(
+    outcome: FuzzyLookup,
+    format: string,
+    layers: LyricLayerRequest | undefined,
+    cachedInDb: boolean,
+  ) {
+    if (outcome.kind === "miss") {
+      throw new NotFoundException(FUZZY_NOT_FOUND);
+    }
+    const found = await this.fuzzyHitResult(outcome, format, layers, cachedInDb);
+    if (!found) throw new NotFoundException(FUZZY_NOT_FOUND);
+    return found;
+  }
+
+  private async fuzzyFromDeezer(
+    query: { title: string; artist?: string },
+    metadata: ResolverTrackMetadata,
+    clientIp: string,
+  ): Promise<FuzzyLookup> {
     const link = await new DeezerAdapter().search(
       [query.artist, query.title].filter(Boolean).join(" "),
       metadata,
       { timeout: 8000, retries: 1 },
     );
     if (!link?.id || !link.isVerified || link.notAvailable) {
-      throw new NotFoundException(
-        "No matching track found for this title, artist, and duration.",
-      );
+      return { kind: "miss" };
     }
 
     let track = await this.platformIds.findByPlatformId("deezer", link.id);
@@ -310,9 +481,9 @@ export class LyricsQueryService {
       );
     }
     return {
-      result: await this.formatTrackLyrics(track, format, query.layers),
-      score: link.score ?? 0,
+      kind: "hit",
       trackId: track.id,
+      score: link.score ?? 0,
       cachedInDb,
     };
   }

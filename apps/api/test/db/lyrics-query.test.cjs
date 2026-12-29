@@ -1,5 +1,6 @@
 const assert = require("node:assert/strict");
 const { beforeEach, mock, test } = require("node:test");
+const { HttpException, HttpStatus } = require("@nestjs/common");
 const { tracks } = require("@repo/database");
 const { DeezerAdapter } = require("@repo/music-resolver");
 const { createTracks } = require("../helpers/tracks.cjs");
@@ -68,6 +69,76 @@ test("a lookup never answers with another song that shares the title", async () 
   await assert.rejects(
     lyricsQuery.getLyricsByFuzzy({ title: "Northern Lights", artist: "Low Tide", duration: 220 }),
     (err) => err.getStatus() === 404,
+  );
+});
+
+test("the same live miss is looked up once, even for overlapping requests", async (t) => {
+  let searches = 0;
+  t.mock.method(DeezerAdapter.prototype, "search", async () => {
+    searches += 1;
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    return null;
+  });
+  const query = { title: "Glass Harbor", artist: "Nimbus" };
+
+  const results = await Promise.allSettled([
+    lyricsQuery.getLyricsByFuzzy(query),
+    lyricsQuery.getLyricsByFuzzy(query),
+    lyricsQuery.getLyricsByFuzzy(query),
+  ]);
+
+  assert.equal(searches, 1);
+  assert.ok(results.every((result) => result.status === "rejected" && result.reason.getStatus() === 404));
+});
+
+test("a live miss is remembered, so the next identical lookup skips Deezer", async (t) => {
+  let searches = 0;
+  t.mock.method(DeezerAdapter.prototype, "search", async () => {
+    searches += 1;
+    return null;
+  });
+  const query = { title: "Paper Kites", artist: "Nimbus" };
+
+  await assert.rejects(() => lyricsQuery.getLyricsByFuzzy(query), (err) => err.getStatus() === 404);
+  await assert.rejects(() => lyricsQuery.getLyricsByFuzzy(query), (err) => err.getStatus() === 404);
+  assert.equal(searches, 1);
+});
+
+test("when live lookups are spent, a close stored song is still returned", async (t) => {
+  const stored = await storedTrack({ title: "Quiet Hours" });
+  t.mock.method(stubs.ipRateLimiter, "tryConsume", () => false);
+  t.mock.method(stubs.ipRateLimiter, "consume", (_ip, type) => {
+    if (type === "uncached") {
+      throw new HttpException(
+        { statusCode: HttpStatus.TOO_MANY_REQUESTS, message: "uncached" },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+  });
+
+  const found = await lyricsQuery.getLyricsByFuzzy({
+    title: "Quiet Hours",
+    artist: "Aurora Vale",
+    duration: 245,
+  });
+  assert.equal(found.trackId, stored.id);
+  assert.equal(found.cachedInDb, true);
+});
+
+test("when live lookups are spent and nothing stored is close, the lookup is refused", async (t) => {
+  t.mock.method(stubs.ipRateLimiter, "tryConsume", () => false);
+  t.mock.method(stubs.ipRateLimiter, "consume", (_ip, type) => {
+    if (type === "uncached") {
+      throw new HttpException(
+        { statusCode: HttpStatus.TOO_MANY_REQUESTS, message: "uncached" },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+  });
+
+  await assert.rejects(
+    lyricsQuery.getLyricsByFuzzy({ title: "No Such Song Anywhere", artist: "Nobody" }),
+    (err) => err.getStatus() === 429,
   );
 });
 
