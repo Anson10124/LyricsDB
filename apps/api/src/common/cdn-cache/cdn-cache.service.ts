@@ -14,13 +14,14 @@ import type { Response } from "express";
 import { type Observable, tap } from "rxjs";
 
 // How long a CDN (Cloudflare in production) may keep a public GET response.
-// Only responses that set Cache-Control are cached there at all, and errors
-// never set it, so a 404 or 429 is never shared.
+// Only responses that set Cache-Control are cached there at all. A lyrics 404
+// is kept briefly; 429 and 5xx never set it, so those are never shared.
 export interface CdnCachePolicy {
   // Seconds a shared cache may serve it (s-maxage)
   sMaxAge: number;
   // Seconds a browser may keep it without asking again. 0 (the default) makes
   // browsers revalidate every time, so a reload after an edit shows it.
+  // Lyrics set a longer browser TTL (see lyricsWord / lyricsLine).
   maxAge?: number;
   // Seconds a shared cache may keep serving a stale copy while it refetches
   staleWhileRevalidate?: number;
@@ -87,10 +88,20 @@ export function CdnCache(policy: CdnCachePolicy): MethodDecorator {
 // Policies by kind of data. Track data is purged when it changes, if purging
 // is set up; without it, it is only kept a minute, as before.
 export const CDN_POLICIES = {
-  // A track, its lyrics, or a lookup that resolved to one, when changes purge it
+  // A track, or a lookup that resolved to one, when changes purge it
   trackPurged: { sMaxAge: 3600, staleWhileRevalidate: 60 },
   // The same without purging: an edit shows within about two minutes
   trackUnpurged: { sMaxAge: 60, staleWhileRevalidate: 60 },
+  // Word-synced lyrics: Cloudflare 30 days, browsers 1 day
+  lyricsWord: { sMaxAge: 30 * 24 * 60 * 60, maxAge: 24 * 60 * 60 },
+  // Line-synced or plain lyrics: Cloudflare 1 day, browsers 1 hour
+  lyricsLine: { sMaxAge: 24 * 60 * 60, maxAge: 60 * 60 },
+  // Fuzzy lookup that hit a track already in the library
+  lyricsFuzzyStored: { sMaxAge: 7 * 24 * 60 * 60, maxAge: 60 * 60 },
+  // Fuzzy lookup that fetched and saved the track on this request
+  lyricsFuzzyNew: { sMaxAge: 24 * 60 * 60, maxAge: 60 * 60 },
+  // Lyrics 404: Cloudflare 10 minutes, browsers 2 minutes
+  lyricsNotFound: { sMaxAge: 10 * 60, maxAge: 2 * 60 },
   // Keyword search: new tracks should turn up quickly
   search: { sMaxAge: 60, staleWhileRevalidate: 60 },
   // Previous / next track by date added: only moves when tracks are added

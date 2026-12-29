@@ -54,6 +54,7 @@ import {
   TrackVersionsResponseDto,
 } from "./dto/track-response.dto";
 import {
+  cacheLyricsNotFound,
   lyricsCachePolicy,
   lyricsEventStream,
   sendLyricsResponse,
@@ -803,20 +804,23 @@ export class TracksController {
     @ClientIp() clientIp: string,
     @Res() res?: Response,
   ) {
-    const result = await this.tracksService.getLyrics(
-      {
-        trackId,
-        format: query.format || "json",
-        layers: layerRequestOf(query),
-      },
-      clientIp,
-    );
-    // A CDN may share stored lyrics until the track changes (or briefly, when
-    // changes can't purge it). Browsers always revalidate, so someone reloading
-    // after an edit sees it. Errors (not found, rate limited) never reach here
-    // and aren't cached.
-    setCdnCache(res, lyricsCachePolicy(result, this.trackPolicy()), [result.trackId]);
-    return sendLyricsResponse(result, res);
+    try {
+      const result = await this.tracksService.getLyrics(
+        {
+          trackId,
+          format: query.format || "json",
+          layers: layerRequestOf(query),
+        },
+        clientIp,
+      );
+      // Word-synced lyrics stay longer than line-synced or plain ones. A 404 is
+      // kept briefly; 429 and 5xx are not cached.
+      setCdnCache(res, lyricsCachePolicy(result), [result.trackId]);
+      return sendLyricsResponse(result, res);
+    } catch (err) {
+      cacheLyricsNotFound(res, err);
+      throw err;
+    }
   }
 
   // A track's layers, matched to its current lyrics

@@ -84,8 +84,10 @@ test("headers name each choice, and an unavailable one is cached briefly", () =>
   sendLyricsResponse({ content: [], contentType: "application/json", layers: choices }, res);
   assert.equal(headers["X-Lyrics-Translation"], "unavailable");
   assert.equal(headers["X-Lyrics-Pronunciation"], "ja-Latn; source=netease; authorship=unknown");
-  assert.equal(lyricsCachePolicy({ layers: choices }, CDN_POLICIES.trackPurged), CDN_POLICIES.trackUnpurged);
-  assert.equal(lyricsCachePolicy({}, CDN_POLICIES.trackPurged), CDN_POLICIES.trackPurged);
+  assert.equal(lyricsCachePolicy({ layers: choices, lyricsType: "word" }), CDN_POLICIES.trackUnpurged);
+  assert.equal(lyricsCachePolicy({ lyricsType: "word" }), CDN_POLICIES.lyricsWord);
+  assert.equal(lyricsCachePolicy({ lyricsType: "line" }), CDN_POLICIES.lyricsLine);
+  assert.equal(lyricsCachePolicy({ lyricsType: "plain" }), CDN_POLICIES.lyricsLine);
 });
 
 test("the query parameters are validated and parsed", () => {

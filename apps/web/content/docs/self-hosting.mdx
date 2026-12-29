@@ -273,15 +273,15 @@ Turning on **Tiered Cache** (Caching → Tiered Cache) helps too. Don't cache HT
 
 ### CDN caching and purging (optional)
 
-Every successful public `GET` (track lookups, lyrics, search, the resolver and so on) says how long a CDN may share it, and tags it with the track it shows. The full list is in [Caching](/docs/api-overview#caching). Browsers are always told `max-age=0`, so they check again on every load and a reload shows the newest copy the CDN has. Errors, streams, admin routes, `POST` requests and the editor's lookups are never marked cacheable.
+Every successful public `GET` (track lookups, lyrics, search, the resolver and so on) says how long a CDN may share it, and tags it with the track it shows. The full list is in [Caching](/docs/api-overview#caching). Most routes tell browsers `max-age=0`, so they check again on every load. Lyrics tell browsers to keep a copy for a day (word-synced) or an hour (line-synced or plain). Lyrics `404`s are kept briefly. `429` and `5xx` responses, streams, admin routes, `POST` requests and the editor's lookups are never marked cacheable.
 
 How long track data stays cached depends on your setup:
 
 | Your setup | What happens |
 | :--- | :--- |
 | No CDN in front | Nothing changes. The headers are harmless and browsers still check again every time. |
-| Cloudflare with the cache rules above, no purge token | Track data and lyrics are cached for **60 seconds** (plus up to 60 seconds of stale-while-revalidate). After an edit, people see the new version within about 1 to 2 minutes. |
-| Cloudflare with `CLOUDFLARE_ZONE_ID` and `CLOUDFLARE_PURGE_TOKEN` set | Track data and lyrics are cached for **an hour**, and the API purges a track from the cache as soon as it's edited, reverted, verified, unverified or refreshed, so changes show within seconds. |
+| Cloudflare with the cache rules above, no purge token | Track data is cached for **60 seconds** (plus up to 60 seconds of stale-while-revalidate). After an edit, people see the new version within about 1 to 2 minutes. Lyrics still use the longer TTLs in [Caching](/docs/api-overview#caching). |
+| Cloudflare with `CLOUDFLARE_ZONE_ID` and `CLOUDFLARE_PURGE_TOKEN` set | Track data is cached for **an hour**, and the API purges a track from the cache as soon as it's edited, reverted, verified, unverified or refreshed, so changes show within seconds. Lyrics stay cached for up to 30 days at the edge, and a purge still drops that track as soon as it changes. Browsers may keep word-synced lyrics for a day. |
 
 To turn purging on:
 
@@ -453,7 +453,7 @@ Every setting is optional for a local run. [`.env.example`](https://github.com/A
 | Variable | Default | What it does |
 | :--- | :--- | :--- |
 | `CLOUDFLARE_ZONE_ID` | *(empty)* | Optional. Your Cloudflare zone's ID, for purging cached API responses when a track changes. |
-| `CLOUDFLARE_PURGE_TOKEN` | *(empty)* | Optional. A Cloudflare API token with only **Zone → Cache Purge → Purge**. With both set, track data is cached for an hour and purged on change; without them, for 60 seconds. See [CDN caching and purging](#cdn-caching-and-purging-optional). |
+| `CLOUDFLARE_PURGE_TOKEN` | *(empty)* | Optional. A Cloudflare API token with only **Zone → Cache Purge → Purge**. With both set, track data is cached for an hour and purged on change; without them, for 60 seconds. Lyrics use the longer TTLs in [Caching](/docs/api-overview#caching). See [CDN caching and purging](#cdn-caching-and-purging-optional). |
 
 ### Optional sources
 

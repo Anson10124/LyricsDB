@@ -2,7 +2,6 @@ import {
   Controller,
   Get,
   MessageEvent,
-  Optional,
   Query,
   Res,
   Sse,
@@ -21,6 +20,7 @@ import { Observable } from "rxjs";
 import { SUPPORTED_LYRIC_FORMATS } from "@repo/types";
 import { LyricsQueryService } from "./lyrics-query.service";
 import {
+  cacheLyricsNotFound,
   lyricsCachePolicy,
   lyricsEventStream,
   sendLyricsResponse,
@@ -34,11 +34,7 @@ import {
   TrackStreamQueryDto,
 } from "./dto/track-query.dto";
 import { ClientIp } from "../common/decorators/client-ip.decorator";
-import {
-  CDN_POLICIES,
-  CdnCacheService,
-  setCdnCache,
-} from "../common/cdn-cache/cdn-cache.service";
+import { setCdnCache } from "../common/cdn-cache/cdn-cache.service";
 
 const SUPPORTED_FORMATS = SUPPORTED_LYRIC_FORMATS;
 
@@ -46,10 +42,7 @@ const SUPPORTED_FORMATS = SUPPORTED_LYRIC_FORMATS;
 @ApiTags("Tracks")
 @Controller(["api", ""])
 export class LyricsController {
-  constructor(
-    private readonly lyricsQuery: LyricsQueryService,
-    @Optional() private readonly cdnCache?: CdnCacheService,
-  ) {}
+  constructor(private readonly lyricsQuery: LyricsQueryService) {}
 
   @ApiTags("Lyrics")
   @ApiOperation({
@@ -230,24 +223,17 @@ export class LyricsController {
     @ClientIp() clientIp: string,
     @Res() res?: Response,
   ) {
-    const result = await this.lyricsQuery.findLyrics(
-      { ...query, layers: layerRequestOf(query) },
-      clientIp,
-    );
-    // A keyword search (q) may pick another track as tracks are added, so it
-    // is kept briefly; a platform ID or URL always means the same track
-    const byKeyword = Boolean(query.q && !query.url && !(query.platform && query.id));
-    setCdnCache(
-      res,
-      lyricsCachePolicy(
-        result,
-        byKeyword
-          ? CDN_POLICIES.search
-          : (this.cdnCache?.trackPolicy() ?? CDN_POLICIES.trackUnpurged),
-      ),
-      [result.trackId],
-    );
-    return sendLyricsResponse(result, res);
+    try {
+      const result = await this.lyricsQuery.findLyrics(
+        { ...query, layers: layerRequestOf(query) },
+        clientIp,
+      );
+      setCdnCache(res, lyricsCachePolicy(result), [result.trackId]);
+      return sendLyricsResponse(result, res);
+    } catch (err) {
+      cacheLyricsNotFound(res, err);
+      throw err;
+    }
   }
 
   @ApiTags("Lyrics")
@@ -295,18 +281,27 @@ export class LyricsController {
     @ClientIp() clientIp: string,
     @Res() res?: Response,
   ) {
-    const { result, score, trackId, cachedInDb } =
-      await this.lyricsQuery.getLyricsByFuzzy(
-        { ...query, layers: layerRequestOf(query) },
-        clientIp,
+    try {
+      const { result, score, trackId, cachedInDb } =
+        await this.lyricsQuery.getLyricsByFuzzy(
+          { ...query, layers: layerRequestOf(query) },
+          clientIp,
+        );
+      res?.setHeader("X-Match-Score", score.toFixed(3));
+      res?.setHeader("X-Match-Track-Id", trackId);
+      res?.setHeader("X-Cached-In-DB", String(cachedInDb));
+      // Share successes even when this request saved the track, so a stampede
+      // of the same title doesn't each pay a live lookup. X-Cached-In-DB may be
+      // false on the copy the CDN keeps for a day.
+      setCdnCache(
+        res,
+        lyricsCachePolicy(result, { fuzzy: true, cachedInDb }),
+        [trackId],
       );
-    res?.setHeader("X-Match-Score", score.toFixed(3));
-    res?.setHeader("X-Match-Track-Id", trackId);
-    res?.setHeader("X-Cached-In-DB", String(cachedInDb));
-    // Share successes even when this request saved the track, so a stampede
-    // of the same title doesn't each pay a live lookup. X-Cached-In-DB may be
-    // false on the copy the CDN keeps for a minute.
-    setCdnCache(res, lyricsCachePolicy(result, CDN_POLICIES.search), [trackId]);
-    return sendLyricsResponse(result, res);
+      return sendLyricsResponse(result, res);
+    } catch (err) {
+      cacheLyricsNotFound(res, err);
+      throw err;
+    }
   }
 }

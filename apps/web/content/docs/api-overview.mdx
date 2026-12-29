@@ -247,12 +247,17 @@ The API caches in three places, so repeat requests are cheap:
 
 1. **The database.** Once a song is found, it's stored, and every later lookup is a quick database read that counts against the generous cached [rate limit](/docs/rate-limits).
 2. **In memory.** Library stats are worked out at most once a minute, the activity track count is shared, platform searches are kept for 10 minutes and lyrics-candidate lists for 5 minutes.
-3. **The CDN.** Successful responses to public `GET` routes say how long a CDN in front of the API may share them. `max-age=0` means browsers check again every time, so a reload always shows the latest version the CDN has.
+3. **The CDN.** Successful responses to public `GET` routes say how long a CDN in front of the API may share them. Most routes use `max-age=0`, so browsers check again every time. Lyrics set a longer browser TTL, listed below.
 
 | Route | `Cache-Control` |
 | :--- | :--- |
-| `GET /api/tracks/{id}`, `GET /api/tracks/{id}/lyrics`, `GET /api/tracks/{id}/layers`, `GET /api/tracks?platform=…&id=…` (or `url=`), `GET /api/lyrics?platform=…&id=…` (or `url=`) | `public, max-age=0, s-maxage=3600, stale-while-revalidate=60` when the server purges a track from the CDN as soon as it's edited, reverted, verified or refreshed ([how to set that up](/docs/self-hosting#cache-rules)). Without purging, `s-maxage=60`. Lyrics where a requested language [wasn't available](#translations-and-pronunciations), and a layer list that is empty, always get `s-maxage=60`. |
-| `GET /api/tracks/search`, `GET /api/lyrics?q=…`, `GET /api/lyrics/fuzzy` | `public, max-age=0, s-maxage=60, stale-while-revalidate=60` (a fuzzy lookup that just saved a new track isn't cached) |
+| `GET /api/lyrics` and `GET /api/tracks/{id}/lyrics`, word-synced | `public, max-age=86400, s-maxage=2592000` (Cloudflare 30 days, browsers 1 day) |
+| `GET /api/lyrics` and `GET /api/tracks/{id}/lyrics`, line-synced or plain | `public, max-age=3600, s-maxage=86400` (Cloudflare 1 day, browsers 1 hour) |
+| `GET /api/lyrics/fuzzy`, successful, track already stored | `public, max-age=3600, s-maxage=604800` (Cloudflare 7 days, browsers 1 hour) |
+| `GET /api/lyrics/fuzzy`, successful, track just saved | `public, max-age=3600, s-maxage=86400` (Cloudflare 1 day, browsers 1 hour) |
+| Lyrics `404` | `public, max-age=120, s-maxage=600` (Cloudflare 10 minutes, browsers 2 minutes) |
+| `GET /api/tracks/{id}`, `GET /api/tracks/{id}/layers`, `GET /api/tracks?platform=…&id=…` (or `url=`) | `public, max-age=0, s-maxage=3600, stale-while-revalidate=60` when the server purges a track from the CDN as soon as it's edited, reverted, verified or refreshed ([how to set that up](/docs/self-hosting#cache-rules)). Without purging, `s-maxage=60`. A layer list that is empty, and lyrics where a requested language [wasn't available](#translations-and-pronunciations), always get `s-maxage=60`. |
+| `GET /api/tracks/search` | `public, max-age=0, s-maxage=60, stale-while-revalidate=60` |
 | `GET /api/artists`, `GET /api/artists/{id}`, `GET /api/artists/{id}/tracks` | `public, max-age=0, s-maxage=60, stale-while-revalidate=60` |
 | `GET /api/tracks/{id}/neighbors` | `public, max-age=0, s-maxage=300, stale-while-revalidate=300` |
 | `GET /api/tracks/{id}/preview` | `public, max-age=3600, s-maxage=86400` (`max-age=600, s-maxage=600` for a `204` with no preview) |
@@ -262,7 +267,7 @@ The API caches in three places, so repeat requests are cheap:
 | `GET /api/activity/count` | `public, max-age=0, s-maxage=30, stale-while-revalidate=30` |
 | `GET /api/turnstile/config` | `public, max-age=300, s-maxage=300` |
 
-Errors, streams, admin routes, `POST` requests, the editor's platform search and lyrics candidates, health and provider status are sent without `Cache-Control`, so they're always fresh. Cached responses also carry a `Cache-Tag` header (`lyricsdb-api`, plus `lyricsdb-track-{id}` for the track they show), which Cloudflare uses for purging and doesn't pass on. If you run your own instance behind Cloudflare, the [Self-Hosting Guide](/docs/self-hosting#cloudflare) has cache rules that follow these headers.
+`429` and `5xx` responses, streams, admin routes, `POST` requests, the editor's platform search and lyrics candidates, health and provider status are sent without `Cache-Control`, so they're always fresh. Cached responses also carry a `Cache-Tag` header (`lyricsdb-api`, plus `lyricsdb-track-{id}` for the track they show), which Cloudflare uses for purging and doesn't pass on. If you run your own instance behind Cloudflare, the [Self-Hosting Guide](/docs/self-hosting#cloudflare) has cache rules that follow these headers.
 
 ## CORS
 

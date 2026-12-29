@@ -65,11 +65,13 @@ import {
 export type TrackLyricsResult = FormattedLyricsResult & {
   trackId: string;
   layers?: LyricLayerChoice[];
+  lyricsType?: Track["lyricsType"];
 };
 
 // Formatted lyrics and, when the request asked for any, the layers it got
 export type FormattedWithLayers = FormattedLyricsResult & {
   layers?: LyricLayerChoice[];
+  lyricsType?: Track["lyricsType"];
 };
 
 // A close indexed match is served when the live (Deezer) budget is spent, so
@@ -227,7 +229,10 @@ export class LyricsQueryService {
       throw new NotFoundException("Lyrics not available for this track.");
     }
 
-    return this.formatWithLayers(track, rawLyrics, format, layers);
+    return {
+      ...(await this.formatWithLayers(track, rawLyrics, format, layers)),
+      lyricsType: track.lyricsType,
+    };
   }
 
   // Formats lyrics with the translation and pronunciation a request chose. A

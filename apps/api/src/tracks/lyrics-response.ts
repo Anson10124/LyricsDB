@@ -1,4 +1,9 @@
-import { HttpException, Logger, type MessageEvent } from "@nestjs/common";
+import {
+  HttpException,
+  Logger,
+  NotFoundException,
+  type MessageEvent,
+} from "@nestjs/common";
 import type { Response } from "express";
 import { Observable } from "rxjs";
 import type {
@@ -8,7 +13,11 @@ import type {
 } from "@repo/types";
 import { layerRequestOf, type TrackStreamQueryDto } from "./dto/track-query.dto";
 import { layerChoiceHeader } from "./lyric-layers.service";
-import { CDN_POLICIES, type CdnCachePolicy } from "../common/cdn-cache/cdn-cache.service";
+import {
+  CDN_POLICIES,
+  setCdnCache,
+  type CdnCachePolicy,
+} from "../common/cdn-cache/cdn-cache.service";
 import type { LyricsQueryService } from "./lyrics-query.service";
 import { publicErrorMessage } from "../common/filters/public-error";
 
@@ -75,17 +84,40 @@ const LAYER_HEADERS = {
   pronunciation: "X-Lyrics-Pronunciation",
 } as const;
 
-// How long a CDN may keep lyrics. When a requested language wasn't there, the
-// answer is only kept briefly: the layer may be saved moments later (a resolve
-// stores layers just after the track), and adding one doesn't purge the cache.
+// How long a CDN and browsers may keep lyrics. Word-synced copies last longer
+// than line-synced or plain ones. A fuzzy hit on a stored track lasts a week;
+// one that just saved the track lasts a day. When a requested language wasn't
+// there, the answer is only kept briefly: the layer may be saved moments later
+// (a resolve stores layers just after the track), and adding one doesn't purge
+// the cache.
 export function lyricsCachePolicy(
-  result: { layers?: LyricLayerChoice[] },
-  policy: CdnCachePolicy,
+  result: {
+    layers?: LyricLayerChoice[];
+    lyricsType?: string | null;
+  },
+  options: { fuzzy?: boolean; cachedInDb?: boolean } = {},
 ): CdnCachePolicy {
-  return result.layers?.some((choice) => choice.status === "unavailable") &&
-    policy.sMaxAge > CDN_POLICIES.trackUnpurged.sMaxAge
+  const policy = options.fuzzy
+    ? options.cachedInDb === false
+      ? CDN_POLICIES.lyricsFuzzyNew
+      : CDN_POLICIES.lyricsFuzzyStored
+    : result.lyricsType === "word"
+      ? CDN_POLICIES.lyricsWord
+      : CDN_POLICIES.lyricsLine;
+  return result.layers?.some((choice) => choice.status === "unavailable")
     ? CDN_POLICIES.trackUnpurged
     : policy;
+}
+
+// A lyrics 404 is kept briefly so a missing song doesn't hit the origin on
+// every retry. 429 and 5xx stay uncached.
+export function cacheLyricsNotFound(
+  res: Pick<Response, "setHeader"> | undefined,
+  err: unknown,
+): void {
+  if (err instanceof NotFoundException) {
+    setCdnCache(res, CDN_POLICIES.lyricsNotFound);
+  }
 }
 
 // Sends formatted lyrics with the content type of their format, and which
