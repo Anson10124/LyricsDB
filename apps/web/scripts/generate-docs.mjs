@@ -16,6 +16,7 @@ const PAGES = {
   'tracks/postTrack': { op: 'TracksController_postTrack', title: 'Get or synchronize a track (POST body)' },
   'tracks/getTrackById': { op: 'TracksController_getById' },
   'tracks/searchTracks': { op: 'TracksController_search' },
+  'tracks/checkTracksExist': { op: 'TracksController_exists', title: 'Check which track IDs are stored' },
   'tracks/getNeighbors': { op: 'TracksController_getNeighbors' },
   'tracks/getPreview': { op: 'TracksController_getPreview' },
   'tracks/editTrack': { op: 'TracksController_edit' },

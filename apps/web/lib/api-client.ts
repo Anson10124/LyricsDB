@@ -527,6 +527,48 @@ export async function fetchTrackLyrics(
   return res.text();
 }
 
+/** A stored match from `POST /api/tracks/exists`. */
+export interface LibraryTrackMatch {
+  platform: string;
+  id: string;
+  trackId: string;
+  hasLyrics: boolean;
+}
+
+/**
+ * Which of these platform IDs are already stored. One request for the whole
+ * batch, from the visitor's browser so the API's per-IP limits apply to them.
+ */
+export async function findLibraryTracks(
+  ids: Array<{ platform: string; id: string }>,
+  signal?: AbortSignal,
+): Promise<LibraryTrackMatch[]> {
+  const unique = new Map<string, { platform: string; id: string }>();
+  for (const ref of ids) {
+    const platform = ref.platform.trim();
+    const id = ref.id.trim();
+    if (!platform || !id) continue;
+    unique.set(`${platform}:${id}`, { platform, id });
+  }
+  if (unique.size === 0) return [];
+
+  const apiBase = getApiBaseUrl();
+  const res = await apiFetch(`${apiBase}/api/tracks/exists`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ids: [...unique.values()] }),
+    signal,
+  });
+  if (!res.ok) {
+    throw new Error(
+      res.status === 429
+        ? "Too many searches. Please wait a moment."
+        : "Failed to check the library",
+    );
+  }
+  return (await res.json()) as LibraryTrackMatch[];
+}
+
 /**
  * Fetches aggregate statistics about the cached track library.
  */

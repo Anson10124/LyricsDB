@@ -38,6 +38,7 @@ LyricsDB counts **cached lookups** (a quick database read) and **uncached lookup
 - `GET /api/tracks/:id` *(internal UUID lookup)*
 - `GET /api/tracks/:id/lyrics` *(retrieval from DB / S3 object storage)*
 - `GET /api/tracks/search` *(keyword search of stored tracks)*
+- `POST /api/tracks/exists` *(which platform IDs are already stored, and whether those tracks have lyrics)*
 - `GET /api/tracks/:id/neighbors`
 - `GET /api/lyrics` *(when lyrics are already cached)*
 - `GET /api/lyrics/fuzzy` *(the database search step)*

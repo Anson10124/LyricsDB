@@ -2203,6 +2203,98 @@
         ]
       }
     },
+    "/api/tracks/exists": {
+      "post": {
+        "description": "Looks up stored tracks by platform ID in one request (60 RPM/IP). Send up to 50 IDs from Spotify, Apple Music, Deezer, NetEase, QQ Music, YouTube, or ISRC. Each match returns the database ID and whether the track has lyrics. IDs that are not stored are left out.",
+        "operationId": "TracksController_exists[0]",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrackExistsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Stored matches: the requested ID, the database ID, and whether lyrics exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TrackExistsMatchDto"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Check which platform IDs are already stored",
+        "tags": [
+          "Tracks"
+        ]
+      }
+    },
+    "/tracks/exists": {
+      "post": {
+        "description": "Looks up stored tracks by platform ID in one request (60 RPM/IP). Send up to 50 IDs from Spotify, Apple Music, Deezer, NetEase, QQ Music, YouTube, or ISRC. Each match returns the database ID and whether the track has lyrics. IDs that are not stored are left out.",
+        "operationId": "TracksController_exists[1]",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrackExistsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Stored matches: the requested ID, the database ID, and whether lyrics exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TrackExistsMatchDto"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Check which platform IDs are already stored",
+        "tags": [
+          "Tracks"
+        ]
+      }
+    },
     "/api/tracks/{id}": {
       "get": {
         "description": "Retrieves sanitized track metadata by its internal PostgreSQL UUID (60 RPM/IP).",
@@ -6246,6 +6338,72 @@
           "hasLyrics",
           "createdAt",
           "updatedAt"
+        ]
+      },
+      "TrackExistsIdDto": {
+        "type": "object",
+        "properties": {
+          "platform": {
+            "type": "string",
+            "description": "Platform the ID belongs to: spotify, apple, deezer, netease, qq, youtube, or isrc",
+            "example": "deezer"
+          },
+          "id": {
+            "type": "string",
+            "description": "The platform track ID, or the ISRC",
+            "example": "3135556"
+          }
+        },
+        "required": [
+          "platform",
+          "id"
+        ]
+      },
+      "TrackExistsDto": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "description": "Platform IDs to look up, up to 50. Any ID stored for a track matches, including aliases.",
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrackExistsIdDto"
+            }
+          }
+        },
+        "required": [
+          "ids"
+        ]
+      },
+      "TrackExistsMatchDto": {
+        "type": "object",
+        "properties": {
+          "platform": {
+            "type": "string",
+            "example": "deezer",
+            "description": "Platform of the ID that was checked: spotify, apple, deezer, netease, qq, youtube, or isrc"
+          },
+          "id": {
+            "type": "string",
+            "example": "3135556",
+            "description": "The platform ID, or ISRC, that was checked"
+          },
+          "trackId": {
+            "type": "string",
+            "example": "791f8b9b-9593-46ce-9852-b1801d88a5d1",
+            "description": "LyricsDB track ID"
+          },
+          "hasLyrics": {
+            "type": "boolean",
+            "example": true,
+            "description": "Whether the stored track has lyrics"
+          }
+        },
+        "required": [
+          "platform",
+          "id",
+          "trackId",
+          "hasLyrics"
         ]
       },
       "TrackNeighborsDto": {

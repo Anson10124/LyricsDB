@@ -35,6 +35,8 @@ export class AppService {
           getOrSync:
             "GET /api/tracks?platform={spotify|apple|deezer|netease|qq|youtube}&id={id} (or ?url={link})",
           search: "GET /api/tracks/search?q={search_term}&limit={limit}",
+          exists:
+            "POST /api/tracks/exists { ids: [{ platform, id }] }",
           getById: "GET /api/tracks/{id}",
         },
         lyrics: {

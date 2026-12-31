@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
@@ -25,7 +25,7 @@ import { cancelFlight, launchFlight } from "@/lib/artwork-flight";
 import { lyricsFromJson, seedTrackData } from "@/lib/track-data";
 import { fade, rise, spring, stagger } from "@/lib/motion";
 import { LiveActivityToaster } from "@/components/live-activity-toaster";
-import type { DeezerTrack } from "@/lib/deezer";
+import { lookupForHit, type SearchHit } from "@/lib/search";
 
 import { getLyricsStreamUrl } from "@/lib/api-client";
 
@@ -47,6 +47,10 @@ export function HomeView() {
     "search",
   );
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  // How far to slide the search cluster up so the results popup stays on screen
+  const [searchLift, setSearchLift] = useState(0);
+  const searchClusterRef = useRef<HTMLDivElement>(null);
+  const searchLiftRef = useRef(0);
   // The step-by-step timeline only shows for a real lookup, not a cache hit
   const [showTimeline, setShowTimeline] = useState(false);
   // The picked song's cover, where its flight to the track page starts
@@ -240,23 +244,32 @@ export function HomeView() {
     router.push(`/track/${track.id}`);
   };
 
-  const handleSelectTrack = (track: DeezerTrack, cover: HTMLElement | null) => {
+  const handleSelectTrack = (hit: SearchHit, cover: HTMLElement | null) => {
     launchFlight(cover, PICKED_FLIGHT_KEY);
-    startStream({
-      platform: "deezer",
-      id: String(track.id),
-      initialMeta: {
-        title: track.title || track.title_short,
-        artist: track.artist?.name,
-        durationMs: track.duration ? track.duration * 1000 : undefined,
-        artworkUrl:
-          track.album?.cover_big ||
-          track.album?.cover_medium ||
-          track.album?.cover_small,
-        platform: "deezer",
-        id: String(track.id),
-      },
-    });
+    const lookup = lookupForHit(hit);
+    const initialMeta = {
+      title: hit.title,
+      artist: hit.artist,
+      durationMs: hit.durationMs,
+      artworkUrl: hit.coverUrl,
+    };
+
+    if (lookup && "platform" in lookup) {
+      startStream({
+        platform: lookup.platform,
+        id: lookup.id,
+        initialMeta: {
+          ...initialMeta,
+          platform: lookup.platform,
+          id: lookup.id,
+        },
+      });
+      return;
+    }
+
+    if (lookup && "trackId" in lookup) {
+      router.push(`/track/${lookup.trackId}`);
+    }
   };
 
   useEffect(() => {
@@ -270,6 +283,119 @@ export function HomeView() {
     };
   }, []);
 
+  useLayoutEffect(() => {
+    if (!isDropdownOpen) {
+      searchLiftRef.current = 0;
+      setSearchLift(0);
+      return;
+    }
+
+    const cluster = searchClusterRef.current;
+    if (!cluster) return;
+
+    // Leave a little more room under the popup than a tight fit
+    const bottomGap = 56;
+    const headerGap = 96;
+    let observedPopup: Element | null = null;
+    let frame = 0;
+    const observer = new ResizeObserver(() => measure());
+
+    const visualLift = () => {
+      const transform = getComputedStyle(cluster).transform;
+      return transform === "none" ? 0 : -new DOMMatrix(transform).m42;
+    };
+
+    // Keep the popup inside the viewport while the search bar is still sliding up
+    const fitPopup = (popup: HTMLElement) => {
+      const top = popup.getBoundingClientRect().top;
+      const footer = popup.lastElementChild;
+      const footerHeight =
+        footer instanceof HTMLElement &&
+        footer !== popup.firstElementChild &&
+        getComputedStyle(footer).display !== "none"
+          ? footer.offsetHeight
+          : 0;
+      const listMax = Math.max(
+        120,
+        Math.floor(window.innerHeight - top - bottomGap - footerHeight),
+      );
+      popup.style.setProperty("--search-results-max", `${listMax}px`);
+    };
+
+    const measure = () => {
+      const popup = cluster.querySelector<HTMLElement>("[data-search-popup]");
+      if (!popup) return;
+      if (popup !== observedPopup) {
+        if (observedPopup) observer.unobserve(observedPopup);
+        observer.observe(popup);
+        observedPopup = popup;
+      }
+
+      const list = popup.firstElementChild;
+      const footer = popup.lastElementChild;
+      const footerHeight =
+        footer instanceof HTMLElement &&
+        footer !== list &&
+        getComputedStyle(footer).display !== "none"
+          ? footer.offsetHeight
+          : 0;
+      const listCap = Math.min(380, window.innerHeight * 0.48);
+      const naturalList =
+        list instanceof HTMLElement
+          ? Math.min(list.scrollHeight, listCap)
+          : popup.offsetHeight;
+      const naturalPopup = naturalList + footerHeight;
+
+      const lift = visualLift();
+      const bar = cluster.getBoundingClientRect();
+      const barBottom = bar.bottom + lift;
+      const barTop = bar.top + lift;
+      const needed = Math.max(
+        0,
+        Math.ceil(barBottom + 12 + naturalPopup - window.innerHeight + bottomGap),
+      );
+      // Keep the search bar below the fixed header. The subtitle stays put.
+      const maxLift = Math.max(0, Math.floor(barTop - headerGap));
+      const next = Math.min(needed, maxLift);
+      if (Math.abs(next - searchLiftRef.current) >= 2) {
+        searchLiftRef.current = next;
+        setSearchLift(next);
+      }
+      fitPopup(popup);
+    };
+
+    const follow = () => {
+      const popup = cluster.querySelector<HTMLElement>("[data-search-popup]");
+      if (popup) fitPopup(popup);
+      frame = requestAnimationFrame(follow);
+    };
+
+    measure();
+    observer.observe(cluster);
+    window.addEventListener("resize", measure);
+    frame = requestAnimationFrame(follow);
+    const html = document.documentElement;
+    const previousHtmlOverflow = html.style.overflow;
+    const previousBodyOverflow = document.body.style.overflow;
+    html.style.overflow = "hidden";
+    document.body.style.overflow = "hidden";
+    window.scrollTo(0, 0);
+    const keepTop = () => {
+      if (window.scrollY !== 0) window.scrollTo(0, 0);
+    };
+    window.addEventListener("scroll", keepTop);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+      window.removeEventListener("scroll", keepTop);
+      cancelAnimationFrame(frame);
+      html.style.overflow = previousHtmlOverflow;
+      document.body.style.overflow = previousBodyOverflow;
+      const popup = cluster.querySelector<HTMLElement>("[data-search-popup]");
+      popup?.style.removeProperty("--search-results-max");
+    };
+  }, [isDropdownOpen]);
+
   const isSearching = viewState === "search";
   const pickedStatus: PickedStatus = result
     ? "found"
@@ -278,7 +404,11 @@ export function HomeView() {
       : "looking";
 
   return (
-    <main className="relative min-h-svh overflow-x-hidden bg-background text-foreground">
+    <main
+      className={`relative min-h-svh bg-background text-foreground ${
+        isDropdownOpen ? "overflow-hidden" : "overflow-x-hidden"
+      }`}
+    >
       <SiteHeader tone={viewState === "lyrics" ? "overlay" : "default"} />
 
       <AnimatePresence mode="wait">
@@ -312,20 +442,34 @@ export function HomeView() {
               animate="show"
               className="relative z-30 flex w-full flex-col items-center gap-6"
             >
-              <motion.p
-                variants={rise}
-                className="max-w-xl text-center text-lg font-medium text-balance text-muted-foreground phone:text-base"
+              {/* Stays in place while the search bar lifts; fades so the bar can rise over it */}
+              <motion.div
+                animate={{ opacity: isDropdownOpen ? 0 : 1 }}
+                transition={fade}
+                aria-hidden={isDropdownOpen}
               >
-                Word-synced lyrics for any song. Search it, or paste a link from
-                Spotify, Apple Music, Deezer or YouTube.
-              </motion.p>
+                <motion.p
+                  variants={rise}
+                  className="max-w-xl text-center text-lg font-medium text-balance text-muted-foreground phone:text-base"
+                >
+                  Word-synced lyrics for any song. Search it, or paste a link from
+                  Spotify, Apple Music, Deezer or YouTube.
+                </motion.p>
+              </motion.div>
 
-              <motion.div variants={rise} className="flex w-full justify-center">
-                <InputBar
-                  onSearchUrl={handleSearchUrl}
-                  onSelectTrack={handleSelectTrack}
-                  onOpenChange={setIsDropdownOpen}
-                />
+              <motion.div
+                ref={searchClusterRef}
+                animate={{ y: isDropdownOpen ? -searchLift : 0 }}
+                transition={spring.smooth}
+                className="flex w-full justify-center"
+              >
+                <motion.div variants={rise} className="flex w-full justify-center">
+                  <InputBar
+                    onSearchUrl={handleSearchUrl}
+                    onSelectTrack={handleSelectTrack}
+                    onOpenChange={setIsDropdownOpen}
+                  />
+                </motion.div>
               </motion.div>
             </motion.div>
 

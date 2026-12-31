@@ -197,6 +197,43 @@ curl "https://lyricsdb.kollod.dev/api/tracks/search?q=never%20gonna&limit=5"
 
 The answer is an array of [track objects](/docs/api-overview#the-track-object), best match first. `limit` goes up to 50.
 
+## Check which songs are already stored
+
+[`POST /api/tracks/exists`](/docs/tracks/checkTracksExist) takes up to 50 platform IDs in one request. Use Spotify, Apple Music, Deezer, NetEase, QQ Music, YouTube, or an ISRC. Aliases stored for a track match too. The answer lists only the IDs that are in the library, each with the LyricsDB track ID and whether that track has lyrics.
+
+```bash
+curl -X POST "https://lyricsdb.kollod.dev/api/tracks/exists" \
+  -H "Content-Type: application/json" \
+  -d '{"ids":[{"platform":"spotify","id":"4cOdK2wGLETKBW3PvgPWqT"},{"platform":"apple","id":"1773293184"},{"platform":"isrc","id":"GBARL0600786"},{"platform":"deezer","id":"1"}]}'
+```
+
+```json
+[
+  {
+    "platform": "spotify",
+    "id": "4cOdK2wGLETKBW3PvgPWqT",
+    "trackId": "cbfc0224-0d09-4cc0-959c-96a04ef4c032",
+    "hasLyrics": true
+  },
+  {
+    "platform": "apple",
+    "id": "1773293184",
+    "trackId": "cbfc0224-0d09-4cc0-959c-96a04ef4c032",
+    "hasLyrics": true
+  },
+  {
+    "platform": "isrc",
+    "id": "GBARL0600786",
+    "trackId": "cbfc0224-0d09-4cc0-959c-96a04ef4c032",
+    "hasLyrics": true
+  }
+]
+```
+
+The Deezer ID `1` is left out because that song is not stored. The three stored IDs all point at the same LyricsDB track.
+
+This is a cached lookup, so it uses the 60 requests a minute budget and never fetches a song from a streaming service.
+
 ## Show a song's artwork at any size
 
 Most tracks carry an Apple Music `templateUrl`. Swap `{w}` and `{h}` for the size you want, so a phone can load a small image and a TV a big one from the same field:

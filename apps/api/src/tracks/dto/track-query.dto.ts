@@ -1,6 +1,7 @@
 import { ApiProperty, IntersectionType } from "@nestjs/swagger";
 import { Transform, Type } from "class-transformer";
 import {
+  ArrayMaxSize,
   IsArray,
   IsBoolean,
   IsDateString,
@@ -11,6 +12,7 @@ import {
   IsOptional,
   IsString,
   Matches,
+  ValidateNested,
   Max,
   MaxLength,
   Min,
@@ -203,6 +205,48 @@ export class TrackSearchQueryDto {
   @Min(1, { message: "Search limit must be at least 1." })
   @Max(50, { message: "Search limit cannot exceed 50." })
   limit?: number = 20;
+}
+
+export class TrackExistsIdDto {
+  @ApiProperty({
+    description:
+      "Platform the ID belongs to: spotify, apple, deezer, netease, qq, youtube, or isrc",
+    example: "deezer",
+  })
+  @IsString()
+  @IsValidPlatform()
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === "string" ? value.trim() : value,
+  )
+  platform!: string;
+
+  @ApiProperty({
+    description: "The platform track ID, or the ISRC",
+    example: "3135556",
+  })
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === "number" || typeof value === "string"
+      ? String(value).trim()
+      : value,
+  )
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(64)
+  id!: string;
+}
+
+export class TrackExistsDto {
+  @ApiProperty({
+    description:
+      "Platform IDs to look up, up to 50. Any ID stored for a track matches, including aliases.",
+    type: [TrackExistsIdDto],
+    maxItems: 50,
+  })
+  @IsArray()
+  @ArrayMaxSize(50, { message: "At most 50 IDs can be checked at once." })
+  @ValidateNested({ each: true })
+  @Type(() => TrackExistsIdDto)
+  ids!: TrackExistsIdDto[];
 }
 
 export class GetLyricsQueryDto extends IntersectionType(TrackQueryDto, LyricLayerQueryDto) {

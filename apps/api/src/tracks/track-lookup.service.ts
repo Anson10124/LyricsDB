@@ -1,4 +1,9 @@
-import { Inject, Injectable, NotFoundException } from "@nestjs/common";
+import {
+  BadRequestException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
 import {
   and,
   asc,
@@ -7,14 +12,18 @@ import {
   eq,
   getTableColumns,
   inArray,
+  isPlatformIdKey,
   like,
   or,
+  PLATFORM_ID_COLUMNS,
   sql,
   type SQL,
   Track,
   trackColumnsWithoutLyrics,
+  trackPlatformIds,
   tracks,
 } from "@repo/database";
+import { normalizePlatform, YOUTUBE_ID_REGEX } from "@repo/music-resolver";
 import type { SanitizedTrack } from "@repo/types";
 
 import { DATABASE_CONNECTION } from "../database/database.constants";
@@ -77,6 +86,26 @@ function searchScore(norm: string, words: string[]): SQL<number> {
       end
     + 0.8 * least(coalesce(${tracks.deezerRank}, 0), ${DEEZER_RANK_SCALE})::float8 / ${DEEZER_RANK_SCALE}
   )`;
+}
+
+// Same ID shapes the track lookup accepts
+function isStoredId(platform: string, id: string): boolean {
+  switch (platform) {
+    case "spotify":
+      return /^[a-zA-Z0-9]{22}$/.test(id);
+    case "apple":
+    case "deezer":
+    case "netease":
+      return /^\d{1,19}$/.test(id);
+    case "qq":
+      return /^(?:\d{1,19}|[0-9a-zA-Z]{14})$/.test(id);
+    case "youtube":
+      return YOUTUBE_ID_REGEX.test(id);
+    case "isrc":
+      return /^[A-Z]{2}[A-Z0-9]{3}\d{7}$/.test(id);
+    default:
+      return false;
+  }
 }
 
 // Reads and flags tracks that are already stored
@@ -278,6 +307,118 @@ export class TrackLookupService {
       .sort((a, b) => b.score - a.score)
       .slice(0, pageSize)
       .map(({ track }) => track);
+  }
+
+  // Which of these platform IDs are stored, and whether that track has lyrics.
+  // Checks the primary ID columns and the alias table, so any ID the database
+  // knows for a track matches.
+  async findExistingIds(
+    refs: Array<{ platform: string; id: string }>,
+    clientIp = "127.0.0.1",
+  ): Promise<
+    Array<{ platform: string; id: string; trackId: string; hasLyrics: boolean }>
+  > {
+    this.ipRateLimiter.consume(clientIp, "cached");
+
+    const wanted = new Map<string, { platform: string; id: string }>();
+    for (const ref of refs) {
+      const platform = normalizePlatform(ref.platform);
+      if (!isPlatformIdKey(platform)) {
+        throw new BadRequestException(
+          `Unknown platform "${ref.platform}".`,
+        );
+      }
+      const id = platform === "isrc" ? ref.id.trim().toUpperCase() : ref.id.trim();
+      if (!isStoredId(platform, id)) {
+        throw new BadRequestException(
+          `"${ref.id}" is not a valid ${platform} ID.`,
+        );
+      }
+      wanted.set(`${platform}:${id}`, { platform, id });
+    }
+    if (wanted.size === 0) return [];
+
+    const pairs = [...wanted.values()];
+    const owners = new Map<string, string>();
+
+    const aliases = await this.db
+      .select({
+        platform: trackPlatformIds.platform,
+        platformId: trackPlatformIds.platformId,
+        trackId: trackPlatformIds.trackId,
+      })
+      .from(trackPlatformIds)
+      .where(
+        or(
+          ...pairs.map((pair) =>
+            and(
+              eq(trackPlatformIds.platform, pair.platform),
+              eq(trackPlatformIds.platformId, pair.id),
+            ),
+          ),
+        ),
+      );
+    for (const row of aliases) {
+      owners.set(`${row.platform}:${row.platformId}`, row.trackId);
+    }
+
+    const missing = pairs.filter(
+      (pair) => !owners.has(`${pair.platform}:${pair.id}`),
+    );
+    const byPlatform = new Map<string, string[]>();
+    for (const pair of missing) {
+      const ids = byPlatform.get(pair.platform) ?? [];
+      ids.push(pair.id);
+      byPlatform.set(pair.platform, ids);
+    }
+    for (const [platform, ids] of byPlatform) {
+      if (!isPlatformIdKey(platform)) continue;
+      const column = PLATFORM_ID_COLUMNS[platform];
+      const rows = await this.db
+        .select({ id: tracks.id, platformId: column })
+        .from(tracks)
+        .where(inArray(column, ids));
+      for (const row of rows) {
+        if (row.platformId) owners.set(`${platform}:${row.platformId}`, row.id);
+      }
+    }
+
+    const trackIds = [...new Set(owners.values())];
+    if (trackIds.length === 0) return [];
+
+    const stored = await this.db
+      .select({
+        id: tracks.id,
+        lyricsType: tracks.lyricsType,
+        lyricsStoragePath: tracks.lyricsStoragePath,
+      })
+      .from(tracks)
+      .where(inArray(tracks.id, trackIds));
+    const lyricsByTrack = new Map(
+      stored.map((row) => [
+        row.id,
+        Boolean(row.lyricsType) ||
+          Boolean(row.lyricsStoragePath && row.lyricsStoragePath.trim()),
+      ]),
+    );
+
+    const found: Array<{
+      platform: string;
+      id: string;
+      trackId: string;
+      hasLyrics: boolean;
+    }> = [];
+    for (const pair of pairs) {
+      const trackId = owners.get(`${pair.platform}:${pair.id}`);
+      if (!trackId || !lyricsByTrack.has(trackId)) continue;
+      found.push({
+        platform: pair.platform,
+        id: pair.id,
+        trackId,
+        hasLyrics: lyricsByTrack.get(trackId) ?? false,
+      });
+    }
+    return found;
   }
 
   // Flag a track's metadata and lyrics as confirmed correct (admin only), or

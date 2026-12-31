@@ -117,6 +117,14 @@ export class TracksService {
     return this.lyricsQuery.getLyricsBySearch(...args);
   }
 
+  // Which of these platform IDs are stored: database id and whether lyrics exist
+  findExistingIds(
+    refs: Array<{ platform: string; id: string }>,
+    clientIp?: string,
+  ) {
+    return this.trackLookup.findExistingIds(refs, clientIp);
+  }
+
   // Search results carry their stored Canvas
   async search(
     query: string,

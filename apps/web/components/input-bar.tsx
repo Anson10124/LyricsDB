@@ -5,16 +5,15 @@ import { AnimatePresence, motion } from "motion/react";
 import { ArrowRight, Link2, Music2, Search, X } from "lucide-react";
 import { CoverImage } from "@/components/cover-image";
 import { cn, formatDuration, isStreamingUrl } from "@/lib/utils";
-import { hover, press, spring } from "@/lib/motion";
-import {
-  type DeezerTrack,
-  searchDeezerTracks,
-} from "@/lib/deezer";
+import { exit, hover, press, spring } from "@/lib/motion";
+import { searchDeezerTracks } from "@/lib/deezer";
+import { findLibraryTracks } from "@/lib/api-client";
+import { mergeSearchResults, type SearchHit } from "@/lib/search";
 
 interface InputBarProps {
   onSearchUrl?: (url: string) => void;
   /** `cover` is the picked row's cover, for the flight to the picked card */
-  onSelectTrack?: (track: DeezerTrack, cover: HTMLElement | null) => void;
+  onSelectTrack?: (track: SearchHit, cover: HTMLElement | null) => void;
   onOpenChange?: (isOpen: boolean) => void;
 }
 
@@ -28,7 +27,7 @@ export function InputBar({
   const [isFocused, setIsFocused] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
   const [isSearching, setIsSearching] = useState(false);
-  const [results, setResults] = useState<DeezerTrack[]>([]);
+  const [results, setResults] = useState<SearchHit[]>([]);
   // The last search never got an answer, which isn't the same as no matches
   const [searchFailed, setSearchFailed] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState<number>(-1);
@@ -36,13 +35,14 @@ export function InputBar({
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const searchDebounceRef = useRef<NodeJS.Timeout | null>(null);
+  const searchAbortRef = useRef<AbortController | null>(null);
   const currentQueryRef = useRef<string>("");
   // Each result row's cover, by index
   const coverRefs = useRef<(HTMLDivElement | null)[]>([]);
 
   const isUrl = isStreamingUrl(query);
 
-  // Search Deezer tracks when query changes
+  // Search Deezer, then check which of those songs are already stored
   useEffect(() => {
     currentQueryRef.current = query;
     setSelectedIndex(-1);
@@ -50,6 +50,8 @@ export function InputBar({
     if (searchDebounceRef.current) {
       clearTimeout(searchDebounceRef.current);
     }
+    searchAbortRef.current?.abort();
+    searchAbortRef.current = null;
 
     const trimmed = query.trim();
 
@@ -69,30 +71,55 @@ export function InputBar({
     setSearchFailed(false);
 
     searchDebounceRef.current = setTimeout(async () => {
+      const abort = new AbortController();
+      searchAbortRef.current = abort;
+
+      let deezer: Awaited<ReturnType<typeof searchDeezerTracks>> = [];
+      let deezerFailed = false;
       try {
-        const tracks = await searchDeezerTracks(trimmed, 10);
-        // Ensure query hasn't changed while searching
-        if (currentQueryRef.current.trim() === trimmed) {
-          setResults(tracks);
-          setIsOpen(true);
-        }
+        deezer = await searchDeezerTracks(trimmed, 50);
       } catch (err) {
-        console.error("Failed to search tracks:", err);
-        if (currentQueryRef.current.trim() === trimmed) {
-          setResults([]);
-          setSearchFailed(true);
-        }
-      } finally {
-        if (currentQueryRef.current.trim() === trimmed) {
-          setIsSearching(false);
+        deezerFailed = true;
+        console.error("Failed to search Deezer:", err);
+      }
+
+      // Ensure query hasn't changed while searching
+      if (currentQueryRef.current.trim() !== trimmed || abort.signal.aborted) {
+        return;
+      }
+
+      let library: Awaited<ReturnType<typeof findLibraryTracks>> = [];
+      if (deezer.length > 0) {
+        try {
+          library = await findLibraryTracks(
+            deezer.map((track) => ({
+              platform: "deezer",
+              id: String(track.id),
+            })),
+            abort.signal,
+          );
+        } catch (err) {
+          if (abort.signal.aborted) return;
+          // Results still show; they just won't be marked as cached
+          console.error("Failed to check the library:", err);
         }
       }
+
+      if (currentQueryRef.current.trim() !== trimmed || abort.signal.aborted) {
+        return;
+      }
+
+      setResults(mergeSearchResults(library, deezer));
+      setSearchFailed(deezerFailed);
+      setIsOpen(true);
+      setIsSearching(false);
     }, 280);
 
     return () => {
       if (searchDebounceRef.current) {
         clearTimeout(searchDebounceRef.current);
       }
+      searchAbortRef.current?.abort();
     };
   }, [query, isUrl]);
 
@@ -121,7 +148,7 @@ export function InputBar({
     inputRef.current?.focus();
   };
 
-  const handlePickTrack = (track: DeezerTrack, index: number) => {
+  const handlePickTrack = (track: SearchHit, index: number) => {
     // Read before the dropdown closes and the row goes away
     const cover = coverRefs.current[index] ?? null;
     setIsOpen(false);
@@ -254,9 +281,9 @@ export function InputBar({
                   onClick={handleClear}
                   initial={{ scale: 0.4, opacity: 0 }}
                   animate={{ scale: 1, opacity: 1 }}
-                  exit={{ scale: 0.4, opacity: 0 }}
+                  exit={{ scale: 0.4, opacity: 0, transition: exit }}
                   whileTap={press}
-                  transition={spring.pop}
+                  transition={spring.snappy}
                   className="flex size-9 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-white/8 hover:text-foreground"
                   title="Clear"
                   aria-label="Clear"
@@ -271,10 +298,10 @@ export function InputBar({
                   type="submit"
                   initial={{ scale: 0.5, opacity: 0, x: 12 }}
                   animate={{ scale: 1, opacity: 1, x: 0 }}
-                  exit={{ scale: 0.5, opacity: 0, x: 12 }}
+                  exit={{ scale: 0.5, opacity: 0, x: 12, transition: exit }}
                   whileHover={hover}
                   whileTap={press}
-                  transition={spring.pop}
+                  transition={spring.snappy}
                   className="rond-hover flex h-12 cursor-pointer items-center gap-2 rounded-full bg-primary px-5 text-sm font-bold text-primary-foreground phone:h-10 phone:px-4"
                 >
                   {isUrl ? (
@@ -303,9 +330,10 @@ export function InputBar({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -8, scale: 0.97, transition: { duration: 0.15 } }}
             transition={{ ...spring.bouncy, opacity: { duration: 0.15 } }}
+            data-search-popup
             className="absolute top-[calc(100%+12px)] right-4 left-4 origin-top overflow-hidden rounded-(--site-r) bg-popover shadow-2xl shadow-black/60 ring-1 ring-white/8"
           >
-            <div className="flex max-h-[min(380px,48vh)] flex-col gap-1 overflow-y-auto p-(--site-gutter)">
+            <div className="flex max-h-[min(380px,48vh,var(--search-results-max,380px))] flex-col gap-1 overflow-y-auto p-(--site-gutter)">
               {isSearching && results.length === 0 && (
                 <div className="flex items-center justify-center gap-2 py-10 text-sm font-medium text-muted-foreground">
                   {[0, 1, 2].map((i) => (
@@ -336,14 +364,11 @@ export function InputBar({
 
               {results.map((track, idx) => {
                 const isSelected = selectedIndex === idx;
-                const coverUrl =
-                  track.album?.cover_medium ||
-                  track.album?.cover_small ||
-                  track.album?.cover;
+                const coverUrl = track.coverUrl;
 
                 return (
                   <motion.div
-                    key={track.id}
+                    key={track.key}
                     initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ ...spring.bouncy, delay: Math.min(idx, 8) * 0.03 }}
@@ -370,7 +395,7 @@ export function InputBar({
                         {coverUrl ? (
                           <CoverImage
                             src={coverUrl}
-                            alt={track.album?.title || track.title}
+                            alt={track.album || track.title}
                             sizes="48px"
                           />
                         ) : (
@@ -383,9 +408,9 @@ export function InputBar({
                       <div className="flex min-w-0 flex-1 flex-col">
                         <div className="flex items-center gap-1.5">
                           <span className="truncate text-[15px] font-bold text-foreground">
-                            {track.title || track.title_short}
+                            {track.title}
                           </span>
-                          {track.explicit_lyrics && (
+                          {track.explicit && (
                             <span
                               title="Explicit"
                               className="shrink-0 rounded-md bg-white/10 px-1.5 text-[10px] leading-4 font-bold text-muted-foreground"
@@ -393,11 +418,19 @@ export function InputBar({
                               E
                             </span>
                           )}
+                          {track.library && (
+                            <span
+                              title="Already saved in the library"
+                              className="shrink-0 rounded-md bg-allo-green/15 px-1.5 text-[10px] leading-4 font-bold text-allo-green"
+                            >
+                              Cached
+                            </span>
+                          )}
                         </div>
                         <div className="truncate text-sm text-muted-foreground">
-                          {track.artist?.name}
-                          {track.album?.title && (
-                            <span className="text-muted-foreground/60"> · {track.album.title}</span>
+                          {track.artist}
+                          {track.album && (
+                            <span className="text-muted-foreground/60"> · {track.album}</span>
                           )}
                         </div>
                       </div>
@@ -405,11 +438,11 @@ export function InputBar({
 
                     <div className="flex shrink-0 items-center gap-3">
                       <span className="text-xs font-medium text-muted-foreground tabular-nums phone:hidden">
-                        {formatDuration(track.duration, "s")}
+                        {formatDuration(track.durationMs, "ms")}
                       </span>
                       <motion.span
                         animate={{ scale: isSelected ? 1 : 0.6, opacity: isSelected ? 1 : 0 }}
-                        transition={spring.pop}
+                        transition={spring.snappy}
                         className="flex size-8 items-center justify-center rounded-full bg-primary text-primary-foreground"
                       >
                         <ArrowRight className="size-4" strokeWidth={2.75} />

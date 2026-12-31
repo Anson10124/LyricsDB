@@ -523,6 +523,33 @@ export class LyricLayerSummaryDto {
   preferred!: boolean;
 }
 
+export class TrackExistsMatchDto {
+  @ApiProperty({
+    example: "deezer",
+    description:
+      "Platform of the ID that was checked: spotify, apple, deezer, netease, qq, youtube, or isrc",
+  })
+  platform!: string;
+
+  @ApiProperty({
+    example: "3135556",
+    description: "The platform ID, or ISRC, that was checked",
+  })
+  id!: string;
+
+  @ApiProperty({
+    example: "791f8b9b-9593-46ce-9852-b1801d88a5d1",
+    description: "LyricsDB track ID",
+  })
+  trackId!: string;
+
+  @ApiProperty({
+    example: true,
+    description: "Whether the stored track has lyrics",
+  })
+  hasLyrics!: boolean;
+}
+
 export class TrackLayersResponseDto {
   @ApiProperty({ type: [LyricLayerSummaryDto], description: "Translations first, then pronunciations, each by language" })
   layers!: LyricLayerSummaryDto[];

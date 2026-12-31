@@ -45,6 +45,7 @@ import {
   LyricLayerDto,
   LyricsCandidatesResponseDto,
   PlatformSearchResponseDto,
+  TrackExistsMatchDto,
   TrackMetadataDto,
   TrackLayersResponseDto,
   TrackWithSourceDto,
@@ -69,6 +70,7 @@ import {
   LyricsByIdQueryDto,
   PlatformSearchQueryDto,
   TrackQueryDto,
+  TrackExistsDto,
   TrackSearchQueryDto,
   TrackStreamQueryDto,
 } from "./dto/track-query.dto";
@@ -291,6 +293,29 @@ export class TracksController {
     // Not tagged per track: a short TTL keeps edits and new tracks visible
     setCdnCache(res, CDN_POLICIES.search);
     return results;
+  }
+
+  @ApiOperation({
+    summary: "Check which platform IDs are already stored",
+    description:
+      "Looks up stored tracks by platform ID in one request (60 RPM/IP). Send up to 50 IDs " +
+      "from Spotify, Apple Music, Deezer, NetEase, QQ Music, YouTube, or ISRC. " +
+      "Each match returns the database ID and whether the track has lyrics. IDs that are not stored are left out.",
+  })
+  @ApiBody({ type: TrackExistsDto })
+  @ApiOkResponse({
+    type: [TrackExistsMatchDto],
+    description:
+      "Stored matches: the requested ID, the database ID, and whether lyrics exist",
+  })
+  @ApiBadRequestResponse({ type: ErrorResponseDto })
+  @HttpCode(200)
+  @Post("tracks/exists")
+  async exists(
+    @Body() body: TrackExistsDto,
+    @ClientIp() clientIp: string,
+  ) {
+    return this.tracksService.findExistingIds(body.ids, clientIp);
   }
 
   @ApiOperation({
