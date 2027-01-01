@@ -21,6 +21,7 @@ export const PLATFORM_DISPLAY_NAMES: Record<string, string> = {
   qqmusic: "QQ Music",
   youtube: "YouTube Music",
   musixmatch: "Musixmatch",
+  genius: "Genius",
   lrclib: "LRCLIB",
   "apple-music": "Apple Music",
   // No longer searched; still on lyrics stored from it

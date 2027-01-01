@@ -31,7 +31,7 @@ Give LyricsDB a song name, or paste a link from **Spotify**, **Apple Music**, **
 - **Navidrome plugin** that serves stored TTML lyrics to Subsonic clients
 - **Cheap to host**: PostgreSQL plus optional S3-compatible storage, which fits on free tiers
 
-Lyrics come from AMLL TTML DB, QQ Music, Deezer, NetEase Cloud Music, Musixmatch and LRCLIB, plus Apple Music and Lyricify if you set them up.
+Lyrics come from AMLL TTML DB, QQ Music, Deezer, NetEase Cloud Music, Musixmatch and LRCLIB, plus Apple Music and Lyricify if you set them up. Genius is asked only when every other source has nothing, and only as plain text.
 
 ## Screenshots
 

@@ -13,6 +13,7 @@ const PROVIDER_LABELS: Record<string, string> = {
   // No longer searched; still on lyrics stored from it
   "lrc-red": "LRC Red",
   deezer: "Deezer",
+  genius: "Genius",
   lrclib: "LRCLIB",
   lyricify: "Lyricify",
   musixmatch: "Musixmatch",

@@ -146,6 +146,7 @@ Besides the per-IP limits, LyricsDB limits how hard it calls each outside servic
 | **YouTube** | 3 concurrent | 60 RPM | 60s backoff with `Retry-After` header |
 | **Musixmatch** | 2 concurrent | 30 RPM | Immediate 120s cooldown on captcha/rate limit |
 | **LRCLIB** | 3 concurrent | 30 RPM | 60s backoff |
+| **Genius** | 1 concurrent | 4 RPM | 180s backoff; queued lookups give up after 4s |
 | **AMLL TTML DB** | 6 concurrent | 120 RPM | 30s backoff |
 | **Apple Music lyrics** *(optional)* | 2 concurrent | 30 RPM | 60s exponential backoff (kept low: every request uses one subscriber's account) |
 

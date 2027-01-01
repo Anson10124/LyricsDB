@@ -49,6 +49,7 @@ When a song is looked up for the first time, LyricsDB asks these sources and kee
 | **NetEase Cloud Music** | `netease` | YRC | LRC | Yes |
 | **Musixmatch** | `musixmatch` | RichSync, plus who sings each line | Subtitles | Yes |
 | **LRCLIB** | `lrclib` | — | Synced LRC | Yes |
+| **Genius** | `genius` | — | — | Yes, last fallback only |
 
 Apple Music and Lyricify are off unless the server has an account set up for them; the free public API decides that for you, and a self-hosted copy can turn them on (see [Self-Hosting](/docs/self-hosting#optional-lyrics-sources-and-extras)). Translations from NetEase or QQ Music are added to lyrics from any source when the source has none of its own. Plain text from NetEase and QQ Music is cleaned of the credits, tags and notices those platforms put around it.
 
@@ -88,7 +89,7 @@ Not every song has every language in its row: these are the most a song can get.
 
 ## How the best lyrics are picked
 
-LyricsDB works in three tiers, so a song gets word timing whenever any source has it:
+LyricsDB works in four tiers, so a song gets word timing whenever any source has it:
 
 ```mermaid
 graph TD
@@ -105,7 +106,10 @@ graph TD
   EVAL2 -- "Yes" --> SAVE
   EVAL2 -- "No" --> TIER3["Tier 3: plain text<br/>Deezer - Musixmatch - LRCLIB<br/>Apple Music - NetEase - QQ Music"]
 
-  TIER3 --> SAVE
+  TIER3 --> EVAL3{"Any plain text?"}
+  EVAL3 -- "Yes" --> SAVE
+  EVAL3 -- "No" --> TIER4["Tier 4: Genius plain text<br/>only when every other source is empty"]
+  TIER4 --> SAVE
 ```
 
 ### What counts as complete, and how results are scored

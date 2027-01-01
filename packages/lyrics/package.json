@@ -40,6 +40,7 @@
     "@repo/music-resolver": "workspace:*",
     "@repo/types": "workspace:*",
     "@xmldom/xmldom": "^0.9.12",
+    "cheerio": "^1.1.2",
     "pako": "^3.0.3"
   },
   "devDependencies": {

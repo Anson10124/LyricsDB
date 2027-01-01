@@ -26,6 +26,7 @@ describe("provider budgets", () => {
     ["applemusiclyrics", 2, 30],
     ["musixmatch", 2, 30],
     ["shazam", 2, 10],
+    ["genius", 1, 4],
   ] as const) {
     it(`${provider}: ${atOnce} requests at once, ${perMinute} a minute`, async () => {
       const busy = new ProviderProtectionManager();

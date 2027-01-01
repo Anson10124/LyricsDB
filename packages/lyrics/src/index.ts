@@ -9,6 +9,7 @@ export * from "./fetchers/qq-music.js";
 export * from "./fetchers/netease.js";
 export * from "./fetchers/netease-preview.js";
 export * from "./fetchers/lrclib.js";
+export * from "./fetchers/genius.js";
 export * from "./fetchers/apple-music.js";
 export * from "./fetchers/deezer.js";
 export * from "./fetchers/musixmatch.js";

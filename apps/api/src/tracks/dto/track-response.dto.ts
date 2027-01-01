@@ -127,7 +127,7 @@ export class SanitizedTrackDto {
   @ApiProperty({
     example: "amll-db",
     description:
-      "Upstream lyrics provider source (amll-db, apple-music, qqmusic, deezer, netease, musixmatch, lrclib)",
+      "Upstream lyrics provider source (amll-db, apple-music, qqmusic, deezer, netease, musixmatch, lrclib, genius)",
     required: false,
     nullable: true,
   })

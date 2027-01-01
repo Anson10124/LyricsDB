@@ -80,6 +80,11 @@ const SOURCES: Array<{ source: string; provider: string; answers: Answers }> = [
       ],
     },
   },
+  {
+    source: "genius-plain",
+    provider: "genius",
+    answers: { genius: [LINES.join("\n")] },
+  },
 ];
 
 for (const [i, { source, provider, answers }] of SOURCES.entries()) {
@@ -94,7 +99,7 @@ for (const [i, { source, provider, answers }] of SOURCES.entries()) {
   });
 }
 
-const PROVIDERS = ["amlldb", "applemusiclyrics", "qqmusic", "deezer", "netease", "musixmatch", "lrclib"];
+const PROVIDERS = ["amlldb", "applemusiclyrics", "qqmusic", "deezer", "netease", "musixmatch", "lrclib", "genius"];
 
 test("searches every source in order, one shared response per provider", async (t) => {
   const { result, log } = await runEngine(t, {});
@@ -130,6 +135,9 @@ test("searches every source in order, one shared response per provider", async (
     "search apple-music plain searching",
     "search netease plain searching",
     "search qqmusic plain searching",
+    // Genius is asked only after every other source came back empty
+    "search genius plain searching",
+    "call genius",
   ]);
 });
 
@@ -192,6 +200,8 @@ test("without any platform ID only title searches run", async (t) => {
     "search musixmatch plain searching",
     "search lrclib plain searching",
     "call lrclib",
+    "search genius plain searching",
+    "call genius",
   ]);
 });
 
@@ -560,6 +570,24 @@ test("plain text is used even when incomplete, the better-scored one first", asy
     },
   });
   assert.equal(full?.source, "musixmatch-plain");
+});
+
+test("Genius is asked only when every other source is empty", async (t) => {
+  const found = await runEngine(t, {
+    answers: { lrclib: [null, { plainLyrics: LINES.join("\n") }] },
+  });
+  assert.equal(found.result?.source, "lrclib-plain");
+  assert.equal(
+    found.log.some((entry) => entry.includes("genius")),
+    false,
+  );
+
+  const empty = await runEngine(t, {
+    answers: { genius: [LINES.join("\n")] },
+  });
+  assert.equal(empty.result?.source, "genius-plain");
+  assert.equal(empty.result?.provider, "genius");
+  assert.deepEqual(textLines(empty.result?.lyrics), LINES);
 });
 
 test("plain text of instrumentals and placeholders is ignored", async (t) => {

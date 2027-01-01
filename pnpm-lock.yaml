@@ -402,6 +402,9 @@ importers:
       '@xmldom/xmldom':
         specifier: ^0.9.12
         version: 0.9.12
+      cheerio:
+        specifier: ^1.1.2
+        version: 1.2.0
       pako:
         specifier: ^3.0.3
         version: 3.0.3

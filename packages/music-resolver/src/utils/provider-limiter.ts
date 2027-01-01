@@ -151,6 +151,17 @@ const DEFAULT_PROVIDER_CONFIGS: Record<string, ProviderConfig> = {
     maxQueueSize: 40,
     consecutiveFailureThreshold: 4,
   },
+  // Last-resort lyrics only. Each lookup is a search plus a page, so this stays
+  // well below what would get the server's address challenged.
+  genius: {
+    concurrency: 1,
+    rpm: 4,
+    baseCooldownMs: 180_000,
+    maxCooldownMs: 900_000,
+    queueTimeoutMs: 4_000,
+    maxQueueSize: 6,
+    consecutiveFailureThreshold: 2,
+  },
   // Apart from the search keys above, so neither can put the other in cooldown.
   // Kept low: all requests are made as one subscriber's account.
   applemusiclyrics: {

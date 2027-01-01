@@ -152,7 +152,7 @@ The track routes (`/api/tracks`, `/api/tracks/{id}`, search, edit and the admin 
 | `isrc`, `spotifyId`, `appleMusicId`, `deezerId`, `neteaseId`, `qqMusicId`, `youtubeId` | The recording's IDs. Any of them can be `null` when it wasn't found. `youtubeId` is always a YouTube Music song, never a music video. |
 | `title`, `artists`, `album`, `durationMs` | The song's details. `durationMs` is in milliseconds. |
 | `lyricsType` | `word`, `line`, `plain`, or `null` when there are no lyrics. |
-| `lyricsProvider` | Where the lyrics came from, such as `amll-db`, `apple-music`, `qqmusic` or `lrclib` (see [Lyrics sources](/docs/supported-platforms#lyrics-sources)). |
+| `lyricsProvider` | Where the lyrics came from, such as `amll-db`, `apple-music`, `qqmusic`, `lrclib` or `genius` (see [Lyrics sources](/docs/supported-platforms#lyrics-sources)). |
 | `hasLyrics`, `hasTranslation`, `hasRomaji` | Whether lyrics, and the translation and romanization sent with them by default, are stored. A track can have more languages: see [Translations and pronunciations](#translations-and-pronunciations). |
 | `lyricsLanguage` | The language the lyrics are written in, as a BCP-47 tag such as `en`, `ja`, `ko` or `zh`. Detected from the lyrics; `null` until detected or when unclear. |
 | `isVerified` | `true` once an admin confirmed the track. Verified tracks can't be edited or refreshed. |

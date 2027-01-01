@@ -6092,7 +6092,7 @@
           "lyricsProvider": {
             "type": "object",
             "example": "amll-db",
-            "description": "Upstream lyrics provider source (amll-db, apple-music, qqmusic, deezer, netease, musixmatch, lrclib)",
+            "description": "Upstream lyrics provider source (amll-db, apple-music, qqmusic, deezer, netease, musixmatch, lrclib, genius)",
             "nullable": true
           },
           "isVerified": {
@@ -6282,7 +6282,7 @@
           "lyricsProvider": {
             "type": "object",
             "example": "amll-db",
-            "description": "Upstream lyrics provider source (amll-db, apple-music, qqmusic, deezer, netease, musixmatch, lrclib)",
+            "description": "Upstream lyrics provider source (amll-db, apple-music, qqmusic, deezer, netease, musixmatch, lrclib, genius)",
             "nullable": true
           },
           "isVerified": {
@@ -7660,7 +7660,7 @@
           "lyricsProvider": {
             "type": "object",
             "example": "amll-db",
-            "description": "Upstream lyrics provider source (amll-db, apple-music, qqmusic, deezer, netease, musixmatch, lrclib)",
+            "description": "Upstream lyrics provider source (amll-db, apple-music, qqmusic, deezer, netease, musixmatch, lrclib, genius)",
             "nullable": true
           },
           "isVerified": {

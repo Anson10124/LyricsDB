@@ -2,6 +2,7 @@ import type { FormattedLyricsResult, SyncedLyricsPayload } from "@repo/types";
 import { throwIfAborted } from "@repo/music-resolver";
 import { evaluateLyricsCandidates } from "./engine/candidates.js";
 import { finishLyrics, pickBestCandidate } from "./engine/finish.js";
+import { startGeniusFallback } from "./engine/genius-sources.js";
 import { startLineSources } from "./engine/line-sources.js";
 import { listCandidates } from "./engine/list-candidates.js";
 import { startPlainSources } from "./engine/plain-sources.js";
@@ -32,11 +33,13 @@ export type {
 } from "./engine/types.js";
 
 // Searched one after another until one has usable lyrics. Plain text is the last
-// resort, so it is taken even when incomplete.
+// resort, so it is taken even when incomplete. Genius is asked only when every
+// other source came back empty.
 const TIERS = [
   { startSources: startWordSources, needsComplete: true },
   { startSources: startLineSources, needsComplete: true },
   { startSources: startPlainSources, needsComplete: false },
+  { startSources: startGeniusFallback, needsComplete: false },
 ];
 
 export class LyricsEngine {
@@ -54,6 +57,9 @@ export class LyricsEngine {
   // Tier 2: Line-by-Line / LRC Sources (Apple Music Line TTML, QQ Music Full LRC, Deezer Synced, NetEase LRC, Musixmatch Subtitles, LRCLIB)
   //         -> If valid complete result found, returns immediately (Tier 3 skipped).
   // Tier 3: Plain text Sources (Deezer, Musixmatch, LRCLIB, then the untimed text of Apple Music, NetEase and QQ Music)
+  //         -> If any plain text is found, Genius is not asked.
+  // Tier 4: Genius, only when every earlier source was empty. Untimed text, kept
+  //         to a low request rate so the server's address stays welcome.
   async resolveLyrics(
     context: ResolveLyricsContext,
   ): Promise<ResolvedLyricsResult | null> {
